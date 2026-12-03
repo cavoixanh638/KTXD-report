@@ -100,6 +100,6 @@ Chọn ba nguồn đã nhập theo ngày chốt xác nhận, giữ phạm vi gi�
 
 Trước khi lập báo cáo, app xác minh tiêu đề/đơn vị/ánh xạ, kiểm tra chéo và đối chiếu lịch sử đã xác minh; không dùng % chênh lệch giữa kỳ. Mở chi tiết Kiểm tra cột ở Khối 1. Nếu nguồn cũ thiếu xác minh, nhập lại đúng file gốc một lần. DISB tự ánh xạ cột theo nhóm tiêu đề của 4 profile; bố cục không rõ nghĩa bị từ chối an toàn. Xem SOURCE_CORPUS.json và corpus/README.md để lưu mẫu thực tế được chủ dự án cho phép trong repo Public; không tự upload từ app.
 
-## Giải ngân 30/11 và mốc đầu năm 24/11
+## Giải ngân 30/11 và mốc đầu năm 22/11
 
-Nạp file giải ngân 30/11 như nguồn hiện hành. Kế hoạch vốn giao hiện tại là kế hoạch cuối cùng; tỷ lệ giải ngân theo vốn này. Trong thẻ DISB, dùng Nạp file mốc 24/11 để bổ sung kế hoạch giao đầu năm chưa chỉnh sửa, giữ riêng mốc này khi cập nhật nguồn hiện hành. Nếu chưa có mốc hợp lệ thì không hiện chênh lệch tăng/giảm. Không lấy C của file 30/11 hoặc kế hoạch tháng 10 thay mốc đầu năm.
+Nạp file giải ngân 30/11 như nguồn hiện hành. Kế hoạch vốn giao hiện tại là kế hoạch cuối cùng; tỷ lệ giải ngân theo vốn này. Trong thẻ DISB, dùng Nạp file mốc 22/11 để bổ sung kế hoạch giao đầu năm chưa chỉnh sửa, giữ riêng mốc này khi cập nhật nguồn hiện hành. Nếu chưa có mốc hợp lệ thì không hiện chênh lệch tăng/giảm. Không lấy C của file 30/11 hoặc kế hoạch tháng 10 thay mốc đầu năm.

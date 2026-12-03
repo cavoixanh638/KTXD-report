@@ -415,7 +415,7 @@ export interface ReportSession {
     DISB?: string;
     GPMB?: string;
   };
-  /** Fixed 24/11/2026 initial annual plan source; independent of current DISB. */
+  /** Fixed 22/11/2026 initial annual plan source; independent of current DISB. */
   disbInitialPlan24DatasetId?: string;
   allowEmptySources?: boolean;
   benchmarkBindings: Record<string, BenchmarkConfig>;

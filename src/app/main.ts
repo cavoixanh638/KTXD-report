@@ -551,7 +551,7 @@ export class KtxhOfflineApp {
             const dataset=registerDatasetInWorkspace(this.workspace,parsed,localities);
             pinInitialPlan24(this.workspace,activeSession.id,dataset.id);
             this.triggerAutosave();
-            this.setStatus('Đã ghim vốn giao đầu năm từ '+filename+' (24/11/2026); nguồn giải ngân hiện hành không thay đổi.','success');return;
+            this.setStatus('Đã ghim vốn giao đầu năm từ '+filename+' (22/11/2026); nguồn giải ngân hiện hành không thay đổi.','success');return;
           }
           const dataset = registerDatasetInWorkspace(this.workspace, parsed, localities);
           rebindSessionDataset(this.workspace, activeSession.id, 'DISB', dataset.id);
@@ -1119,13 +1119,13 @@ export class KtxhOfflineApp {
           const baseline=datasets.DISB_INITIAL_PLAN_24;
           const available=baseline?ds.records.filter(r=>initialPlan24Value(baseline,r.localityId)).length:0;
           metaHtml+=baseline
-            ? '<div class="muted-xs">Mốc vốn giao đầu năm cố định 24/11: '+escapeHtmlUi(baseline.sourceFilename)+' · '+available+'/'+ds.unitCount+' địa phương có số liệu đầu năm.</div>'+
+            ? '<div class="muted-xs">Mốc vốn giao đầu năm cố định 22/11: '+escapeHtmlUi(baseline.sourceFilename)+' · '+available+'/'+ds.unitCount+' địa phương có số liệu đầu năm.</div>'+
               (available<ds.unitCount?'<div class="latest-source-warning">Thiếu mốc đầu năm một số địa phương; không tính tăng/giảm cho các địa phương đó.</div>':'')
-            : '<div class="latest-source-warning">Chưa có mốc giao vốn đầu năm 24/11/2026 hợp lệ và cùng phạm vi (hoặc có nhiều phiên bản chưa chọn). Vẫn hiện kế hoạch cuối cùng; không dùng C tháng 11 hoặc file tháng 10 để suy diễn chênh lệch.</div>';
+            : '<div class="latest-source-warning">Chưa có mốc giao vốn đầu năm 22/11/2026 hợp lệ và cùng phạm vi (hoặc có nhiều phiên bản chưa chọn). Vẫn hiện kế hoạch cuối cùng; không dùng C tháng 11 hoặc file tháng 10 để suy diễn chênh lệch.</div>';
           const eligible=this.workspace.datasets.filter(d=>!initialPlan24Problem(d,ds));
-          if(eligible.length)metaHtml+='<div class="session-source-picker-row"><select class="select-initial-plan-24" title="Chọn nguồn vốn đầu năm 24/11 riêng cho phiên"><option value="">-- Chọn mốc 24/11 --</option>'+
+          if(eligible.length)metaHtml+='<div class="session-source-picker-row"><select class="select-initial-plan-24" title="Chọn nguồn vốn đầu năm 22/11 riêng cho phiên"><option value="">-- Chọn mốc 22/11 --</option>'+
             eligible.map(d=>'<option value="'+escapeHtmlUi(d.id)+'" '+(d.id===baseline?.id?'selected':'')+'>'+escapeHtmlUi(d.sourceFilename)+'</option>').join('')+'</select></div>';
-          metaHtml+='<label class="btn btn-xs btn-outline-primary btn-slot-upload">Nạp file mốc 24/11<input type="file" class="input-slot-xlsx" data-slot-type="DISB" data-initial-plan-24="true" accept=".xlsx,.csv" style="display:none"/></label>';
+          metaHtml+='<label class="btn btn-xs btn-outline-primary btn-slot-upload">Nạp file mốc 22/11<input type="file" class="input-slot-xlsx" data-slot-type="DISB" data-initial-plan-24="true" accept=".xlsx,.csv" style="display:none"/></label>';
         }
         const validation=ds?.sourceValidation;
         if(ds){
@@ -2798,7 +2798,7 @@ export class KtxhOfflineApp {
     document.querySelectorAll('.select-initial-plan-24').forEach(sel=>sel.addEventListener('change',()=>{
       const session=this.getActiveSession(),id=(sel as HTMLSelectElement).value;
       if(!session||!id)return;
-      try{pinInitialPlan24(this.workspace,session.id,id);this.triggerAutosave();this.setStatus('Đã ghim mốc vốn đầu năm 24/11; giữ nguyên nguồn hiện hành.','success');}
+      try{pinInitialPlan24(this.workspace,session.id,id);this.triggerAutosave();this.setStatus('Đã ghim mốc vốn đầu năm 22/11; giữ nguyên nguồn hiện hành.','success');}
       catch(err){this.setStatus((err as Error).message,'warning');}
     }));
 

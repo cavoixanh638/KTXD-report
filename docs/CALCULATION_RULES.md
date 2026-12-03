@@ -273,4 +273,4 @@ Kiểm tra bổ sung tỷ lệ DISB compact theo vốn đầu năm, REV tỷ l�
 
 ### Kế hoạch cuối cùng và chênh lệch đầu năm (03/12/2026)
 
-DISB_PLAN = adjusted_total_plan của nguồn DISB hiện hành, mẫu 30/11 là F; ngoặc = adjusted_total_plan hiện hành trừ initial_total_plan của file mốc 24/11/2026 cùng locality ID và phạm vi, từ 30/11–31/12/2026. Quy đổi triệu/tỷ theo tùy chọn, không dùng C (trước kỳ điều chỉnh tháng 9). MISSING/INVALID/không có mốc => không hiện chênh lệch, vẫn hiện giá trị hiện hành. DISB_RATE = I/F, benchmark = SUM(I)/SUM(F). Vốn bình quân dùng F hiện hành. Không thay công thức nghiệp vụ khác.
+DISB_PLAN = adjusted_total_plan của nguồn DISB hiện hành, mẫu 30/11 là F; ngoặc = adjusted_total_plan hiện hành trừ initial_total_plan của file mốc 22/11/2026 cùng locality ID và phạm vi, từ 30/11–31/12/2026. Quy đổi triệu/tỷ theo tùy chọn, không dùng C (trước kỳ điều chỉnh tháng 9). MISSING/INVALID/không có mốc => không hiện chênh lệch, vẫn hiện giá trị hiện hành. DISB_RATE = I/F, benchmark = SUM(I)/SUM(F). Vốn bình quân dùng F hiện hành. Không thay công thức nghiệp vụ khác.

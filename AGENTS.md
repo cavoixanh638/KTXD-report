@@ -57,6 +57,6 @@ Giữ nguyên byte của 4 workbook tham chiếu (3 nguồn và 1 mẫu kết qu
 
 Áp dụng MASTER mục 8: luôn dùng địa chỉ cột/dòng thực đã xác minh; không fallback DISB/REV theo cột cố định khi header dịch; không dùng % biến động giữa kỳ. Nếu có workbook nhiều loại nguồn, cần chọn đúng ô. Đọc SOURCE_CORPUS.json và bổ sung các pending originals khi có đúng byte gốc. Chạy toàn bộ regression trước khi công bố HTML.
 
-## 03/12/2026 — Quy tắc nguồn giải ngân 30/11 / mốc 24/11
+## 03/12/2026 — Quy tắc nguồn giải ngân 30/11 / mốc 22/11
 
-Tuân thủ MASTER mục 9. Kế hoạch cuối cùng từ DISB hiện hành F của mẫu 30/11; kế hoạch gốc chưa chỉnh sửa chỉ lấy initial_total_plan từ nguồn xác minh đúng 24/11/2026, cùng phạm vi và địa phương. Không dùng C của V3, nguồn tháng 10 hoặc 22/11 thay thế. Ghim mốc riêng, giữ nguồn hiện hành, so sánh trong ngoặc khi có mốc hợp lệ; thiếu mốc thì không suy diễn số. Tỷ lệ I/F, benchmark SUM/SUM. Kiểm thử NOV30_DISB/NOV30_INITIAL24 và giữ trace hai nguồn. Chưa có workbook gốc 24/11 hoặc byte 30/11 trong lượt này.
+Tuân thủ MASTER mục 9. Kế hoạch cuối cùng từ DISB hiện hành F của mẫu 30/11; kế hoạch gốc chưa chỉnh sửa chỉ lấy initial_total_plan từ nguồn xác minh đúng 22/11/2026, cùng phạm vi và địa phương. Không dùng C của V3, nguồn tháng 10 hoặc kỳ khác thay thế. Ghim mốc riêng, giữ nguồn hiện hành, so sánh trong ngoặc khi có mốc hợp lệ; thiếu mốc thì không suy diễn số. Tỷ lệ I/F, benchmark SUM/SUM. Kiểm thử NOV30_DISB/NOV30_INITIAL22 và giữ trace hai nguồn. Workbook 22/11 đã đọc trực tiếp: sheet Tổng hợp, C8:C121 đủ 114 địa phương; bản Excel gốc chưa commit được. Chưa có byte gốc 30/11.

@@ -122,6 +122,6 @@ Tuân thủ mục 5 MASTER: bộ chọn latest theo ngày chốt đáng tin, ph�
 
 Bổ sung MASTER mục 8: DISB remap bốn profile; REV remap định danh, nhóm tỷ lệ; cảnh báo xung đột đơn vị và hệ số đổi đơn vị; test NOV_FIX_01/02/05/06/07 mở rộng. Chưa đưa 5 file pending vào corpus vì chưa có raw bytes.
 
-### 03/12/2026 — Nguồn giải ngân 30/11 và mốc 24/11
+### 03/12/2026 — Nguồn giải ngân 30/11 và mốc 22/11
 
-Áp dụng MASTER mục 9. DISB_TOTAL_LOCALITY_V3: kế hoạch cuối cùng F, thực hiện I, tỷ lệ I/F; C chỉ là vốn trước kỳ điều chỉnh tháng 9. So sánh đầu năm dùng duy nhất mốc đã xác minh 24/11/2026, cùng phạm vi, ghim riêng phiên. Không ghim kế hoạch cuối cùng vào nguồn cũ. Khi thiếu mốc, vẫn hiển thị kế hoạch cuối cùng nhưng bỏ chênh lệch. NOV30_DISB và NOV30_INITIAL24 kiểm thử cả hai nguồn và các đầu ra.
+Áp dụng MASTER mục 9. DISB_TOTAL_LOCALITY_V3: kế hoạch cuối cùng F, thực hiện I, tỷ lệ I/F; C chỉ là vốn trước kỳ điều chỉnh tháng 9. So sánh đầu năm dùng duy nhất mốc đã xác minh 22/11/2026, cùng phạm vi, ghim riêng phiên. Không ghim kế hoạch cuối cùng vào nguồn cũ. Khi thiếu mốc, vẫn hiển thị kế hoạch cuối cùng nhưng bỏ chênh lệch. NOV30_DISB và NOV30_INITIAL22 kiểm thử cả hai nguồn và các đầu ra.

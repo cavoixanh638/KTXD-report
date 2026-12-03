@@ -3,14 +3,14 @@
   "repository": "cavoixanh638/KTXD-report",
   "specVersion": "2.2 CURRENT",
   "masterSpec": "docs/specs/KTXH_OFFLINE_MASTER_SPEC_V2_2_CURRENT.md",
-  "masterSha256": "f38cdb0434e2d680fd32efd5c09aa6a41b6afa83f4170908b614b6f776cdf99d",
+  "masterSha256": "2b640d67e459fd0afd42b6535fcb43b0fdc5f56d9215128b0492549511960506",
   "masterLines": 895,
   "subplans": [
     {
       "phase": "PH1",
       "path": "docs/plans/PHASE_1_RESULT_TEMPLATE.md",
-      "sha256": "f1b95cc08ee47fb7afbbcb094a410f24fb49d5092846394ab861c6911a416195",
-      "status": "CI_VERIFIED_OFFLINE_BUNDLE_PUBLISHED_USER_ACCEPTANCE_PENDING"
+      "sha256": "017da96580e20c89551fd1e5c534dad232c80fb6a77c6959519b60b785b14c76",
+      "status": "UPDATED_22_NOV_BASELINE_CI_PENDING"
     },
     {
       "phase": "PH2",
@@ -88,7 +88,7 @@
     "T66"
   ],
   "testCount": 66,
-  "runtimeTestStatus": "DECEMBER_CI_55_OF_55_PASS; OFFLINE_BUNDLE_PUBLISHED",
+  "runtimeTestStatus": "UPDATED_22_NOV_BASELINE_CI_PENDING",
   "runtimeEvidence": "docs/data_checks/PH1_ACCEPTANCE_EVIDENCE_20261109.json",
   "originalWorkbooks": "data/reference/MANIFEST.json",
   "originalWorkbooksCommitted": true,
@@ -104,7 +104,7 @@
   "novemberUpdate": {
     "date": "2026-12-03",
     "branch": "ai/november-source-report-fix-20261124",
-    "implementationSha": "e7b40f55565e1660f39f430d0292381c756b848e",
+    "implementationSha": null,
     "tests": [
       "NOV_FIX_01",
       "NOV_FIX_02",
@@ -115,30 +115,17 @@
       "NOV_FIX_07",
       "source-corpus.spec.ts",
       "NOV30_DISB",
-      "NOV30_INITIAL24"
+      "NOV30_INITIAL22"
     ],
-    "ciRun": "https://github.com/cavoixanh638/KTXD-report/actions/runs/47047653162",
-    "status": "CI_PASS_OFFLINE_BUNDLE_PUBLISHED_WINDOWS_PRINT_NOT_RUN",
+    "ciRun": null,
+    "status": "CI_PENDING",
     "results": {
-      "workbooks": "4/4 PASS",
-      "corpus": "3/3 PASS",
-      "typecheck": "PASS",
-      "build": "PASS",
-      "testSuites": "4/4 PASS",
-      "tests": "55/55 PASS",
-      "windowsPrint": "NOT_RUN",
-      "userAcceptance": "PENDING",
-      "jobId": 144051323297,
-      "artifactId": "15691096976"
+      "status": "PENDING"
     },
     "distribution": {
       "path": "dist/index.html",
       "policy": "COMMIT_ONLY_AFTER_TESTS_PASS",
-      "status": "PUBLISHED_VERIFIED",
-      "commit": "c2d6ed588f18115fbb09899cbc630977cac6759b",
-      "blobSha": "4b71cb721af1b22bddd0c4954404017ad581efe2",
-      "sha256": "0bd2b667ab928fba9cc5afa18c365ac68235de2156bc71c6d48d80a24b44465e",
-      "bytes": 2370898
+      "status": "PENDING"
     },
     "sourceCorpus": {
       "manifest": "data/reference/SOURCE_CORPUS.json",
@@ -147,15 +134,41 @@
       "additionalOriginals": 0,
       "repositoryVisibilityAtVerification": "public",
       "ownerPublicAuthorization": "2026-11-25",
-      "pendingOriginals": 7,
-      "additionalRealFiles": "RAW_BYTES_NOT_ACCESSIBLE"
+      "pendingOriginals": 6,
+      "additionalRealFiles": "22_NOV_LOCALLY_READ; RAW_GITHUB_TRANSPORT_UNAVAILABLE"
     },
     "initialPlanBaseline": {
-      "date": "2026-11-24",
-      "rule": "CURRENT_PLAN_FROM_BOUND_DISB; ORIGINAL_PLAN_FROM_VERIFIED_24_NOV_ONLY",
-      "originalFile": "NOT_LOCATED",
+      "date": "2026-11-22",
+      "rule": "CURRENT_PLAN_FROM_BOUND_DISB; ORIGINAL_PLAN_FROM_VERIFIED_22_NOV_ONLY",
+      "originalFile": "ORIGINAL_READ_LOCALLY_NOT_ARCHIVED",
+      "extract": "docs/data_checks/DISB_INITIAL_PLAN_20261122.csv",
       "nov30Original": "READ_DENIED",
-      "runtimeTests": "SYNTHETIC_FIXTURES_PASS"
+      "runtimeTests": "PENDING"
+    },
+    "previousVerified": {
+      "implementationSha": "e7b40f55565e1660f39f430d0292381c756b848e",
+      "ciRun": "https://github.com/cavoixanh638/KTXD-report/actions/runs/47047653162",
+      "results": {
+        "workbooks": "4/4 PASS",
+        "corpus": "3/3 PASS",
+        "typecheck": "PASS",
+        "build": "PASS",
+        "testSuites": "4/4 PASS",
+        "tests": "55/55 PASS",
+        "windowsPrint": "NOT_RUN",
+        "userAcceptance": "PENDING",
+        "jobId": 144051323297,
+        "artifactId": "15691096976"
+      },
+      "distribution": {
+        "path": "dist/index.html",
+        "policy": "COMMIT_ONLY_AFTER_TESTS_PASS",
+        "status": "PUBLISHED_VERIFIED",
+        "commit": "c2d6ed588f18115fbb09899cbc630977cac6759b",
+        "blobSha": "4b71cb721af1b22bddd0c4954404017ad581efe2",
+        "sha256": "0bd2b667ab928fba9cc5afa18c365ac68235de2156bc71c6d48d80a24b44465e",
+        "bytes": 2370898
+      }
     }
   }
 }

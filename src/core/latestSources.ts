@@ -58,15 +58,15 @@ export function sourceEligibilityProblem(ds: Dataset): string | undefined {
   }
   return undefined;
 }
-/** 24/11 is an exact confirmed cutoff, not a filename guess or latest October fallback. */
-export const INITIAL_PLAN_24_DATE='2026-11-24';
+/** 22/11 is an exact confirmed cutoff, not a filename guess or latest October fallback. */
+export const INITIAL_PLAN_24_DATE='2026-11-22';
 export function requiresInitialPlan24(ds?:Dataset):boolean {
   return !!ds && ds.sourceType==='DISB' && ds.asOfDate>='2026-11-30' && ds.asOfDate<='2026-12-31';
 }
 export function initialPlan24Problem(ds:Dataset,current:Dataset):string|undefined {
   if(ds.sourceType!=='DISB'||ds.asOfDate!==INITIAL_PLAN_24_DATE||!hasTrustedSourceDate(ds)||isReferenceSource(ds))
-    return 'Mốc gốc phải là nguồn giải ngân có ngày chốt xác nhận đúng 24/11/2026.';
-  if(disbScope(ds)==='UNKNOWN'||disbScope(ds)!==disbScope(current))return 'Mốc 24/11 phải cùng phạm vi vốn với nguồn hiện hành.';
+    return 'Mốc gốc phải là nguồn giải ngân có ngày chốt xác nhận đúng 22/11/2026.';
+  if(disbScope(ds)==='UNKNOWN'||disbScope(ds)!==disbScope(current))return 'Mốc 22/11 phải cùng phạm vi vốn với nguồn hiện hành.';
   const mappingIssue=sourceMappingProblem(ds);if(mappingIssue)return mappingIssue;
   const column=ds.sourceValidation?.columns.find(c=>c.field==='initial_total_plan');
   const header=normalizedHeader(column?.header);
@@ -75,10 +75,10 @@ export function initialPlan24Problem(ds:Dataset,current:Dataset):string|undefine
   // source-rate header explicitly identifies it as the beginning-year plan.
   if(!column||column.unit!=='million_vnd'||/truoc.*dieu chinh|hien tai|sau.*dieu chinh/.test(header)||
       (!/dau nam|giao dau/.test(header)&&!(ds.schemaFingerprint==='DISB_TOTAL_LOCALITY_V2'&&/dau nam|giao dau/.test(rateHeader))))
-    return 'Chưa xác minh được cột kế hoạch giao đầu năm (chưa điều chỉnh) trong file 24/11.';
+    return 'Chưa xác minh được cột kế hoạch giao đầu năm (chưa điều chỉnh) trong file 22/11.';
   if((ds.issues||[]).some(i=>i.severity==='BLOCKER'||(i.severity==='ERROR'&&(i.localityId==='ALL'||i.fieldId==='initial_total_plan'))))
-    return 'Nguồn mốc 24/11 có lỗi nghiêm trọng cần xử lý.';
-  if(!ds.records.some(r=>initialPlan24Value(ds,r.localityId)))return 'File 24/11 không có giá trị kế hoạch đầu năm hợp lệ.';
+    return 'Nguồn mốc 22/11 có lỗi nghiêm trọng cần xử lý.';
+  if(!ds.records.some(r=>initialPlan24Value(ds,r.localityId)))return 'File 22/11 không có giá trị kế hoạch đầu năm hợp lệ.';
   return undefined;
 }
 export function initialPlan24Value(ds:Dataset,localityId:string) {
@@ -95,7 +95,9 @@ export function resolveInitialPlan24(workspace:Workspace,current?:Dataset,pinned
   if(!current||!requiresInitialPlan24(current))return undefined;
   if(pinnedId){
     const pinned=workspace.datasets.find(d=>d.id===pinnedId);
-    return pinned&&!initialPlan24Problem(pinned,current)?pinned:undefined;
+    if(pinned&&!initialPlan24Problem(pinned,current))return pinned;
+    // Migrate superseded 24/11 pins; preserve explicit same-date choices.
+    if(pinned&&pinned.asOfDate!=='2026-11-24')return undefined;
   }
   const eligible=workspace.datasets.filter(d=>!initialPlan24Problem(d,current));
   const hashes=new Set(eligible.map(d=>d.workbookSha256));

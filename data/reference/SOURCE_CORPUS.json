@@ -87,11 +87,19 @@
   ],
   "pendingOriginals": [
     {
-      "name": "Báo cáo giải ngân 22.11 xã phường.xlsx",
+      "name": "Báo cáo giải ngân 22.11 xã phường(1).xlsx",
       "size_bytes": 984930,
+      "sha256": "5336851d0dadfaa32fab4316893095fc2183058f4858db7cd258d4b677d76ae2",
+      "git_blob_sha1": "2aedd9fdcbca1d66543eb2ba5fbce298affcad41",
       "type": "DISB",
-      "status": "ORIGINAL_BYTES_NOT_ACCESSIBLE",
-      "note": "Located Library metadata; read/materialize rejected. Not registered as tested."
+      "sheet": "Tổng hợp",
+      "asOfDate": "2026-11-22",
+      "unitCount": 114,
+      "range": "B8:C121",
+      "status": "ORIGINAL_READ_LOCALLY_NOT_ARCHIVED",
+      "extractPath": "docs/data_checks/DISB_INITIAL_PLAN_20261122.csv",
+      "initialPlanTotalMillionVnd": "15126519.937658732680",
+      "note": "Exact source workbook bytes were read in the attachment sandbox; binary GitHub transport unavailable. CSV is only independent golden evidence, not the original workbook. Never mark original archived until SHA is verified in Git."
     },
     {
       "name": "Bc thu xa den 23.11-bc - (bỏ khách quan).xlsx",
@@ -123,12 +131,6 @@
       "type": "DISB",
       "status": "ORIGINAL_BYTES_NOT_ACCESSIBLE",
       "note": "Located exact filename in Library; read denied 03/12/2026. NOV30_DISB uses synthetic fixture, not original."
-    },
-    {
-      "name": "File báo cáo giải ngân ngày 24/11/2026 (tên chính xác chưa xác minh)",
-      "type": "DISB",
-      "status": "ORIGINAL_NOT_LOCATED",
-      "note": "Required exact confirmed 24/11 cutoff and original beginning-year plan. Not substitute 22/11. Await original."
     }
   ],
   "excluded": [

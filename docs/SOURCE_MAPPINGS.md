@@ -282,6 +282,6 @@ REV nhận diện tiêu đề vai trò duy nhất; chỉ file REV gốc SHA/shee
 
 REV nhận diện STT/địa phương theo tiêu đề, tỷ lệ nguồn theo nhóm dự toán/kế hoạch kỳ; không đoán nhóm tỷ lệ khi thiếu tiêu đề. DISB giữ đúng vai trò thành phần theo phạm vi, hỗ trợ dịch cột và đảo thành phần trong nhóm; trace cột/dòng thực. ĐVT/Đơn vị tính xung đột bị chặn. Xem MASTER mục 8.
 
-### DISB_TOTAL_LOCALITY_V3 và mốc 24/11 (03/12/2026)
+### DISB_TOTAL_LOCALITY_V3 và mốc 22/11 (03/12/2026)
 
-Mẫu 30/11: C/D/E vốn trước điều chỉnh tháng 9, không phải đầu năm; F/G/H vốn giao hiện tại (kế hoạch cuối cùng), I/J/K thực hiện, L tỷ lệ theo KHV hiện tại, M tỷ lệ loại trừ yếu tố khách quan, N ghi chú. `adjusted_total_plan` = F; `initial_total_plan` không có trong V3. Đối với so sánh đầu năm từ 30/11 đến 31/12/2026, lấy `initial_total_plan` chỉ từ file xác minh ngày 24/11/2026, cùng phạm vi; phải có bằng chứng ngữ nghĩa tiêu đề đầu năm. Không tự lấy cột C của V3, mốc tháng 10/22/11. Khi mốc có nhiều phiên bản chọn rõ; ghim dataset ID.
+Mẫu 30/11: C/D/E vốn trước điều chỉnh tháng 9, không phải đầu năm; F/G/H vốn giao hiện tại (kế hoạch cuối cùng), I/J/K thực hiện, L tỷ lệ theo KHV hiện tại, M tỷ lệ loại trừ yếu tố khách quan, N ghi chú. `adjusted_total_plan` = F; `initial_total_plan` không có trong V3. Đối với so sánh đầu năm từ 30/11 đến 31/12/2026, lấy `initial_total_plan` chỉ từ file xác minh ngày 22/11/2026, cùng phạm vi; phải có bằng chứng ngữ nghĩa tiêu đề đầu năm. Không tự lấy cột C của V3, mốc tháng 10 hoặc kỳ khác. Khi mốc có nhiều phiên bản chọn rõ; ghim dataset ID.

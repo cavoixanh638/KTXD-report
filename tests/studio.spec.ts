@@ -210,7 +210,7 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     expect(()=>importDisbursementWorkbook(buildSingleSheetXlsx('Ambiguous',ambiguous),'ambiguous.xlsx')).toThrow();
   });
 
-  it('NOV30_INITIAL24: final current plan F, fixed original annual plan from 24/11, actual rate I/F',()=>{
+  it('NOV30_INITIAL22: final current plan F, fixed original annual plan from 22/11, actual rate I/F',()=>{
     const make=(date:string,initial:number,final:number,paid:number,version3:boolean)=>{
       const dt=date.split('-').reverse().join('/');
       const rows:Array<[number,Array<[string,string|number]>]>=[
@@ -225,9 +225,9 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     };
     const ws=createEmptyWorkspace();
     const current=make('2026-11-30',150000,240000,180000,true);
-    const earlier=make('2026-11-22',110000,200000,100000,false);
-    const base=make('2026-11-24',100000,210000,100000,false);
-    const alternate=make('2026-11-24',125000,210000,100000,false);
+    const earlier=make('2026-11-21',110000,200000,100000,false);
+    const base=make('2026-11-22',100000,210000,100000,false);
+    const alternate=make('2026-11-22',125000,210000,100000,false);
     const later=make('2026-12-01',160000,250000,200000,true);
     registerDatasetInWorkspace(ws,disbDataset,baselineLocalities);
     for(const ds of [earlier,current,revDataset,gpmbDataset])registerDatasetInWorkspace(ws,ds);
@@ -235,18 +235,24 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     const loc=baselineLocalities[0];setSessionLocalities(ws,s.id,[loc.id]);
     const evaluate=()=>evaluateSessionReport({session:s,baselineLocalities,datasets:resolveSessionDatasets(ws,s)});
     const cell=(report:ReturnType<typeof evaluateSessionReport>)=>report.rows.find(r=>r.indicator.id==='DISB_PLAN')!.cellsByLocalityId[loc.id];
-    expect(initialPlan24Problem(earlier,current)).toContain('24/11');
+    expect(initialPlan24Problem(earlier,current)).toContain('22/11');
     expect(resolveSessionDatasets(ws,s).DISB_INITIAL_PLAN_24).toBeUndefined();
     expect(cell(evaluate()).numericValueForExcel).toBe(240);
     expect(cell(evaluate()).adjustmentNote).toBeNull();
     expect(initialPlan24Problem(base,current)).toBeUndefined();
-    registerDatasetInWorkspace(ws,base);pinInitialPlan24(ws,s.id,base.id);
+    registerDatasetInWorkspace(ws,base);
+    const oldPin=make('2026-11-24',999000,210000,100000,false);
+    registerDatasetInWorkspace(ws,oldPin);s.disbInitialPlan24DatasetId=oldPin.id;
+    expect(resolveInitialPlan24(ws,current,oldPin.id)?.id).toBe(base.id);
+    sanitizeWorkspace(ws);
+    expect(ws.sessions.find(x=>x.id===s.id)?.disbInitialPlan24DatasetId).toBe(base.id);
+    pinInitialPlan24(ws,s.id,base.id);
     expect(s.dataBindings.DISB).toBe(current.id);
     const result=evaluate(),plan=cell(result);
     expect(plan.numericValueForExcel).toBe(240);
     expect(plan.adjustmentNote).toBe('tăng 140,00 tỷ');
     expect(plan.trace.scope.sourceDatasetIds).toEqual([current.id,base.id]);
-    expect(plan.trace.scope.asOfDates).toEqual(['2026-11-30','2026-11-24']);
+    expect(plan.trace.scope.asOfDates).toEqual(['2026-11-30','2026-11-22']);
     expect(plan.trace.sourceRefs.map(r=>[r.datasetId,r.address])).toEqual([[current.id,current.records.find(r=>r.localityId===loc.id)!.metrics.adjusted_total_plan.provenance.cell],[base.id,base.records.find(r=>r.localityId===loc.id)!.metrics.initial_total_plan.provenance.cell]]);
     expect(result.rows.find(r=>r.indicator.id==='DISB_RATE')!.cellsByLocalityId[loc.id].numericValueForExcel).toBeCloseTo(.75,10);
     expect(result.benchmarks.disbRateBenchmark?.trace.scope.sourceDatasetIds).toEqual([current.id]);
@@ -261,7 +267,7 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     expect(strFromU8(archive['xl/worksheets/sheet4.xml'])).toContain(current.sourceFilename);
     expect(resolveInitialPlan24(ws,{...current,asOfDate:'2027-01-03'},base.id)).toBeUndefined();
     registerDatasetInWorkspace(ws,alternate);registerDatasetInWorkspace(ws,later);
-    expect(resolveInitialPlan24(ws,current)).toBeUndefined(); // distinct 24/11 versions need explicit selection
+    expect(resolveInitialPlan24(ws,current)).toBeUndefined(); // distinct 22/11 versions need explicit selection
     rebindSessionDataset(ws,s.id,'DISB',later.id);
     expect(s.disbInitialPlan24DatasetId).toBe(base.id);
     expect(cell(evaluate()).adjustmentNote).toBe('tăng 150,00 tỷ');
