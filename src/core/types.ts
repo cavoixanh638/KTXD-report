@@ -415,8 +415,6 @@ export interface ReportSession {
     DISB?: string;
     GPMB?: string;
   };
-  /** Pinned October plan baseline; null means no eligible October source was available. */
-  disbPlanBaselineDatasetId?: string | null;
   allowEmptySources?: boolean;
   benchmarkBindings: Record<string, BenchmarkConfig>;
   comparisonRules: ComparisonRuleConfig;
@@ -530,8 +528,7 @@ export type DisbSchemaFingerprint =
   | 'DISB_V1'
   | 'DISB_PHAN_CAP_XA_V1'
   | 'DISB_PHAN_CAP_XA_V2'
-  | 'DISB_TOTAL_LOCALITY_V2'
-  | 'DISB_TOTAL_LOCALITY_V3';
+  | 'DISB_TOTAL_LOCALITY_V2';
 
 export interface DisbResolvedLayout {
   fingerprint: DisbSchemaFingerprint;
@@ -695,61 +692,6 @@ export const DISB_SCHEMA_PROFILES: Record<DisbSchemaFingerprint, DisbSchemaProfi
       },
     ],
   },
-  // 30/11/2026: C is before the adjustment period, not the start-of-year plan.
-  // L is actual/current plan; M is a separately reported exclusion scenario.
-  DISB_TOTAL_LOCALITY_V3: {
-    fingerprint: 'DISB_TOTAL_LOCALITY_V3',
-    isPhanCapXa: false,
-    hasInitialPlan: false,
-    mappingVersion: 'DISB_TOTAL_LOCALITY_HEADERS_V3',
-    rowStart: 8,
-    defaultRowEnd: 121,
-    summaryRow: 0,
-    hasCitySummary: false,
-    hasUnplannedRow: false,
-    planCol: 'F',
-    disbCol: 'I',
-    rateCol: 'L',
-    noteCol: 'N',
-    markerCol: null,
-    colMap: {
-      C: 'pre_adjustment_total_plan',
-      D: 'pre_adjustment_city_component',
-      E: 'pre_adjustment_local_component',
-      F: 'adjusted_total_plan',
-      G: 'adjusted_city_component',
-      H: 'adjusted_local_component',
-      I: 'disbursed_total',
-      J: 'disbursed_city_component',
-      K: 'disbursed_local_component',
-      L: 'source_disbursed_rate',
-      M: 'source_disbursed_rate_excluding_objective',
-    },
-    componentCols: [
-      { field: 'adjusted_city_component', col: 'G' },
-      { field: 'disbursed_city_component', col: 'J' },
-    ],
-    eqDefs: [
-      {
-        eq: 'C=D+E',
-        totalField: 'pre_adjustment_total_plan',
-        totalCol: 'C',
-        compCols: [{ col: 'D', field: 'pre_adjustment_city_component' }, { col: 'E', field: 'pre_adjustment_local_component' }],
-      },
-      {
-        eq: 'F=G+H',
-        totalField: 'adjusted_total_plan',
-        totalCol: 'F',
-        compCols: [{ col: 'G', field: 'adjusted_city_component' }, { col: 'H', field: 'adjusted_local_component' }],
-      },
-      {
-        eq: 'I=J+K',
-        totalField: 'disbursed_total',
-        totalCol: 'I',
-        compCols: [{ col: 'J', field: 'disbursed_city_component' }, { col: 'K', field: 'disbursed_local_component' }],
-      },
-    ],
-  },
   DISB_PHAN_CAP_XA_V1: {
     fingerprint: 'DISB_PHAN_CAP_XA_V1',
     isPhanCapXa: true,
@@ -882,7 +824,6 @@ export const DISB_SCHEMA_PROFILES: Record<DisbSchemaFingerprint, DisbSchemaProfi
 
 /** Returns schema metadata for a DISB workbook variant (defaults to DISB_V1). */
 export function getDisbSchemaProfile(schemaFingerprint?: string): DisbSchemaProfile {
-  if (schemaFingerprint === 'DISB_TOTAL_LOCALITY_V3') return DISB_SCHEMA_PROFILES.DISB_TOTAL_LOCALITY_V3;
   if (schemaFingerprint === 'DISB_TOTAL_LOCALITY_V2') return DISB_SCHEMA_PROFILES.DISB_TOTAL_LOCALITY_V2;
   if (schemaFingerprint === 'DISB_PHAN_CAP_XA_V1') return DISB_SCHEMA_PROFILES.DISB_PHAN_CAP_XA_V1;
   if (schemaFingerprint === 'DISB_PHAN_CAP_XA_V2') return DISB_SCHEMA_PROFILES.DISB_PHAN_CAP_XA_V2;
