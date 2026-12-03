@@ -4,6 +4,7 @@ import path from 'node:path';
 import {Decimal,sha256Hex} from '../src/core/decimal';
 import {importDisbursementWorkbook,importRevenueWorkbook,importGpmbWorkbook} from '../src/core/sourceReaders';
 import {sourceMappingProblem} from '../src/core/sourceValidation';
+import {initialPlan24Problem} from '../src/core/latestSources';
 const root=process.cwd();
 const base=JSON.parse(fs.readFileSync(path.join(root,'data/reference/MANIFEST.json'),'utf8'));
 const corpus=JSON.parse(fs.readFileSync(path.join(root,'data/reference/SOURCE_CORPUS.json'),'utf8'));
@@ -30,5 +31,19 @@ describe('Original source corpus: independently reviewed field mapping and golde
       expect(total.minus(g.value).abs().lte('0.000001')).toBe(true);
     }
     if(s.referenceId)expect(sourceMappingProblem(dataset)).toBeUndefined();
+    if(s.id==='DISB_20261122'){
+      expect(initialPlan24Problem(dataset,{...dataset,asOfDate:'2026-11-30',schemaFingerprint:'DISB_TOTAL_LOCALITY_V3'})).toBeUndefined();
+      const audit=fs.readFileSync(path.join(root,s.initialPlanAudit),'utf8').trim().split(/\r?\n/).slice(1);
+      expect(audit).toHaveLength(114);
+      for(const line of audit){
+        const [row,name,value]=line.split(',');
+        const records=dataset.records.filter(r=>r.localityName===name);
+        expect(records, name).toHaveLength(1);
+        const m=records[0].metrics.initial_total_plan;
+        expect(m.provenance.cell, name).toBe('C'+row);
+        expect(m.normalizedDecimal,name).not.toBeNull();
+        expect(new Decimal(m.normalizedDecimal!).minus(value).abs().lte('0.000001'),name).toBe(true);
+      }
+    }
   });
 });

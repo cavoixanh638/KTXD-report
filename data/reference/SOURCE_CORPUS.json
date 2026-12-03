@@ -83,24 +83,49 @@
           "value": "56141672000"
         }
       ]
-    }
-  ],
-  "pendingOriginals": [
+    },
     {
-      "name": "Báo cáo giải ngân 22.11 xã phường(1).xlsx",
+      "id": "DISB_20261122",
+      "path": "data/reference/corpus/DISB_20261122_5336851d_Báo cáo giải ngân 22.11 xã phường(1).xlsx",
+      "originalName": "Báo cáo giải ngân 22.11 xã phường(1).xlsx",
       "size_bytes": 984930,
       "sha256": "5336851d0dadfaa32fab4316893095fc2183058f4858db7cd258d4b677d76ae2",
       "git_blob_sha1": "2aedd9fdcbca1d66543eb2ba5fbce298affcad41",
       "type": "DISB",
       "sheet": "Tổng hợp",
       "asOfDate": "2026-11-22",
+      "dateEvidence": "Tổng hợp!A1: TÌNH HÌNH GIẢI NGÂN KẾ HOẠCH VỐN ĐẦU TƯ CÔNG NĂM 2026 ĐẾN HẾT NGÀY 22/11/2026",
       "unitCount": 114,
-      "range": "B8:C121",
-      "status": "ORIGINAL_READ_LOCALLY_NOT_ARCHIVED",
-      "extractPath": "docs/data_checks/DISB_INITIAL_PLAN_20261122.csv",
-      "initialPlanTotalMillionVnd": "15126519.937658732680",
-      "note": "Exact source workbook bytes were read in the attachment sandbox; binary GitHub transport unavailable. CSV is only independent golden evidence, not the original workbook. Never mark original archived until SHA is verified in Git."
-    },
+      "sheetCount": 12,
+      "hiddenSheetCount": 11,
+      "expectedColumns": {
+        "initial_total_plan": "C",
+        "adjusted_total_plan": "F",
+        "disbursed_total": "I",
+        "source_disbursed_rate": "M"
+      },
+      "goldenSums": [
+        {
+          "locality": "Xã Hồng Châu",
+          "field": "initial_total_plan",
+          "value": "35680.778561063998"
+        },
+        {
+          "locality": "Xã Hồng Châu",
+          "field": "adjusted_total_plan",
+          "value": "35680.778999999995"
+        },
+        {
+          "locality": "Xã Hồng Châu",
+          "field": "disbursed_total",
+          "value": "35680.778999999995"
+        }
+      ],
+      "initialPlanAudit": "docs/data_checks/DISB_INITIAL_PLAN_20261122.csv",
+      "archiveMethod": "Original bytes; transient Base64 text transport, decoded before creating Git blob. Git blob SHA matches original."
+    }
+  ],
+  "pendingOriginals": [
     {
       "name": "Bc thu xa den 23.11-bc - (bỏ khách quan).xlsx",
       "size_bytes": 150349,

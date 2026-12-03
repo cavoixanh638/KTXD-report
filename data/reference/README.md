@@ -1,4 +1,4 @@
-# 4 tệp Excel nguồn đã bàn giao cho AI triển khai
+# Tệp Excel nguồn đã bàn giao cho AI triển khai
 
 **Quyền truy cập:** Repository GitHub `cavoixanh638/KTXD-report` ở chế độ **Public** theo xác nhận của chủ dự án ngày 25/11/2026. Bốn file gốc đã lưu từ 09/11/2026 phải giữ nguyên byte. Mẫu nguồn gốc khác thuộc phạm vi dự án được phép bổ sung theo `SOURCE_CORPUS.json` và `corpus/README.md`; không đưa dữ liệu ngoài phạm vi, bí mật, thông tin cá nhân hoặc backup phiên lên GitHub.
 
@@ -17,3 +17,7 @@
 4. Trường hợp mẫu nguồn gốc mới được cung cấp: lưu riêng trong corpus, ghi SHA/manifest, golden values được kiểm chứng trực tiếp, không ghi đè fixture. Không tự upload từ app.
 5. `RESULT_REFERENCE` là mẫu định dạng/tiêu chí, **không phải số liệu chuẩn cho công thức**. Các tài liệu thu/giải ngân/GPMB có kỳ và phạm vi khác nhau, xem đặc tả.
 6. Repo Public được chủ dự án xác nhận; chỉ công bố đúng mẫu đã được cho phép. Không đưa bí mật, dữ liệu ngoài phạm vi hoặc bản sao lưu phiên vào log CI/dịch vụ ngoài.
+
+## Bổ sung 03/12/2026
+
+- `DISB_20261122`: [Báo cáo giải ngân 22.11 xã phường(1).xlsx](corpus/DISB_20261122_5336851d_B%C3%A1o%20c%C3%A1o%20gi%E1%BA%A3i%20ng%C3%A2n%2022.11%20x%C3%A3%20ph%C6%B0%E1%BB%9Dng(1).xlsx) — 984930 byte, 12 sheet (11 ẩn), SHA-256 `5336851d0dadfaa32fab4316893095fc2183058f4858db7cd258d4b677d76ae2`, Git blob `2aedd9fdcbca1d66543eb2ba5fbce298affcad41`. File gốc nguyên byte, lưu sau khi truyền Base64 và giải mã; không phải CSV chuyển đổi. Đăng ký hồi quy trong `SOURCE_CORPUS.json`, chỉ dùng kiểm thử; không tự nhúng dữ liệu mới vào HTML. Các nguồn chưa có byte vẫn ghi `pendingOriginals`.
