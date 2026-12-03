@@ -7568,7 +7568,7 @@ code {
   }
   var INITIAL_PLAN_24_DATE = "2026-11-24";
   function requiresInitialPlan24(ds) {
-    return !!ds && ds.sourceType === "DISB" && (ds.schemaFingerprint === "DISB_TOTAL_LOCALITY_V3" || ds.asOfDate >= "2026-11-30" && ds.asOfDate <= "2026-12-31");
+    return !!ds && ds.sourceType === "DISB" && ds.asOfDate >= "2026-11-30" && ds.asOfDate <= "2026-12-31";
   }
   function initialPlan24Problem(ds, current) {
     if (ds.sourceType !== "DISB" || ds.asOfDate !== INITIAL_PLAN_24_DATE || !hasTrustedSourceDate(ds) || isReferenceSource(ds))
@@ -13111,6 +13111,7 @@ code {
               trace.datasetHashes.push(initialSource.workbookSha256);
             }
             trace.steps.push({ operation: "SUBTRACT", inputs: [rawMillion.toString(), initMillion.toString()], output: diffMillion.toString(), inputUnit: "million_vnd", outputUnit: "million_vnd", reason: fixed ? "V\u1ED1n hi\u1EC7n h\xE0nh tr\u1EEB v\u1ED1n giao \u0111\u1EA7u n\u0103m c\u1ED1 \u0111\u1ECBnh t\u1EEB file 24/11/2026 (kh\xF4ng d\xF9ng c\u1ED9t tr\u01B0\u1EDBc k\u1EF3 \u0111i\u1EC1u ch\u1EC9nh th\xE1ng 9)." : "V\u1ED1n sau \u0111i\u1EC1u ch\u1EC9nh tr\u1EEB v\u1ED1n \u0111\u1EA7u n\u0103m c\xF9ng ngu\u1ED3n." });
+            if (fixed) trace.formula.readableExpression += "; ch\xEAnh l\u1EC7ch so \u0111\u1EA7u n\u0103m: " + ref.fileName + "!" + ref.sheetName + "!" + ref.address + " (" + rawMillion.toString() + " tri\u1EC7u) - " + initRef.fileName + "!" + initRef.sheetName + "!" + initRef.address + " (" + initMillion.toString() + " tri\u1EC7u, ch\u1ED1t 24/11/2026) = " + diffMillion.toString() + " tri\u1EC7u.";
             const diffDisplay = moneyUnit === "billion" ? millionToBillion(diffMillion) : diffMillion;
             const unitText = moneyUnit === "billion" ? " t\u1EF7" : " tri\u1EC7u";
             if (diffDisplay.toDecimalPlaces(decMoney, decimal_default.ROUND_HALF_UP).isZero()) {
@@ -16807,7 +16808,7 @@ ${session.settings.subtitle}`,
       ]);
     }
     sheet2Rows.push([]);
-    for (const kind of ["REV", "DISB", "GPMB"]) {
+    for (const kind of ["REV", "DISB", "GPMB", "DISB_INITIAL_PLAN_24"]) {
       const ds = datasets[kind];
       if (!ds) continue;
       sheet2Rows.push([
@@ -16818,7 +16819,7 @@ ${session.settings.subtitle}`,
         { type: "s", value: ds.sourceFilename, styleIndex: ST.TEXT_LEFT_MID },
         { type: "s", value: `Ph\u1EA1m vi ${ds.unitCount ?? 0}/${baselineLocalities.length} \u0111\u1ECBa ph\u01B0\u01A1ng; ${ds.periodLabel || "K\u1EF3 theo ngu\u1ED3n"}`, styleIndex: ST.TEXT_LEFT_MID },
         { type: "s", value: ds.asOfDate || "Ch\u01B0a x\xE1c nh\u1EADn", styleIndex: ST.PRIMARY_TEXT_CENTER },
-        { type: "s", value: kind === "GPMB" ? "SUM(I ghi nh\u1EADn)/SUM(D); kh\xF4ng b\xECnh qu\xE2n t\u1EF7 l\u1EC7 d\u1EF1 \xE1n" : "Ph\xE9p t\xEDnh theo tr\u01B0\u1EDDng ngu\u1ED3n \u0111\xE3 x\xE1c minh; xem Nh\u1EADt k\xFD ph\xE9p t\xEDnh", styleIndex: ST.TEXT_LEFT_MID }
+        { type: "s", value: kind === "GPMB" ? "SUM(I ghi nh\u1EADn)/SUM(D); kh\xF4ng b\xECnh qu\xE2n t\u1EF7 l\u1EC7 d\u1EF1 \xE1n" : kind === "DISB_INITIAL_PLAN_24" ? "Ch\u1EC9 l\u1EA5y v\u1ED1n giao \u0111\u1EA7u n\u0103m c\u1ED1 \u0111\u1ECBnh; kh\xF4ng thay k\u1EBF ho\u1EA1ch hi\u1EC7n h\xE0nh, gi\u1EA3i ng\xE2n ho\u1EB7c t\u1EF7 l\u1EC7 c\u1EE7a ngu\u1ED3n DISB" : "Ph\xE9p t\xEDnh theo tr\u01B0\u1EDDng ngu\u1ED3n \u0111\xE3 x\xE1c minh; xem Nh\u1EADt k\xFD ph\xE9p t\xEDnh", styleIndex: ST.TEXT_LEFT_MID }
       ]);
     }
     const sheet2Xml = buildWorksheetXml({
