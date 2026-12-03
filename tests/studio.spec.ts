@@ -29,7 +29,7 @@ import {
   formatIsoDate,
 } from '../src/core/sessions';
 import { evaluateSessionReport } from '../src/core/calculationTrace';
-import { chooseLatestSources, chooseOctoberDisbPlan, hasTrustedSourceDate, dateFromReportTitle, isValidSourceDate } from '../src/core/latestSources';
+import { chooseLatestSources, hasTrustedSourceDate, dateFromReportTitle, isValidSourceDate } from '../src/core/latestSources';
 import { sourceMappingProblem, assessSourceHistory, confirmSourceValidation, spearman } from '../src/core/sourceValidation';
 import { saveWorkspacePersistent, loadWorkspacePersistent } from '../src/core/storage';
 import { searchLocalities } from '../src/core/localities';
@@ -209,7 +209,7 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     expect(()=>importDisbursementWorkbook(buildSingleSheetXlsx('Ambiguous',ambiguous),'ambiguous.xlsx')).toThrow();
   });
 
-  it('OCT_PLAN: pins October annual plans independently of November official rate and preserves trace',()=>{
+  it('NOV30_PLAN: displays current November plan only, ignores legacy October pin and comparison in all outputs',()=>{
     const workspace=createEmptyWorkspace('October plan regression');
     registerDatasetInWorkspace(workspace,disbDataset,baselineLocalities);
     registerDatasetInWorkspace(workspace,revDataset);
@@ -223,21 +223,29 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     baselineLocalities.forEach((loc,i)=>data.push([8+i,[['A',i+1],['B',loc.canonicalNameNFC],['C',100],['D',60],['E',40],['F',120],['G',70],['H',50],['I',90],['J',50],['K',40],['L',.75],['M',1]]]));
     const current=importDisbursementWorkbook(buildSingleSheetXlsx('Tổng hợp',data),'30.11.xlsx').dataset;
     registerDatasetInWorkspace(workspace,current);
-    expect(chooseOctoberDisbPlan(workspace,current)?.id).toBe(disbDataset.id);
     const session=createReportSession(workspace,{name:'November',dataBindings:{DISB:current.id,REV:revDataset.id,GPMB:gpmbDataset.id}});
-    expect(session.disbPlanBaselineDatasetId).toBe(disbDataset.id);
+    expect(session.disbPlanBaselineDatasetId).toBeUndefined();
+    // Simulate a saved session created by the superseded October-pin policy.
+    session.disbPlanBaselineDatasetId=disbDataset.id;
+    session.settings.showDisbPlanAdjustmentComparison=true;
     const loc=baselineLocalities.find(l=>revDataset.records.some(r=>r.localityId===l.id)&&gpmbDataset.records.some(r=>r.localityId===l.id))!;
     setSessionLocalities(workspace,session.id,[loc.id]);
     const resolved=resolveSessionDatasets(workspace,session);
     expect(resolved.DISB?.id).toBe(current.id);
-    expect(resolved.DISB_PLAN_BASELINE?.id).toBe(disbDataset.id);
+    expect(resolved).not.toHaveProperty('DISB_PLAN_BASELINE');
     const report=evaluateSessionReport({session,baselineLocalities,datasets:resolved});
     const plan=report.rows.find(r=>r.indicator.id==='DISB_PLAN')!.cellsByLocalityId[loc.id];
     const rate=report.rows.find(r=>r.indicator.id==='DISB_RATE')!.cellsByLocalityId[loc.id];
-    const expectedPlan=Number(disbDataset.records.find(r=>r.localityId===loc.id)!.metrics.adjusted_total_plan.normalizedDecimal)/1000;
+    const source=current.records.find(r=>r.localityId===loc.id)!.metrics.adjusted_total_plan;
+    const expectedPlan=Number(source.normalizedDecimal)/1000;
+    expect(expectedPlan).toBe(0.12);
     expect(plan.numericValueForExcel).toBeCloseTo(expectedPlan,8);
-    expect(plan.trace.scope.sourceDatasetIds).toEqual([disbDataset.id]);
-    expect(plan.trace.operands.some(o=>o.fieldId==='initial_total_plan')).toBe(true);
+    expect(plan.trace.scope.sourceDatasetIds).toEqual([current.id]);
+    expect(plan.trace.scope.asOfDates).toEqual(['2026-11-30']);
+    expect(plan.trace.sourceRefs.map(r=>r.address)).toEqual([source.provenance.cell]);
+    expect(plan.trace.operands.some(o=>o.fieldId==='initial_total_plan'||o.fieldId==='pre_adjustment_total_plan')).toBe(false);
+    expect(plan).not.toHaveProperty('adjustmentNote');
+    expect(formatReportCellValue(plan,'billion_vnd','billion')).toBe('0,12 tỷ');
     const planRow=report.rows.find(r=>r.indicator.id==='DISB_PLAN')!;
     expect(planRow.rowConfig.customLabel).toBe('Kế hoạch vốn đầu tư công của từng địa phương sau điều chỉnh, bổ sung');
     const rateRow=report.rows.find(r=>r.indicator.id==='DISB_RATE')!;
@@ -245,14 +253,31 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     const custom=session.templateRows.find(r=>r.indicatorId==='DISB_PLAN')!;
     custom.customLabel='Vốn ĐTC (nhãn riêng)';
     expect(evaluateSessionReport({session,baselineLocalities,datasets:resolved}).rows.find(r=>r.indicator.id==='DISB_PLAN')?.rowConfig.customLabel).toBe(custom.customLabel);
-    // A missing October source must not mutate approved/custom report labels.
-    const fallback=evaluateSessionReport({session,baselineLocalities,datasets:{...resolved,DISB_PLAN_BASELINE:undefined}});
+    // Restoring a legacy session must discard obsolete settings, not change its source or label.
+    sanitizeWorkspace(workspace);
+    expect(session.disbPlanBaselineDatasetId).toBeUndefined();
+    expect(session.settings.showDisbPlanAdjustmentComparison).toBeUndefined();
+    const fallback=evaluateSessionReport({session,baselineLocalities,datasets:resolveSessionDatasets(workspace,session)});
     expect(fallback.rows.find(r=>r.indicator.id==='DISB_PLAN')?.rowConfig.customLabel).toBe(custom.customLabel);
     expect(fallback.rows.find(r=>r.indicator.id==='DISB_PLAN')?.cellsByLocalityId[loc.id].trace.scope.sourceDatasetIds).toEqual([current.id]);
     expect(rate.numericValueForExcel).toBeCloseTo(.75,10);
     expect(rate.trace.scope.sourceDatasetIds).toEqual([current.id]);
     expect(report.benchmarks.disbRateBenchmark?.trace.scope.sourceDatasetIds).toEqual([current.id]);
-    expect(report.benchmarks.disbPlanAvg?.trace.scope.sourceDatasetIds).toEqual([disbDataset.id]);
+    expect(report.benchmarks.disbPlanAvg?.trace.scope.sourceDatasetIds).toEqual([current.id]);
+    const args={evaluated:report,baselineLocalities,datasets:resolved};
+    const studio=renderA4DocumentStudioHtml(args);
+    const print=generatePrintableReportHtml({...args,includeAppendix:false});
+    const sheet=strFromU8(unzipSync(exportSessionReportToXlsxBytes(args))['xl/worksheets/sheet1.xml']);
+    expect(studio).toContain('0,12 tỷ');
+    expect(print).toContain('0,12 tỷ');
+    for(const html of [studio,print,sheet]) {
+      expect(html).not.toContain('(tăng');
+      expect(html).not.toContain('(giảm');
+      expect(html).not.toContain('(giữ nguyên)');
+    }
+    const planXml=Array.from(sheet.matchAll(/<row\b[^>]*>[\s\S]*?<\/row>/g),m=>m[0]).find(row=>row.includes('Kế hoạch vốn đầu tư công của từng địa phương sau điều chỉnh, bổ sung'));
+    expect(planXml).toBeDefined();
+    expect(planXml).toContain('<v>0.12</v>');
   });
 
   it('NOV_FIX_02: semantic REV header mapping follows an inserted column; refuses duplicate actual headers',()=>{
@@ -1004,7 +1029,7 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     const row16 = evalReport.rows.find((r) => r.rowConfig.rowNumber === 16)!;
     expect(row16.rowConfig.customLabel).toBe('Kết quả GPMB so với tỷ lệ trung bình');
 
-    // 5. Check DISB_PLAN adjustment note (tăng/giảm/giữ nguyên)
+    // 5. DISB_PLAN shows only the current amount, even for an old profile with both plans
     const kienThuyLoc = baselineLocalities.find((l) => l.displayName.includes('Kiến Thụy'));
     if (kienThuyLoc) {
       setSessionLocalities(ws, session.id, [kienThuyLoc.id]);
@@ -1015,9 +1040,9 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
       });
       const ktRow7 = evalKt.rows.find((r) => r.rowConfig.rowNumber === 7)!;
       const ktCell7 = ktRow7.cellsByLocalityId[kienThuyLoc.id];
-      expect(ktCell7.adjustmentNote).toBe('tăng 38,25 tỷ');
+      expect(ktCell7).not.toHaveProperty('adjustmentNote');
       const formattedKt = formatReportCellValue(ktCell7, ktRow7.indicator.displayUnit, 'billion');
-      expect(formattedKt).toContain('(tăng 38,25 tỷ)');
+      expect(formattedKt).toBe('2.101,33 tỷ');
     }
 
     // 6. Render Studio HTML and check absence of hidden rows, absence of footer notes/signatures, and presence of bold date
@@ -1837,7 +1862,7 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
 
     const row3 = evaluated.rows.find((r) => r.indicator.id === 'DISB_PLAN')!;
     const namSachPlan = row3.cellsByLocalityId[namSachId];
-    expect(namSachPlan.adjustmentNote).toBeNull();
+    expect(namSachPlan).not.toHaveProperty('adjustmentNote');
     expect(formatReportCellValue(namSachPlan, row3.indicator.displayUnit, 'billion')).toBe('88,75 tỷ');
     expect(evaluated.benchmarks?.disbRateBenchmark?.displayedText).toBe('75,37%');
 
@@ -1859,7 +1884,7 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     const sheet1Xml = strFromU8(unzipSync(xlsxBytes)['xl/worksheets/sheet1.xml']);
     expect(sheet1Xml).toContain('88.74503866983537');
 
-    // Also test explicit toggle-off on DISB_V1 omits adjustmentNote cleanly
+    // Even a legacy toggle-on cannot revive the removed comparison
     const wsV1 = createEmptyWorkspace();
     registerDatasetInWorkspace(wsV1, disbDataset, baselineLocalities);
     registerDatasetInWorkspace(wsV1, revDataset);
@@ -1867,14 +1892,14 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     const sV1 = createReportSession(wsV1, { name: 'V1 without adj comparison' });
     const kienThuyLoc = baselineLocalities.find((l) => l.displayName.includes('Kiến Thụy'))!;
     setSessionLocalities(wsV1, sV1.id, [kienThuyLoc.id]);
-    sV1.settings.showDisbPlanAdjustmentComparison = false;
+    sV1.settings.showDisbPlanAdjustmentComparison = true;
     const evalV1NoAdj = evaluateSessionReport({
       session: sV1,
       baselineLocalities,
       datasets: { DISB: disbDataset, REV: revDataset, GPMB: gpmbDataset },
     });
     const ktCell = evalV1NoAdj.rows.find((r) => r.indicator.id === 'DISB_PLAN')!.cellsByLocalityId[kienThuyLoc.id];
-    expect(ktCell.adjustmentNote).toBeNull();
+    expect(ktCell).not.toHaveProperty('adjustmentNote');
   });
 
   it('16. Storage fallback resolves promptly if indexedDB.open hangs on file:// and preserves compact sessions', async () => {
@@ -2127,17 +2152,17 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     );
     expect(evaluated.benchmarks?.disbRateBenchmark?.displayedText).toBe('90,13%');
 
-    // Row 3 DISB_PLAN shows post-adjustment values AND restored comparison vs KHV đầu năm
+    // Row 3 DISB_PLAN shows current post-adjustment values only
     const row3 = evaluated.rows.find((r) => r.indicator.id === 'DISB_PLAN')!;
     const hungDaoPlan = row3.cellsByLocalityId[hungDaoId];
     const thdPlan = row3.cellsByLocalityId[thdId];
-    expect(hungDaoPlan.adjustmentNote).toBe('giữ nguyên');
+    expect(hungDaoPlan).not.toHaveProperty('adjustmentNote');
     expect(formatReportCellValue(hungDaoPlan, row3.indicator.displayUnit, 'billion')).toBe(
-      '45,62 tỷ (giữ nguyên)'
+      '45,62 tỷ'
     );
-    expect(thdPlan.adjustmentNote).toBe('tăng 22,00 tỷ');
+    expect(thdPlan).not.toHaveProperty('adjustmentNote');
     expect(formatReportCellValue(thdPlan, row3.indicator.displayUnit, 'billion')).toBe(
-      '67,64 tỷ (tăng 22,00 tỷ)'
+      '67,64 tỷ'
     );
 
     // Rate calculated from J/F accurately
@@ -2152,19 +2177,19 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     });
     expect(studioHtml).toContain('(đến ngày 08/11/2026)');
     expect(studioHtml).toContain('67,64 tỷ');
-    expect(studioHtml).toContain('(tăng 22,00 tỷ)');
-    expect(studioHtml).toContain('(giữ nguyên)');
+    expect(studioHtml).not.toContain('(tăng 22,00 tỷ)');
+    expect(studioHtml).not.toContain('(giữ nguyên)');
 
-    // Turning off comparison toggle hides adjustmentNote cleanly
-    session.settings.showDisbPlanAdjustmentComparison = false;
+    // Legacy comparison toggle is ignored.
+    session.settings.showDisbPlanAdjustmentComparison = true;
     const evalNoCmp = evaluateSessionReport({
       session,
       baselineLocalities: ws.localities,
       datasets: { DISB: imported.dataset, REV: revDataset, GPMB: gpmbDataset },
     });
     expect(
-      evalNoCmp.rows.find((r) => r.indicator.id === 'DISB_PLAN')!.cellsByLocalityId[thdId].adjustmentNote
-    ).toBeNull();
+      evalNoCmp.rows.find((r) => r.indicator.id === 'DISB_PLAN')!.cellsByLocalityId[thdId]
+    ).not.toHaveProperty('adjustmentNote');
   });
 
   it('19. Optional showRevBenchmarkRow displays 113/114 REV completion benchmark honestly across Studio, Print, and XLSX while keeping 14-row default', () => {

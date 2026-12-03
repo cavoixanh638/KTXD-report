@@ -871,7 +871,6 @@ export interface EvaluatedReportCell {
   warningCount: number;
   officialNote?: string | null;
   inspectionMarker?: string | null;
-  adjustmentNote?: string | null;
   trace: CalculationTrace;
 }
 
@@ -1601,32 +1600,6 @@ export function evaluateLocalityIndicator(params: {
         datasetHashes: [disb.workbookSha256],
       };
 
-      let adjustmentNote: string | null = null;
-      if (
-        indicator.id === 'DISB_PLAN' &&
-        session.settings.showDisbPlanAdjustmentComparison !== false
-      ) {
-        const initCell = rec.metrics['initial_total_plan'];
-        if (initCell && initCell.normalizedDecimal !== null && initCell.normalizedDecimal !== undefined) {
-          const initMillion = new Decimal(initCell.normalizedDecimal);
-          const diffMillion = rawMillion.minus(initMillion);
-          const initRef = makeSourceCellRef(disb,initCell);
-          trace.sourceRefs.push(initRef);
-          trace.operands.push({role:'initial_plan_comparison',fieldId:'initial_total_plan',exactValue:initMillion.toString(),unit:'million_vnd',state:initCell.state,sources:[initRef]});
-          trace.steps.push({operation:'SUBTRACT',inputs:[rawMillion.toString(),initMillion.toString()],output:diffMillion.toString(),inputUnit:'million_vnd',outputUnit:'million_vnd',reason:'So sánh kế hoạch sau điều chỉnh với vốn giao đầu năm trong cùng nguồn kế hoạch.'});
-          const diffDisplay =
-            moneyUnit === 'billion' ? millionToBillion(diffMillion) : diffMillion;
-          const unitText = moneyUnit === 'billion' ? ' tỷ' : ' triệu';
-          if (diffDisplay.toDecimalPlaces(decMoney, Decimal.ROUND_HALF_UP).isZero()) {
-            adjustmentNote = 'giữ nguyên';
-          } else if (diffDisplay.gt(0)) {
-            adjustmentNote = `tăng ${formatVnNumber(diffDisplay, decMoney)}${unitText}`;
-          } else {
-            adjustmentNote = `giảm ${formatVnNumber(diffDisplay.abs(), decMoney)}${unitText}`;
-          }
-        }
-      }
-
       return {
         traceId,
         indicatorId: indicator.id,
@@ -1643,7 +1616,6 @@ export function evaluateLocalityIndicator(params: {
         warningCount: 0,
         officialNote: rec.officialNote,
         inspectionMarker: rec.inspectionMarker,
-        adjustmentNote,
         trace,
       };
     }
@@ -2834,7 +2806,7 @@ export interface EvaluatedSessionReport {
 export function evaluateSessionReport(params: {
   session: ReportSession;
   baselineLocalities: Locality[];
-  datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_PLAN_BASELINE?: Dataset };
+  datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset };
 }): EvaluatedSessionReport {
   const { session, baselineLocalities, datasets } = params;
   const tracesById = new Map<string, CalculationTrace>();
@@ -2842,8 +2814,8 @@ export function evaluateSessionReport(params: {
   const decMoney = session.settings.decimalsMoney ?? session.settings.decimals ?? 2;
   const decPct = session.settings.decimalsPercent ?? session.settings.decimals ?? 2;
 
-  const octoberPlan = datasets.DISB_PLAN_BASELINE;
-  const planSource = octoberPlan ?? datasets.DISB;
+  // The displayed plan and the actual disbursement rate use the same bound source.
+  const planSource = datasets.DISB;
   const disbPlanAvg = planSource
     ? computeDisbPlanPerUnitBenchmark(
         planSource,
@@ -3052,13 +3024,11 @@ export function evaluateSessionReport(params: {
     if (!ind || ind.isQualityCheckOnly) continue;
 
     const cellsByLocalityId: Record<string, EvaluatedReportCell> = {};
-    const planIndicator = ind.id === 'DISB_PLAN' || ind.id === 'DISB_PLAN_PER_UNIT' || ind.id === 'DISB_PLAN_VS_AVG_COMMENT';
-    const rowDatasets = planIndicator && octoberPlan ? {...datasets, DISB:octoberPlan} : datasets;
     for (const loc of selectedLocalities) {
       const evaluated = evaluateLocalityIndicator({
         indicator: ind,
         locality: loc,
-        datasets:rowDatasets,
+        datasets,
         baselineLocalities,
         session,
         precomputedBenchmarks: {
@@ -3081,7 +3051,7 @@ export function evaluateSessionReport(params: {
 
   const selectedSet = new Set(session.selectedLocalityIds);
   const sessionIssues: QualityIssue[] = [];
-  for (const ds of [datasets.DISB, datasets.REV, datasets.GPMB, octoberPlan]) {
+  for (const ds of [datasets.DISB, datasets.REV, datasets.GPMB]) {
     if (!ds || !Array.isArray(ds.issues)) continue;
     for (const iss of ds.issues) {
       if (iss.localityId === 'ALL' || selectedSet.has(iss.localityId)) {

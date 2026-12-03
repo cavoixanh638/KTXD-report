@@ -835,20 +835,7 @@ export function exportSessionReportToXlsxBytes(params: {
         continue;
       }
 
-      if (cellEval.adjustmentNote) {
-        const formattedVal = formatReportCellValue(
-          cellEval,
-          r.indicator.displayUnit,
-          session.settings.moneyUnit,
-          session.settings.areaUnit
-        );
-        rowCells.push({
-          type: 's',
-          value: formattedVal,
-          styleIndex: hasStt ? ST.PRIMARY_TEXT_CENTER : ST.SUB_TEXT_ITALIC_CENTER,
-          richRuns: buildCellValueRichRuns(formattedVal, !hasStt, tableFontPt),
-        });
-      } else if (
+      if (
         cellEval.numericValueForExcel !== null &&
         Number.isFinite(cellEval.numericValueForExcel)
       ) {
