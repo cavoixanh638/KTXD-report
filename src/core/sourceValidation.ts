@@ -26,6 +26,10 @@ const stt=/^(stt|so thu tu)$/;
 const locality=/^(chu dau tu|don vi|dia phuong|xa phuong|xa\/phuong)(\b|$)/;
 const plan=/^ke hoach von/;
 const adjusted=/^ke hoach von.*(?:dieu chinh|bo sung)/;
+const preAdjustmentPlan=/^ke hoach von(?: nam \d{4})? truoc (?:ky )?dieu chinh(?: von)? thang (?:0?[1-9]|1[0-2])$/;
+const currentPlan=/^ke hoach von(?: nam \d{4})? (?:giao )?hien tai$/;
+const currentPlanRate=/^ty le(?: giai ngan)? so voi (?:khv|ke hoach von) hien tai$/;
+const objectiveExclusionRate=/^ty le giai ngan sau khi loai tru cac yeu to khach quan$/;
 const actual=/^giai ngan/;
 const total=/^tong so$/;
 const city=/^du an khoi (tp|thanh pho)$/;
@@ -58,8 +62,17 @@ export function resolveDisbLayout(sheet:ParsedWorkbookSheet):DisbResolvedLayout|
     if(!top.some(c=>stt.test(normalizedHeader(c.value)))||!top.some(c=>locality.test(normalizedHeader(c.value))))continue;
     try{
       const sttCell=exactlyOne(top,stt,'STT'),locCell=exactlyOne(top,locality,'Địa phương/chủ đầu tư');
-      const initial=heads.filter(c=>!adjusted.test(normalizedHeader(c.value)));
-      const revised=heads.filter(c=>adjusted.test(normalizedHeader(c.value)));
+      // The explicit pre-adjustment/current pair is semantically different
+      // from an initial/adjusted annual pair; never infer roles by position.
+      const before=heads.filter(c=>preAdjustmentPlan.test(normalizedHeader(c.value)));
+      const current=heads.filter(c=>currentPlan.test(normalizedHeader(c.value)));
+      const currentLayout=before.length>0||current.length>0;
+      if(currentLayout&&(before.length!==1||current.length!==1||heads.length!==2))
+        fail('Cần đúng một nhóm vốn trước kỳ điều chỉnh và một nhóm vốn hiện tại.');
+      if(!currentLayout&&heads.some(c=>/truoc.*dieu chinh/.test(normalizedHeader(c.value))))
+        fail('Chưa xác minh được kỳ kế hoạch trước điều chỉnh.');
+      const initial=currentLayout?before:heads.filter(c=>!adjusted.test(normalizedHeader(c.value)));
+      const revised=currentLayout?current:heads.filter(c=>adjusted.test(normalizedHeader(c.value)));
       if(initial.length!==1||revised.length>1||paid.length!==1)fail('Nhóm kế hoạch/giải ngân không duy nhất.');
       const pay=paid[0],rateCells=top.filter(c=>rate.test(normalizedHeader(c.value)));
       const notes=exactlyOne(top,note,'Ghi chú');
@@ -90,15 +103,21 @@ export function resolveDisbLayout(sheet:ParsedWorkbookSheet):DisbResolvedLayout|
         if(withIncrease)child(roles[3],anchor,r+2,increase,'Nguồn tăng thu của '+anchor.address);
       };
       let headerRows:number[], summaryRow=0, citySummaryRow:number|undefined, unplannedRow:number|undefined;
+      if(currentLayout&&(!totalScope||rateCells.length!==2))fail('Mẫu vốn hiện tại cần tổng vốn và hai tỷ lệ đúng nghĩa.');
       if(totalScope){
         if(revised.length!==1)fail('Tổng vốn cần phân biệt kế hoạch ban đầu và sau điều chỉnh.');
         planTotal(['C','D','E'],initial[0],'total');
         planTotal(['F','G','H'],revised[0],'total');
         if(rateCells.length===2){
-          fp='DISB_TOTAL_LOCALITY_V2';
+          fp=currentLayout?'DISB_TOTAL_LOCALITY_V3':'DISB_TOTAL_LOCALITY_V2';
           planTotal(['I','J','K'],pay,'total');
-          assign('L',exactlyOne(rateCells,/^ty le.*(?:dau nam|giao dau)/,'Tỷ lệ vốn đầu năm'));
-          assign('M',exactlyOne(rateCells,/^ty le.*sau.*dieu chinh/,'Tỷ lệ vốn sau điều chỉnh'));
+          if(currentLayout){
+            assign('L',exactlyOne(rateCells,currentPlanRate,'Tỷ lệ so với kế hoạch vốn hiện tại'));
+            assign('M',exactlyOne(rateCells,objectiveExclusionRate,'Tỷ lệ loại trừ yếu tố khách quan'));
+          }else{
+            assign('L',exactlyOne(rateCells,/^ty le.*(?:dau nam|giao dau)/,'Tỷ lệ vốn đầu năm'));
+            assign('M',exactlyOne(rateCells,/^ty le.*sau.*dieu chinh/,'Tỷ lệ vốn sau điều chỉnh'));
+          }
           assign('N',notes);headerRows=[r,r+1];
         }else{
           fp='DISB_V1';
@@ -227,7 +246,7 @@ const FIELD_LABELS:Record<string,string>={
   annual_total_budget:'Dự toán tổng thu',annual_land_budget:'Dự toán tiền đất',annual_nonland_budget:'Dự toán trừ tiền đất',
   period_total_plan:'Kế hoạch thu kỳ',period_land_plan:'Kế hoạch thu tiền đất kỳ',period_nonland_plan:'Kế hoạch thu trừ tiền đất kỳ',
   actual_total_revenue:'Thu NSNN thực hiện',actual_land_revenue:'Thu tiền sử dụng đất',actual_nonland_revenue:'Thu trừ tiền sử dụng đất',
-  initial_total_plan:'Kế hoạch vốn đầu năm',adjusted_total_plan:'Kế hoạch vốn sau điều chỉnh',disbursed_total:'Đã giải ngân',source_disbursed_rate:'Tỷ lệ giải ngân nguồn',
+  initial_total_plan:'Kế hoạch vốn đầu năm',pre_adjustment_total_plan:'Kế hoạch vốn trước kỳ điều chỉnh',pre_adjustment_city_component:'Vốn khối thành phố trước kỳ điều chỉnh',pre_adjustment_local_component:'Vốn phân cấp trước kỳ điều chỉnh',adjusted_total_plan:'Kế hoạch vốn sau điều chỉnh',disbursed_total:'Đã giải ngân',source_disbursed_rate:'Tỷ lệ giải ngân nguồn',source_disbursed_rate_excluding_objective:'Tỷ lệ giải ngân sau loại trừ yếu tố khách quan',
   gpmb_declared_area:'Diện tích phải GPMB',gpmb_recorded_area:'Diện tích đã GPMB',gpmb_allocated_budget:'Kinh phí phân bổ GPMB',gpmb_paid_amount:'Kinh phí đã chi GPMB',gpmb_source_reported_rate:'Tỷ lệ GPMB nguồn',
 };
 export function sourceFieldLabel(field:string):string{return FIELD_LABELS[field]||field;}

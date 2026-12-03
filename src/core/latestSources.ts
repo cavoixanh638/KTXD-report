@@ -1,5 +1,5 @@
 import type { Dataset, ReportSession, Workspace } from './types';
-import { REFERENCE_SHA, sourceMappingProblem } from './sourceValidation';
+import { REFERENCE_SHA, sourceMappingProblem, normalizedHeader } from './sourceValidation';
 export { REFERENCE_SHA } from './sourceValidation';
 
 export const SOURCE_TYPES = ['DISB', 'REV', 'GPMB'] as const;
@@ -42,7 +42,7 @@ export function hasTrustedSourceDate(ds: Dataset): boolean {
 }
 export function disbScope(ds?: Dataset): 'TOTAL' | 'ALLOCATED' | 'UNKNOWN' {
   if (!ds) return 'TOTAL';
-  if (ds.schemaFingerprint === 'DISB_V1' || ds.schemaFingerprint === 'DISB_TOTAL_LOCALITY_V2') return 'TOTAL';
+  if (ds.schemaFingerprint === 'DISB_V1' || ds.schemaFingerprint === 'DISB_TOTAL_LOCALITY_V2' || ds.schemaFingerprint === 'DISB_TOTAL_LOCALITY_V3') return 'TOTAL';
   if (ds.schemaFingerprint === 'DISB_PHAN_CAP_XA_V1' || ds.schemaFingerprint === 'DISB_PHAN_CAP_XA_V2') return 'ALLOCATED';
   return 'UNKNOWN';
 }
@@ -58,6 +58,51 @@ export function sourceEligibilityProblem(ds: Dataset): string | undefined {
   }
   return undefined;
 }
+/** 24/11 is an exact confirmed cutoff, not a filename guess or latest October fallback. */
+export const INITIAL_PLAN_24_DATE='2026-11-24';
+export function requiresInitialPlan24(ds?:Dataset):boolean {
+  return !!ds && ds.sourceType==='DISB' && (ds.schemaFingerprint==='DISB_TOTAL_LOCALITY_V3' ||
+    (ds.asOfDate>='2026-11-30'&&ds.asOfDate<='2026-12-31'));
+}
+export function initialPlan24Problem(ds:Dataset,current:Dataset):string|undefined {
+  if(ds.sourceType!=='DISB'||ds.asOfDate!==INITIAL_PLAN_24_DATE||!hasTrustedSourceDate(ds)||isReferenceSource(ds))
+    return 'Mốc gốc phải là nguồn giải ngân có ngày chốt xác nhận đúng 24/11/2026.';
+  if(disbScope(ds)==='UNKNOWN'||disbScope(ds)!==disbScope(current))return 'Mốc 24/11 phải cùng phạm vi vốn với nguồn hiện hành.';
+  const mappingIssue=sourceMappingProblem(ds);if(mappingIssue)return mappingIssue;
+  const column=ds.sourceValidation?.columns.find(c=>c.field==='initial_total_plan');
+  const header=normalizedHeader(column?.header);
+  const rateHeader=normalizedHeader(ds.sourceValidation?.columns.find(c=>c.field==='source_disbursed_rate_initial')?.header);
+  // Compact V2 may call C simply "Kế hoạch vốn năm 2026", but the paired
+  // source-rate header explicitly identifies it as the beginning-year plan.
+  if(!column||column.unit!=='million_vnd'||/truoc.*dieu chinh|hien tai|sau.*dieu chinh/.test(header)||
+      (!/dau nam|giao dau/.test(header)&&!(ds.schemaFingerprint==='DISB_TOTAL_LOCALITY_V2'&&/dau nam|giao dau/.test(rateHeader))))
+    return 'Chưa xác minh được cột kế hoạch giao đầu năm (chưa điều chỉnh) trong file 24/11.';
+  if((ds.issues||[]).some(i=>i.severity==='BLOCKER'||(i.severity==='ERROR'&&(i.localityId==='ALL'||i.fieldId==='initial_total_plan'))))
+    return 'Nguồn mốc 24/11 có lỗi nghiêm trọng cần xử lý.';
+  if(!ds.records.some(r=>initialPlan24Value(ds,r.localityId)))return 'File 24/11 không có giá trị kế hoạch đầu năm hợp lệ.';
+  return undefined;
+}
+export function initialPlan24Value(ds:Dataset,localityId:string) {
+  const records=ds.records.filter(r=>r.localityId===localityId);
+  if(records.length!==1)return undefined;
+  const m=records[0].metrics.initial_total_plan;
+  if(!m||!['VALUE','ZERO'].includes(m.state)||m.unit!=='million_vnd'||m.normalizedDecimal===null||
+    !Number.isFinite(Number(m.normalizedDecimal))||Number(m.normalizedDecimal)<0)return undefined;
+  return m;
+}
+/** A pinned source is never silently replaced. With no pin, only one distinct
+ * verified workbook is unambiguous; otherwise request explicit selection. */
+export function resolveInitialPlan24(workspace:Workspace,current?:Dataset,pinnedId?:string):Dataset|undefined {
+  if(!current||!requiresInitialPlan24(current))return undefined;
+  if(pinnedId){
+    const pinned=workspace.datasets.find(d=>d.id===pinnedId);
+    return pinned&&!initialPlan24Problem(pinned,current)?pinned:undefined;
+  }
+  const eligible=workspace.datasets.filter(d=>!initialPlan24Problem(d,current));
+  const hashes=new Set(eligible.map(d=>d.workbookSha256));
+  return hashes.size===1?eligible[0]:undefined;
+}
+
 export interface LatestSourceChoice {
   type: LatestSourceType;
   dataset?: Dataset;

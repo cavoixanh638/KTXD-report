@@ -34,6 +34,7 @@ import {
   IndicatorDefinition,
 } from './indicators';
 import { getUncompletedProjectsForSession } from './uncompletedProjects';
+import { requiresInitialPlan24, initialPlan24Problem, initialPlan24Value } from './latestSources';
 
 export function makeSourceCellRef(
   dataset: Dataset,
@@ -903,7 +904,7 @@ function buildBenchmarkReportCell(params: {
 export function evaluateLocalityIndicator(params: {
   indicator: IndicatorDefinition;
   locality: Locality;
-  datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset };
+  datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset };
   baselineLocalities: Locality[];
   session: ReportSession;
   precomputedBenchmarks?: {
@@ -1606,10 +1607,20 @@ export function evaluateLocalityIndicator(params: {
         indicator.id === 'DISB_PLAN' &&
         session.settings.showDisbPlanAdjustmentComparison !== false
       ) {
-        const initCell = rec.metrics['initial_total_plan'];
-        if (initCell && initCell.normalizedDecimal !== null && initCell.normalizedDecimal !== undefined) {
+        const fixed=requiresInitialPlan24(disb);
+        const candidate=datasets.DISB_INITIAL_PLAN_24;
+        const initialSource=fixed?(candidate&&!initialPlan24Problem(candidate,disb)?candidate:undefined):disb;
+        const initCell=initialSource?initialPlan24Value(initialSource,locality.id):undefined;
+        if (initialSource && initCell && initCell.normalizedDecimal !== null) {
           const initMillion = new Decimal(initCell.normalizedDecimal);
           const diffMillion = rawMillion.minus(initMillion);
+          const initRef=makeSourceCellRef(initialSource,initCell);
+          trace.sourceRefs.push(initRef);
+          trace.operands.push({role:'initial_plan_comparison',fieldId:'initial_total_plan',exactValue:initMillion.toString(),unit:'million_vnd',state:initCell.state,sources:[initRef]});
+          if(initialSource.id!==disb.id){
+            trace.scope.sourceDatasetIds.push(initialSource.id);trace.scope.asOfDates.push(initialSource.asOfDate);trace.datasetHashes.push(initialSource.workbookSha256);
+          }
+          trace.steps.push({operation:'SUBTRACT',inputs:[rawMillion.toString(),initMillion.toString()],output:diffMillion.toString(),inputUnit:'million_vnd',outputUnit:'million_vnd',reason:fixed?'Vốn hiện hành trừ vốn giao đầu năm cố định từ file 24/11/2026 (không dùng cột trước kỳ điều chỉnh tháng 9).':'Vốn sau điều chỉnh trừ vốn đầu năm cùng nguồn.'});
           const diffDisplay =
             moneyUnit === 'billion' ? millionToBillion(diffMillion) : diffMillion;
           const unitText = moneyUnit === 'billion' ? ' tỷ' : ' triệu';
@@ -1620,6 +1631,8 @@ export function evaluateLocalityIndicator(params: {
           } else {
             adjustmentNote = `giảm ${formatVnNumber(diffDisplay.abs(), decMoney)}${unitText}`;
           }
+        } else if(fixed){
+          trace.formula.readableExpression+='; chưa có số vốn giao đầu năm hợp lệ từ mốc 24/11/2026 cho địa phương này, không tính tăng/giảm.';
         }
       }
 
@@ -2830,7 +2843,7 @@ export interface EvaluatedSessionReport {
 export function evaluateSessionReport(params: {
   session: ReportSession;
   baselineLocalities: Locality[];
-  datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset };
+  datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset };
 }): EvaluatedSessionReport {
   const { session, baselineLocalities, datasets } = params;
   const tracesById = new Map<string, CalculationTrace>();

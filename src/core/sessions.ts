@@ -8,7 +8,7 @@ import {
   Workspace,
 } from './types';
 import { createLocalityFromName } from './localities';
-import { chooseLatestSources, hasTrustedSourceDate, isValidSourceDate, SOURCE_TYPES, LatestSourcePlan } from './latestSources';
+import { chooseLatestSources, hasTrustedSourceDate, isValidSourceDate, SOURCE_TYPES, LatestSourcePlan, resolveInitialPlan24, requiresInitialPlan24, initialPlan24Problem, disbScope } from './latestSources';
 import { sourceMappingProblem, assessSourceHistory } from './sourceValidation';
 import {
   formatVnDateText,
@@ -234,6 +234,7 @@ export function sanitizeWorkspace(workspace: Workspace): void {
         s.indicatorIds = s.templateRows.map((r) => r.indicatorId);
       }
       if (!s.dataBindings) s.dataBindings = {};
+      if(!s.disbInitialPlan24DatasetId){const current=workspace.datasets.find(d=>d.id===s.dataBindings.DISB);s.disbInitialPlan24DatasetId=resolveInitialPlan24(workspace,current)?.id;}
       if (!s.benchmarkBindings) s.benchmarkBindings = {};
       if (!Array.isArray(s.overrides)) s.overrides = [];
       const rawRules = (s.comparisonRules || {}) as Partial<ComparisonRuleConfig>;
@@ -434,6 +435,7 @@ export function createReportSession(
     indicatorIds: templateRows.map((r) => r.indicatorId),
     templateRows,
     dataBindings: bindings,
+    disbInitialPlan24DatasetId: resolveInitialPlan24(workspace,boundDisb)?.id,
     allowEmptySources: Boolean(
       params.inheritEmptySources ||
         (params.exactBindings && (!bindings.DISB || !bindings.REV || !bindings.GPMB))
@@ -683,6 +685,13 @@ export function rebindSessionDataset(
   }
 
   session.dataBindings[sourceType] = newDatasetId;
+  if(sourceType==='DISB'&&requiresInitialPlan24(ds)){
+    const pinned=workspace.datasets.find(d=>d.id===session.disbInitialPlan24DatasetId);
+    // A scope change may require its own baseline, but never change a pinned
+    // same-scope source merely because a newer report has been imported.
+    if(pinned&&disbScope(pinned)!==disbScope(ds))delete session.disbInitialPlan24DatasetId;
+    if(!session.disbInitialPlan24DatasetId)session.disbInitialPlan24DatasetId=resolveInitialPlan24(workspace,ds)?.id;
+  }
   session.allowEmptySources = false;
   syncSessionBenchmarkBindingForDataset(workspace, session, ds);
   session.sessionRevision += 1;
@@ -759,7 +768,7 @@ export function updateDatasetAsOfDateForSession(
       s.id !== sessionId &&
       (s.dataBindings.DISB === datasetId ||
         s.dataBindings.REV === datasetId ||
-        s.dataBindings.GPMB === datasetId)
+        s.dataBindings.GPMB === datasetId || s.disbInitialPlan24DatasetId === datasetId)
   );
 
   let targetDs = sourceDs;
@@ -784,6 +793,7 @@ export function updateDatasetAsOfDateForSession(
 
   updateConfirmedPeriodMetadata(targetDs);
   assessSourceHistory(targetDs,workspace);
+  if(targetDs.sourceType==='DISB'&&requiresInitialPlan24(targetDs)&&!session.disbInitialPlan24DatasetId)session.disbInitialPlan24DatasetId=resolveInitialPlan24(workspace,targetDs)?.id;
 
   syncSessionBenchmarkBindingForDataset(workspace, session, targetDs);
   session.sessionRevision += 1;
@@ -868,18 +878,32 @@ export function getSessionLocalitiesBaseline(
   return fallbackOut;
 }
 
+export function pinInitialPlan24(workspace:Workspace,sessionId:string,datasetId:string):ReportSession {
+  const session=workspace.sessions.find(s=>s.id===sessionId);
+  if(!session)throw new Error('Không tìm thấy phiên báo cáo.');
+  const current=workspace.datasets.find(d=>d.id===session.dataBindings.DISB);
+  const candidate=workspace.datasets.find(d=>d.id===datasetId);
+  if(!current||!requiresInitialPlan24(current)||!candidate)throw new Error('Chưa có nguồn giải ngân hiện hành hoặc file mốc 24/11.');
+  const problem=initialPlan24Problem(candidate,current);if(problem)throw new Error(problem);
+  session.disbInitialPlan24DatasetId=candidate.id;
+  session.sessionRevision+=1;session.updatedAt=new Date().toISOString();workspace.updatedAt=session.updatedAt;workspace.unsavedChanges=true;
+  workspace.auditLog.push({id:'AUDIT_'+Date.now()+'_PIN_INITIAL_PLAN_24',timestamp:session.updatedAt,action:'SESSION_DATASET_REBOUND',sessionId,datasetId:candidate.id,details:'Ghim kế hoạch giao đầu năm từ file 24/11/2026; giữ nguyên nguồn giải ngân hiện hành.'});
+  return session;
+}
+
 export function resolveSessionDatasets(
   workspace: Workspace,
   session: ReportSession
-): { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset } {
+): { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset } {
   if (!session || !session.dataBindings) return {};
+  const current=workspace.datasets.find(d=>d.id===session.dataBindings.DISB&&d.sourceType==='DISB');
+  const initialPlan=resolveInitialPlan24(workspace,current,session.disbInitialPlan24DatasetId);
   return {
+    DISB_INITIAL_PLAN_24:initialPlan,
     REV: session.dataBindings.REV
       ? workspace.datasets.find((d) => d.id === session.dataBindings.REV)
       : undefined,
-    DISB: session.dataBindings.DISB
-      ? workspace.datasets.find((d) => d.id === session.dataBindings.DISB)
-      : undefined,
+    DISB: current,
     GPMB: session.dataBindings.GPMB
       ? workspace.datasets.find((d) => d.id === session.dataBindings.GPMB)
       : undefined,
