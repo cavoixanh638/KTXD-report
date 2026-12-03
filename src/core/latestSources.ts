@@ -42,7 +42,7 @@ export function hasTrustedSourceDate(ds: Dataset): boolean {
 }
 export function disbScope(ds?: Dataset): 'TOTAL' | 'ALLOCATED' | 'UNKNOWN' {
   if (!ds) return 'TOTAL';
-  if (ds.schemaFingerprint === 'DISB_V1' || ds.schemaFingerprint === 'DISB_TOTAL_LOCALITY_V2') return 'TOTAL';
+  if (ds.schemaFingerprint === 'DISB_V1' || ds.schemaFingerprint === 'DISB_TOTAL_LOCALITY_V2' || ds.schemaFingerprint === 'DISB_TOTAL_LOCALITY_V3') return 'TOTAL';
   if (ds.schemaFingerprint === 'DISB_PHAN_CAP_XA_V1' || ds.schemaFingerprint === 'DISB_PHAN_CAP_XA_V2') return 'ALLOCATED';
   return 'UNKNOWN';
 }

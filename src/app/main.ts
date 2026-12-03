@@ -528,6 +528,7 @@ export class KtxhOfflineApp {
         if (
           fp === 'DISB_V1' ||
           fp === 'DISB_TOTAL_LOCALITY_V2' ||
+          fp === 'DISB_TOTAL_LOCALITY_V3' ||
           fp === 'DISB_PHAN_CAP_XA_V1' ||
           fp === 'DISB_PHAN_CAP_XA_V2'
         ) {

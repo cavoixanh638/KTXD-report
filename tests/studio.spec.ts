@@ -173,6 +173,42 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     expect(adapted.records.map(r=>r.metrics.disbursed_total.normalizedDecimal)).toEqual(dataset.records.map(r=>r.metrics.disbursed_total.normalizedDecimal));
   });
 
+  it('NOV30_DISB: current-plan rate is distinct from the objective-exclusion rate and pre-adjustment plan',()=>{
+    const data:Array<[number,Array<[string,string|number]>]>=[
+      [1,[['A','TÌNH HÌNH GIẢI NGÂN KẾ HOẠCH VỐN ĐẦU TƯ CÔNG NĂM 2026 ĐẾN HẾT NGÀY 30/11/2026']]],
+      [3,[['A','Đơn vị: Triệu đồng']]],
+      [4,[['A','Stt'],['B','Chủ đầu tư'],['C','Kế hoạch vốn năm 2026 trước kỳ điều chỉnh vốn tháng 9'],['F','Kế hoạch vốn năm 2026 giao hiện tại'],['I','Giải ngân đến hết ngày 30/11/2026 theo báo cáo của Kho bạc Nhà nước'],['L','Tỷ lệ so với KHV hiện tại'],['M','Tỷ lệ giải ngân sau khi loại trừ các yếu tố khách quan'],['N','Ghi chú']]],
+      [5,[['C','Tổng số'],['D','Dự án khối TP'],['E','Phân cấp cho cấp xã'],['F','Tổng số'],['G','Dự án khối TP'],['H','Phân cấp cho cấp xã'],['I','Tổng số'],['J','Dự án khối TP'],['K','Phân cấp cho cấp xã']]],
+      [7,[['A',1],['B',2],['C','3=4+5'],['F','3=4+5'],['I','6=7+8'],['L','9=6/3']]],
+    ];
+    for(let i=0;i<114;i++) data.push([8+i,[['A',i+1],['B','Xã Kiểm thử '+(i+1)],['C',100],['D',60],['E',40],['F',120],['G',70],['H',50],['I',90],['J',50],['K',40],['L',.75],['M',1]]]);
+    const bytes=buildSingleSheetXlsx('Tổng hợp',data);
+    const {dataset}=importDisbursementWorkbook(bytes,'sample-30.11.xlsx');
+    expect(dataset.schemaFingerprint).toBe('DISB_TOTAL_LOCALITY_V3');
+    expect(dataset.unitCount).toBe(114);
+    expect(dataset.records[0].sourceRow).toBe(8);
+    expect(dataset.records[113].sourceRow).toBe(121);
+    expect(dataset.asOfDate).toBe('2026-11-30');
+    expect(dataset.records[0].metrics.pre_adjustment_total_plan.normalizedDecimal).toBe('100');
+    expect(dataset.records[0].metrics.initial_total_plan).toBeUndefined();
+    expect(dataset.records[0].metrics.adjusted_total_plan.provenance.cell).toBe('F8');
+    expect(dataset.records[0].metrics.disbursed_total.provenance.cell).toBe('I8');
+    expect(dataset.records[0].metrics.source_disbursed_rate.provenance.cell).toBe('L8');
+    expect(dataset.records[0].metrics.source_disbursed_rate.normalizedDecimal).toBe('0.75');
+    expect(dataset.records[0].metrics.source_disbursed_rate_excluding_objective.provenance.cell).toBe('M8');
+    expect(dataset.records[0].metrics.source_disbursed_rate_excluding_objective.normalizedDecimal).toBe('1');
+    expect(dataset.sourceValidation?.checks.find(c=>c.code==='DISB_RATE')?.failed).toBe(0);
+    expect(dataset.sourceValidation?.checks.find(c=>c.code==='DISB_RATE_INITIAL')).toBeUndefined();
+    expect(dataset.identityChecks?.every(x=>x.status==='PASS_COMPLETE')).toBe(true);
+    expect(sourceMappingProblem(dataset)).toBeUndefined();
+    const shifted=data.map(([r,cols])=>[r,cols.map(([c,v])=>[String.fromCharCode(c.charCodeAt(0)+1),v])] as [number,Array<[string,string|number]>]);
+    const moved=importDisbursementWorkbook(buildSingleSheetXlsx('Shifted',shifted),'shifted.xlsx').dataset;
+    expect(moved.records[0].metrics.source_disbursed_rate.provenance.cell).toBe('M8');
+    expect(moved.records[0].metrics.source_disbursed_rate_excluding_objective.provenance.cell).toBe('N8');
+    const ambiguous=data.map(([r,cols])=>[r,r===4?cols.map(([c,v])=>[c,c==='M'?'Tỷ lệ so với KHV hiện tại':v] as [string,string|number]):cols] as [number,Array<[string,string|number]>]);
+    expect(()=>importDisbursementWorkbook(buildSingleSheetXlsx('Ambiguous',ambiguous),'ambiguous.xlsx')).toThrow();
+  });
+
   it('NOV_FIX_02: semantic REV header mapping follows an inserted column; refuses duplicate actual headers',()=>{
     const name=baselineLocalities.find(l=>revDataset.records.some(r=>r.localityId===l.id))!.canonicalNameNFC;
     const headers:Array<[string,string|number]>=[

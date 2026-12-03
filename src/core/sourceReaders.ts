@@ -795,7 +795,7 @@ export interface ImportOptions {
 }
 
 function isDisbFingerprint(fp: string): fp is DisbSchemaFingerprint {
-  return fp === 'DISB_V1' || fp === 'DISB_TOTAL_LOCALITY_V2' || fp === 'DISB_PHAN_CAP_XA_V1' || fp === 'DISB_PHAN_CAP_XA_V2';
+  return fp === 'DISB_V1' || fp === 'DISB_TOTAL_LOCALITY_V2' || fp === 'DISB_TOTAL_LOCALITY_V3' || fp === 'DISB_PHAN_CAP_XA_V1' || fp === 'DISB_PHAN_CAP_XA_V2';
 }
 
 export function importDisbursementWorkbook(
@@ -843,7 +843,7 @@ export function importDisbursementWorkbook(
         );
       }
       throw new Error(
-        'BLOCKER_SHEET_SELECTION: Không tìm thấy sheet visible duy nhất khớp fingerprint DISB_V1, DISB_PHAN_CAP_XA_V1 hoặc DISB_PHAN_CAP_XA_V2.'
+        'BLOCKER_SHEET_SELECTION: Không tìm thấy sheet visible duy nhất khớp một cấu trúc giải ngân được hỗ trợ.'
       );
     }
   }
