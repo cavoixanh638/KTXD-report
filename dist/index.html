@@ -4365,6 +4365,61 @@ code {
         }
       ]
     },
+    // 30/11/2026: C is before the adjustment period, not the start-of-year plan.
+    // L is actual/current plan; M is a separately reported exclusion scenario.
+    DISB_TOTAL_LOCALITY_V3: {
+      fingerprint: "DISB_TOTAL_LOCALITY_V3",
+      isPhanCapXa: false,
+      hasInitialPlan: false,
+      mappingVersion: "DISB_TOTAL_LOCALITY_HEADERS_V3",
+      rowStart: 8,
+      defaultRowEnd: 121,
+      summaryRow: 0,
+      hasCitySummary: false,
+      hasUnplannedRow: false,
+      planCol: "F",
+      disbCol: "I",
+      rateCol: "L",
+      noteCol: "N",
+      markerCol: null,
+      colMap: {
+        C: "pre_adjustment_total_plan",
+        D: "pre_adjustment_city_component",
+        E: "pre_adjustment_local_component",
+        F: "adjusted_total_plan",
+        G: "adjusted_city_component",
+        H: "adjusted_local_component",
+        I: "disbursed_total",
+        J: "disbursed_city_component",
+        K: "disbursed_local_component",
+        L: "source_disbursed_rate",
+        M: "source_disbursed_rate_excluding_objective"
+      },
+      componentCols: [
+        { field: "adjusted_city_component", col: "G" },
+        { field: "disbursed_city_component", col: "J" }
+      ],
+      eqDefs: [
+        {
+          eq: "C=D+E",
+          totalField: "pre_adjustment_total_plan",
+          totalCol: "C",
+          compCols: [{ col: "D", field: "pre_adjustment_city_component" }, { col: "E", field: "pre_adjustment_local_component" }]
+        },
+        {
+          eq: "F=G+H",
+          totalField: "adjusted_total_plan",
+          totalCol: "F",
+          compCols: [{ col: "G", field: "adjusted_city_component" }, { col: "H", field: "adjusted_local_component" }]
+        },
+        {
+          eq: "I=J+K",
+          totalField: "disbursed_total",
+          totalCol: "I",
+          compCols: [{ col: "J", field: "disbursed_city_component" }, { col: "K", field: "disbursed_local_component" }]
+        }
+      ]
+    },
     DISB_PHAN_CAP_XA_V1: {
       fingerprint: "DISB_PHAN_CAP_XA_V1",
       isPhanCapXa: true,
@@ -4495,6 +4550,7 @@ code {
     }
   };
   function getDisbSchemaProfile(schemaFingerprint) {
+    if (schemaFingerprint === "DISB_TOTAL_LOCALITY_V3") return DISB_SCHEMA_PROFILES.DISB_TOTAL_LOCALITY_V3;
     if (schemaFingerprint === "DISB_TOTAL_LOCALITY_V2") return DISB_SCHEMA_PROFILES.DISB_TOTAL_LOCALITY_V2;
     if (schemaFingerprint === "DISB_PHAN_CAP_XA_V1") return DISB_SCHEMA_PROFILES.DISB_PHAN_CAP_XA_V1;
     if (schemaFingerprint === "DISB_PHAN_CAP_XA_V2") return DISB_SCHEMA_PROFILES.DISB_PHAN_CAP_XA_V2;
@@ -6913,6 +6969,10 @@ code {
   var locality = /^(chu dau tu|don vi|dia phuong|xa phuong|xa\/phuong)(\b|$)/;
   var plan = /^ke hoach von/;
   var adjusted = /^ke hoach von.*(?:dieu chinh|bo sung)/;
+  var preAdjustmentPlan = /^ke hoach von(?: nam \d{4})? truoc (?:ky )?dieu chinh(?: von)? thang (?:0?[1-9]|1[0-2])$/;
+  var currentPlan = /^ke hoach von(?: nam \d{4})? (?:giao )?hien tai$/;
+  var currentPlanRate = /^ty le(?: giai ngan)? so voi (?:khv|ke hoach von) hien tai$/;
+  var objectiveExclusionRate = /^ty le giai ngan sau khi loai tru cac yeu to khach quan$/;
   var actual = /^giai ngan/;
   var total = /^tong so$/;
   var city = /^du an khoi (tp|thanh pho)$/;
@@ -6939,8 +6999,15 @@ code {
       if (!top.some((c) => stt.test(normalizedHeader(c.value))) || !top.some((c) => locality.test(normalizedHeader(c.value)))) continue;
       try {
         const sttCell = exactlyOne(top, stt, "STT"), locCell = exactlyOne(top, locality, "\u0110\u1ECBa ph\u01B0\u01A1ng/ch\u1EE7 \u0111\u1EA7u t\u01B0");
-        const initial = heads.filter((c) => !adjusted.test(normalizedHeader(c.value)));
-        const revised = heads.filter((c) => adjusted.test(normalizedHeader(c.value)));
+        const before = heads.filter((c) => preAdjustmentPlan.test(normalizedHeader(c.value)));
+        const current = heads.filter((c) => currentPlan.test(normalizedHeader(c.value)));
+        const currentLayout = before.length > 0 || current.length > 0;
+        if (currentLayout && (before.length !== 1 || current.length !== 1 || heads.length !== 2))
+          fail("C\u1EA7n \u0111\xFAng m\u1ED9t nh\xF3m v\u1ED1n tr\u01B0\u1EDBc k\u1EF3 \u0111i\u1EC1u ch\u1EC9nh v\xE0 m\u1ED9t nh\xF3m v\u1ED1n hi\u1EC7n t\u1EA1i.");
+        if (!currentLayout && heads.some((c) => /truoc.*dieu chinh/.test(normalizedHeader(c.value))))
+          fail("Ch\u01B0a x\xE1c minh \u0111\u01B0\u1EE3c k\u1EF3 k\u1EBF ho\u1EA1ch tr\u01B0\u1EDBc \u0111i\u1EC1u ch\u1EC9nh.");
+        const initial = currentLayout ? before : heads.filter((c) => !adjusted.test(normalizedHeader(c.value)));
+        const revised = currentLayout ? current : heads.filter((c) => adjusted.test(normalizedHeader(c.value)));
         if (initial.length !== 1 || revised.length > 1 || paid.length !== 1) fail("Nh\xF3m k\u1EBF ho\u1EA1ch/gi\u1EA3i ng\xE2n kh\xF4ng duy nh\u1EA5t.");
         const pay = paid[0], rateCells = top.filter((c) => rate.test(normalizedHeader(c.value)));
         const notes = exactlyOne(top, note, "Ghi ch\xFA");
@@ -6974,15 +7041,21 @@ code {
           if (withIncrease) child(roles[3], anchor, r + 2, increase, "Ngu\u1ED3n t\u0103ng thu c\u1EE7a " + anchor.address);
         };
         let headerRows, summaryRow = 0, citySummaryRow, unplannedRow;
+        if (currentLayout && (!totalScope || rateCells.length !== 2)) fail("M\u1EABu v\u1ED1n hi\u1EC7n t\u1EA1i c\u1EA7n t\u1ED5ng v\u1ED1n v\xE0 hai t\u1EF7 l\u1EC7 \u0111\xFAng ngh\u0129a.");
         if (totalScope) {
           if (revised.length !== 1) fail("T\u1ED5ng v\u1ED1n c\u1EA7n ph\xE2n bi\u1EC7t k\u1EBF ho\u1EA1ch ban \u0111\u1EA7u v\xE0 sau \u0111i\u1EC1u ch\u1EC9nh.");
           planTotal(["C", "D", "E"], initial[0], "total");
           planTotal(["F", "G", "H"], revised[0], "total");
           if (rateCells.length === 2) {
-            fp = "DISB_TOTAL_LOCALITY_V2";
+            fp = currentLayout ? "DISB_TOTAL_LOCALITY_V3" : "DISB_TOTAL_LOCALITY_V2";
             planTotal(["I", "J", "K"], pay, "total");
-            assign("L", exactlyOne(rateCells, /^ty le.*(?:dau nam|giao dau)/, "T\u1EF7 l\u1EC7 v\u1ED1n \u0111\u1EA7u n\u0103m"));
-            assign("M", exactlyOne(rateCells, /^ty le.*sau.*dieu chinh/, "T\u1EF7 l\u1EC7 v\u1ED1n sau \u0111i\u1EC1u ch\u1EC9nh"));
+            if (currentLayout) {
+              assign("L", exactlyOne(rateCells, currentPlanRate, "T\u1EF7 l\u1EC7 so v\u1EDBi k\u1EBF ho\u1EA1ch v\u1ED1n hi\u1EC7n t\u1EA1i"));
+              assign("M", exactlyOne(rateCells, objectiveExclusionRate, "T\u1EF7 l\u1EC7 lo\u1EA1i tr\u1EEB y\u1EBFu t\u1ED1 kh\xE1ch quan"));
+            } else {
+              assign("L", exactlyOne(rateCells, /^ty le.*(?:dau nam|giao dau)/, "T\u1EF7 l\u1EC7 v\u1ED1n \u0111\u1EA7u n\u0103m"));
+              assign("M", exactlyOne(rateCells, /^ty le.*sau.*dieu chinh/, "T\u1EF7 l\u1EC7 v\u1ED1n sau \u0111i\u1EC1u ch\u1EC9nh"));
+            }
             assign("N", notes);
             headerRows = [r, r + 1];
           } else {
@@ -7132,9 +7205,13 @@ code {
     actual_land_revenue: "Thu ti\u1EC1n s\u1EED d\u1EE5ng \u0111\u1EA5t",
     actual_nonland_revenue: "Thu tr\u1EEB ti\u1EC1n s\u1EED d\u1EE5ng \u0111\u1EA5t",
     initial_total_plan: "K\u1EBF ho\u1EA1ch v\u1ED1n \u0111\u1EA7u n\u0103m",
+    pre_adjustment_total_plan: "K\u1EBF ho\u1EA1ch v\u1ED1n tr\u01B0\u1EDBc k\u1EF3 \u0111i\u1EC1u ch\u1EC9nh",
+    pre_adjustment_city_component: "V\u1ED1n kh\u1ED1i th\xE0nh ph\u1ED1 tr\u01B0\u1EDBc k\u1EF3 \u0111i\u1EC1u ch\u1EC9nh",
+    pre_adjustment_local_component: "V\u1ED1n ph\xE2n c\u1EA5p tr\u01B0\u1EDBc k\u1EF3 \u0111i\u1EC1u ch\u1EC9nh",
     adjusted_total_plan: "K\u1EBF ho\u1EA1ch v\u1ED1n sau \u0111i\u1EC1u ch\u1EC9nh",
     disbursed_total: "\u0110\xE3 gi\u1EA3i ng\xE2n",
     source_disbursed_rate: "T\u1EF7 l\u1EC7 gi\u1EA3i ng\xE2n ngu\u1ED3n",
+    source_disbursed_rate_excluding_objective: "T\u1EF7 l\u1EC7 gi\u1EA3i ng\xE2n sau lo\u1EA1i tr\u1EEB y\u1EBFu t\u1ED1 kh\xE1ch quan",
     gpmb_declared_area: "Di\u1EC7n t\xEDch ph\u1EA3i GPMB",
     gpmb_recorded_area: "Di\u1EC7n t\xEDch \u0111\xE3 GPMB",
     gpmb_allocated_budget: "Kinh ph\xED ph\xE2n b\u1ED5 GPMB",
@@ -7472,7 +7549,7 @@ code {
   }
   function disbScope(ds) {
     if (!ds) return "TOTAL";
-    if (ds.schemaFingerprint === "DISB_V1" || ds.schemaFingerprint === "DISB_TOTAL_LOCALITY_V2") return "TOTAL";
+    if (ds.schemaFingerprint === "DISB_V1" || ds.schemaFingerprint === "DISB_TOTAL_LOCALITY_V2" || ds.schemaFingerprint === "DISB_TOTAL_LOCALITY_V3") return "TOTAL";
     if (ds.schemaFingerprint === "DISB_PHAN_CAP_XA_V1" || ds.schemaFingerprint === "DISB_PHAN_CAP_XA_V2") return "ALLOCATED";
     return "UNKNOWN";
   }
@@ -10403,7 +10480,7 @@ code {
     }));
   }
   function isDisbFingerprint(fp) {
-    return fp === "DISB_V1" || fp === "DISB_TOTAL_LOCALITY_V2" || fp === "DISB_PHAN_CAP_XA_V1" || fp === "DISB_PHAN_CAP_XA_V2";
+    return fp === "DISB_V1" || fp === "DISB_TOTAL_LOCALITY_V2" || fp === "DISB_TOTAL_LOCALITY_V3" || fp === "DISB_PHAN_CAP_XA_V1" || fp === "DISB_PHAN_CAP_XA_V2";
   }
   function importDisbursementWorkbook(bytes, filename, options = {}) {
     const wb = parseWorkbookBytes(bytes, filename);
@@ -10441,7 +10518,7 @@ code {
           );
         }
         throw new Error(
-          "BLOCKER_SHEET_SELECTION: Kh\xF4ng t\xECm th\u1EA5y sheet visible duy nh\u1EA5t kh\u1EDBp fingerprint DISB_V1, DISB_PHAN_CAP_XA_V1 ho\u1EB7c DISB_PHAN_CAP_XA_V2."
+          "BLOCKER_SHEET_SELECTION: Kh\xF4ng t\xECm th\u1EA5y sheet visible duy nh\u1EA5t kh\u1EDBp m\u1ED9t c\u1EA5u tr\xFAc gi\u1EA3i ng\xE2n \u0111\u01B0\u1EE3c h\u1ED7 tr\u1EE3."
         );
       }
     }
@@ -17811,7 +17888,7 @@ ${page2}`;
         const matching = expectedSourceType ? recognized.filter((x) => sourceType(x.fp) === expectedSourceType) : recognized;
         const candidates = matching.length ? matching : recognized.length ? recognized : visibleSheets;
         for (const { fp } of candidates) {
-          if (fp === "DISB_V1" || fp === "DISB_TOTAL_LOCALITY_V2" || fp === "DISB_PHAN_CAP_XA_V1" || fp === "DISB_PHAN_CAP_XA_V2") {
+          if (fp === "DISB_V1" || fp === "DISB_TOTAL_LOCALITY_V2" || fp === "DISB_TOTAL_LOCALITY_V3" || fp === "DISB_PHAN_CAP_XA_V1" || fp === "DISB_PHAN_CAP_XA_V2") {
             if (expectedSourceType && expectedSourceType !== "DISB") {
               this.setStatus(
                 `T\u1EC7p "${filename}" \u0111\u01B0\u1EE3c nh\u1EADn di\u1EC7n l\xE0 ngu\u1ED3n Gi\u1EA3i ng\xE2n (DISB), kh\xF4ng kh\u1EDBp \xF4 ngu\u1ED3n ${expectedSourceType} b\u1EA1n v\u1EEBa ch\u1ECDn.`,
