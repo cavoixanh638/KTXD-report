@@ -7566,6 +7566,24 @@ code {
     }
     return void 0;
   }
+  function requiresOctoberDisbPlan(current) {
+    return !!current && current.sourceType === "DISB" && /^2026-(11|12)-/.test(current.asOfDate);
+  }
+  function isOctoberDisbPlanBaseline(ds, current) {
+    if (ds.sourceType !== "DISB" || !/^2026-10-/.test(ds.asOfDate) || disbScope(ds) === "UNKNOWN" || disbScope(ds) !== disbScope(current) || sourceEligibilityProblem(ds)) return false;
+    const valid = new Set(ds.records.filter((r) => {
+      const plan2 = r.metrics.adjusted_total_plan;
+      return plan2 && (plan2.state === "VALUE" || plan2.state === "ZERO") && plan2.normalizedDecimal !== null;
+    }).map((r) => r.localityId));
+    return valid.size === 114 && ds.unitCount === 114 && current.records.every((r) => valid.has(r.localityId));
+  }
+  function chooseOctoberDisbPlan(workspace, current) {
+    if (!current || !requiresOctoberDisbPlan(current)) return void 0;
+    const eligible = workspace.datasets.filter((ds) => isOctoberDisbPlanBaseline(ds, current));
+    const ambiguousHashes = new Set(eligible.filter((d) => workspace.datasets.some((other) => other.sourceType === "DISB" && other.workbookSha256 === d.workbookSha256 && other.asOfDate !== d.asOfDate && hasTrustedSourceDate(other))).map((d) => d.workbookSha256));
+    const firstImport = (d) => Math.min(...workspace.datasets.filter((x) => x.sourceType === "DISB" && x.workbookSha256 === d.workbookSha256).map((x) => Date.parse(x.importedAt || "") || 0));
+    return eligible.filter((d) => !ambiguousHashes.has(d.workbookSha256)).sort((a, b) => b.asOfDate.localeCompare(a.asOfDate) || Number(isReferenceSource(a)) - Number(isReferenceSource(b)) || firstImport(b) - firstImport(a) || a.id.localeCompare(b.id))[0];
+  }
   function timestamp(value) {
     const n = Date.parse(value || "");
     return Number.isFinite(n) ? n : 0;
@@ -8517,6 +8535,7 @@ code {
       indicatorIds: templateRows.map((r) => r.indicatorId),
       templateRows,
       dataBindings: bindings,
+      disbPlanBaselineDatasetId: requiresOctoberDisbPlan(boundDisb) ? chooseOctoberDisbPlan(workspace, boundDisb)?.id ?? null : void 0,
       allowEmptySources: Boolean(
         params.inheritEmptySources || params.exactBindings && (!bindings.DISB || !bindings.REV || !bindings.GPMB)
       ),
@@ -8720,6 +8739,7 @@ code {
       throw new Error(`Dataset ${newDatasetId} of type ${sourceType} not found`);
     }
     session.dataBindings[sourceType] = newDatasetId;
+    if (sourceType === "DISB") session.disbPlanBaselineDatasetId = requiresOctoberDisbPlan(ds) ? chooseOctoberDisbPlan(workspace, ds)?.id ?? null : void 0;
     session.allowEmptySources = false;
     syncSessionBenchmarkBindingForDataset(workspace, session, ds);
     session.sessionRevision += 1;
@@ -8744,7 +8764,10 @@ code {
     }
     delete session.dataBindings[sourceType];
     session.allowEmptySources = true;
-    if (sourceType === "DISB") delete session.benchmarkBindings["DISB_BENCHMARK_RATE"];
+    if (sourceType === "DISB") {
+      delete session.benchmarkBindings["DISB_BENCHMARK_RATE"];
+      delete session.disbPlanBaselineDatasetId;
+    }
     if (sourceType === "REV") delete session.benchmarkBindings["REV_RATE_Y"];
     if (sourceType === "GPMB") delete session.benchmarkBindings["GPMB_BENCHMARK_AREA_RATE"];
     session.sessionRevision += 1;
@@ -8863,10 +8886,14 @@ code {
   }
   function resolveSessionDatasets(workspace, session) {
     if (!session || !session.dataBindings) return {};
+    const disb = workspace.datasets.find((d) => d.id === session.dataBindings.DISB && d.sourceType === "DISB");
+    const pinned = workspace.datasets.find((d) => d.id === session.disbPlanBaselineDatasetId);
+    const october = disb && requiresOctoberDisbPlan(disb) ? pinned && isOctoberDisbPlanBaseline(pinned, disb) ? pinned : session.disbPlanBaselineDatasetId === void 0 ? chooseOctoberDisbPlan(workspace, disb) : void 0 : void 0;
     return {
       REV: session.dataBindings.REV ? workspace.datasets.find((d) => d.id === session.dataBindings.REV) : void 0,
-      DISB: session.dataBindings.DISB ? workspace.datasets.find((d) => d.id === session.dataBindings.DISB) : void 0,
-      GPMB: session.dataBindings.GPMB ? workspace.datasets.find((d) => d.id === session.dataBindings.GPMB) : void 0
+      DISB: disb,
+      GPMB: session.dataBindings.GPMB ? workspace.datasets.find((d) => d.id === session.dataBindings.GPMB) : void 0,
+      DISB_PLAN_BASELINE: october
     };
   }
   function applyLatestSources(workspace, sessionId, preview) {
@@ -13032,6 +13059,10 @@ code {
           if (initCell && initCell.normalizedDecimal !== null && initCell.normalizedDecimal !== void 0) {
             const initMillion = new decimal_default(initCell.normalizedDecimal);
             const diffMillion = rawMillion.minus(initMillion);
+            const initRef = makeSourceCellRef(disb, initCell);
+            trace.sourceRefs.push(initRef);
+            trace.operands.push({ role: "initial_plan_comparison", fieldId: "initial_total_plan", exactValue: initMillion.toString(), unit: "million_vnd", state: initCell.state, sources: [initRef] });
+            trace.steps.push({ operation: "SUBTRACT", inputs: [rawMillion.toString(), initMillion.toString()], output: diffMillion.toString(), inputUnit: "million_vnd", outputUnit: "million_vnd", reason: "So s\xE1nh k\u1EBF ho\u1EA1ch sau \u0111i\u1EC1u ch\u1EC9nh v\u1EDBi v\u1ED1n giao \u0111\u1EA7u n\u0103m trong c\xF9ng ngu\u1ED3n k\u1EBF ho\u1EA1ch." });
             const diffDisplay = moneyUnit === "billion" ? millionToBillion(diffMillion) : diffMillion;
             const unitText = moneyUnit === "billion" ? " t\u1EF7" : " tri\u1EC7u";
             if (diffDisplay.toDecimalPlaces(decMoney, decimal_default.ROUND_HALF_UP).isZero()) {
@@ -14100,8 +14131,10 @@ code {
     const tracesById = /* @__PURE__ */ new Map();
     const decMoney = session.settings.decimalsMoney ?? session.settings.decimals ?? 2;
     const decPct = session.settings.decimalsPercent ?? session.settings.decimals ?? 2;
-    const disbPlanAvg = datasets.DISB ? computeDisbPlanPerUnitBenchmark(
-      datasets.DISB,
+    const octoberPlan = datasets.DISB_PLAN_BASELINE;
+    const planSource = octoberPlan ?? datasets.DISB;
+    const disbPlanAvg = planSource ? computeDisbPlanPerUnitBenchmark(
+      planSource,
       session.settings.moneyUnit,
       decMoney
     ) : void 0;
@@ -14256,11 +14289,13 @@ code {
       const ind = DEFAULT_INDICATORS[rowCfg.indicatorId];
       if (!ind || ind.isQualityCheckOnly) continue;
       const cellsByLocalityId = {};
+      const planIndicator = ind.id === "DISB_PLAN" || ind.id === "DISB_PLAN_PER_UNIT" || ind.id === "DISB_PLAN_VS_AVG_COMMENT";
+      const rowDatasets = planIndicator && octoberPlan ? { ...datasets, DISB: octoberPlan } : datasets;
       for (const loc of selectedLocalities) {
         const evaluated = evaluateLocalityIndicator({
           indicator: ind,
           locality: loc,
-          datasets,
+          datasets: rowDatasets,
           baselineLocalities,
           session,
           precomputedBenchmarks: {
@@ -14281,7 +14316,7 @@ code {
     }
     const selectedSet = new Set(session.selectedLocalityIds);
     const sessionIssues = [];
-    for (const ds of [datasets.DISB, datasets.REV, datasets.GPMB]) {
+    for (const ds of [datasets.DISB, datasets.REV, datasets.GPMB, octoberPlan]) {
       if (!ds || !Array.isArray(ds.issues)) continue;
       for (const iss of ds.issues) {
         if (iss.localityId === "ALL" || selectedSet.has(iss.localityId)) {
@@ -18374,6 +18409,14 @@ ${page2}`;
               >L\u01B0u</button>
             </div>
           `;
+        }
+        if (type === "DISB" && requiresOctoberDisbPlan(ds)) {
+          const baseline = datasets.DISB_PLAN_BASELINE;
+          if (baseline) {
+            metaHtml += '<div class="muted-xs">V\u1ED1n giao \u0111\u1EA7u n\u0103m, v\u1ED1n sau \u0111i\u1EC1u ch\u1EC9nh v\xE0 v\u1ED1n b\xECnh qu\xE2n: ' + escapeHtmlUi(baseline.sourceFilename) + " (ch\u1ED1t " + escapeHtmlUi(formatVnDate(baseline.asOfDate)) + ').</div><div class="muted-xs">T\u1EF7 l\u1EC7 gi\u1EA3i ng\xE2n th\u1EF1c t\u1EBF t\xEDnh theo v\u1ED1n hi\u1EC7n h\xE0nh v\xE0 k\u1EBFt qu\u1EA3 trong file m\u1EDBi. Xem ngu\u1ED3n t\u1EEBng ch\u1EC9 ti\xEAu khi b\u1EA5m v\xE0o \xF4 b\xE1o c\xE1o.</div>';
+          } else {
+            metaHtml += '<div class="latest-source-warning">Ch\u01B0a c\xF3 ngu\u1ED3n k\u1EBF ho\u1EA1ch th\xE1ng 10/2026 h\u1EE3p l\u1EC7, c\xF9ng ph\u1EA1m vi v\xE0 \u0111\u1EE7 \u0111\u1ECBa ph\u01B0\u01A1ng. T\u1EA1m hi\u1EC3n th\u1ECB v\u1ED1n theo file hi\u1EC7n h\xE0nh; kh\xF4ng suy di\u1EC5n v\u1ED1n \u0111\u1EA7u n\u0103m. H\xE3y nh\u1EADp file th\xE1ng 10, r\u1ED3i ch\u1ECDn l\u1EA1i ngu\u1ED3n gi\u1EA3i ng\xE2n m\u1EDBi.</div>';
+          }
         }
         const validation = ds?.sourceValidation;
         if (ds) {
