@@ -8,7 +8,7 @@ import {
   Workspace,
 } from './types';
 import { createLocalityFromName } from './localities';
-import { chooseLatestSources, hasTrustedSourceDate, isValidSourceDate, SOURCE_TYPES, LatestSourcePlan } from './latestSources';
+import { chooseLatestSources, chooseOctoberDisbPlan, isOctoberDisbPlanBaseline, requiresOctoberDisbPlan, hasTrustedSourceDate, isValidSourceDate, SOURCE_TYPES, LatestSourcePlan } from './latestSources';
 import { sourceMappingProblem, assessSourceHistory } from './sourceValidation';
 import {
   formatVnDateText,
@@ -234,8 +234,6 @@ export function sanitizeWorkspace(workspace: Workspace): void {
         s.indicatorIds = s.templateRows.map((r) => r.indicatorId);
       }
       if (!s.dataBindings) s.dataBindings = {};
-      // Preserve source datasets and session bindings; discard only obsolete display options.
-      delete s.disbPlanBaselineDatasetId;
       if (!s.benchmarkBindings) s.benchmarkBindings = {};
       if (!Array.isArray(s.overrides)) s.overrides = [];
       const rawRules = (s.comparisonRules || {}) as Partial<ComparisonRuleConfig>;
@@ -269,7 +267,6 @@ export function sanitizeWorkspace(workspace: Workspace): void {
         showScopeFootnotes: true,
         ...rawSettings,
       };
-      delete s.settings.showDisbPlanAdjustmentComparison;
     }
   }
 }
@@ -437,6 +434,7 @@ export function createReportSession(
     indicatorIds: templateRows.map((r) => r.indicatorId),
     templateRows,
     dataBindings: bindings,
+    disbPlanBaselineDatasetId: requiresOctoberDisbPlan(boundDisb) ? chooseOctoberDisbPlan(workspace,boundDisb)?.id ?? null : undefined,
     allowEmptySources: Boolean(
       params.inheritEmptySources ||
         (params.exactBindings && (!bindings.DISB || !bindings.REV || !bindings.GPMB))
@@ -686,7 +684,7 @@ export function rebindSessionDataset(
   }
 
   session.dataBindings[sourceType] = newDatasetId;
-  if (sourceType === 'DISB') delete session.disbPlanBaselineDatasetId; // Discard obsolete October plan pin.
+  if(sourceType==='DISB')session.disbPlanBaselineDatasetId=requiresOctoberDisbPlan(ds)?chooseOctoberDisbPlan(workspace,ds)?.id??null:undefined;
   session.allowEmptySources = false;
   syncSessionBenchmarkBindingForDataset(workspace, session, ds);
   session.sessionRevision += 1;
@@ -875,9 +873,16 @@ export function getSessionLocalitiesBaseline(
 export function resolveSessionDatasets(
   workspace: Workspace,
   session: ReportSession
-): { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset } {
+): { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_PLAN_BASELINE?: Dataset } {
   if (!session || !session.dataBindings) return {};
   const disb=workspace.datasets.find(d=>d.id===session.dataBindings.DISB && d.sourceType==='DISB');
+  const pinned=workspace.datasets.find(d=>d.id===session.disbPlanBaselineDatasetId);
+  // Old sessions without the new field may resolve once from the available
+  // October archive; newly bound sessions pin the selected dataset ID.
+  const october = disb && requiresOctoberDisbPlan(disb)
+    ? pinned && isOctoberDisbPlanBaseline(pinned,disb) ? pinned
+      : session.disbPlanBaselineDatasetId === undefined ? chooseOctoberDisbPlan(workspace,disb) : undefined
+    : undefined;
   return {
     REV: session.dataBindings.REV
       ? workspace.datasets.find((d) => d.id === session.dataBindings.REV)
@@ -886,6 +891,7 @@ export function resolveSessionDatasets(
     GPMB: session.dataBindings.GPMB
       ? workspace.datasets.find((d) => d.id === session.dataBindings.GPMB)
       : undefined,
+    DISB_PLAN_BASELINE: october,
   };
 }
 

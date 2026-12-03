@@ -43,6 +43,9 @@ export function formatReportCellValue(
       }
     }
   }
+  if (cell.adjustmentNote) {
+    result = `${result} (${cell.adjustmentNote})`;
+  }
   return result;
 }
 

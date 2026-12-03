@@ -165,7 +165,7 @@ export const DEFAULT_INDICATORS: Record<string, IndicatorDefinition> = {
     id: 'DISB_PLAN',
     label: 'Kế hoạch vốn đầu tư công của từng địa phương sau điều chỉnh, bổ sung',
     sourceType: 'DISB',
-    fieldOrFormula: 'adjusted_total_plan từ nguồn DISB đang gắn (chia 1000 khi hiển thị tỷ đồng)',
+    fieldOrFormula: 'F / 1000',
     numeratorField: 'adjusted_total_plan',
     originalUnit: 'million_vnd',
     displayUnit: 'billion_vnd',

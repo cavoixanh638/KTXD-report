@@ -192,7 +192,3 @@ Nút Nạp 3 file mới nhất chọn độc lập DISB/REV/GPMB trong kho datas
 `src/core/sourceValidation.ts`: validateDisbHeaders, resolveGroupedGpmbHeaders, resolveFlatGpmbHeaders, attachSourceValidation, sourceMappingProblem, assessSourceHistory, confirmSourceValidation. Importer REV dùng semantic headers; GPMB group remap toàn bộ provenance; DISB semantic group resolver + remapped profiles. `latestSources` và `evaluateActiveContext` chặn nguồn chưa guard/xác minh. `sessions` tái đánh giá lịch sử khi ngày chốt đổi. Corpus test chạy theo SOURCE_CORPUS.json và verify_reference_files.py. Không đưa sample mới vào tools/build.mjs; chỉ thêm mẫu nguồn gốc đúng phạm vi chủ dự án cho phép, kể cả repo Public đã xác nhận, qua corpus. Chi tiết MASTER mục 6–7.
 
 `resolveDisbLayout` xác định cột/dòng và profile; `remapDisbProfile`, `getDisbDatasetProfile`, `formatDisbDatasetRange` bảo toàn provenance. `resolveRevenueHeader` nhận STT/địa phương và tiêu đề nhóm tỷ lệ. Importer không auto chọn loại nguồn khi có nhiều loại hợp lệ; dùng ô nguồn cụ thể. Xem MASTER mục 8.
-
-### NOV30_PLAN
-
-Bỏ resolver và pin nguồn kế hoạch tháng 10; evaluateSessionReport dùng DISB hiện hành cho mọi chỉ tiêu DISB. Hai trường cũ disbPlanBaselineDatasetId/showDisbPlanAdjustmentComparison chỉ giữ kiểu deprecated để đọc backup, sanitize xóa. Không thêm operand vốn đầu năm hoặc adjustmentNote, xuất Excel numeric. Cột F của profile V3 là adjusted_total_plan, C là pre_adjustment_total_plan; tỷ lệ chính I/F, L đối chiếu, M loại trừ khách quan.

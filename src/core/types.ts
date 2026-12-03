@@ -415,7 +415,7 @@ export interface ReportSession {
     DISB?: string;
     GPMB?: string;
   };
-  /** @deprecated Legacy backup field only; plan always follows the bound DISB dataset. */
+  /** Pinned October plan baseline; null means no eligible October source was available. */
   disbPlanBaselineDatasetId?: string | null;
   allowEmptySources?: boolean;
   benchmarkBindings: Record<string, BenchmarkConfig>;
@@ -437,7 +437,6 @@ export interface ReportSession {
     indicatorColumnWidthPx?: number;
     showBenchmarkRows: boolean;
     showCommentRows: boolean;
-    /** @deprecated Legacy backup field only; adjustment comparisons are no longer rendered. */
     showDisbPlanAdjustmentComparison?: boolean;
     showScopeFootnotes: boolean;
     tableLayoutMode?: 'AUTO' | 'HORIZONTAL' | 'VERTICAL';

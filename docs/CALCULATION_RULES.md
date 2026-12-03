@@ -270,7 +270,3 @@ Theo bảng bảy nhãn chuẩn tại MASTER mục cập nhật PH1. Từ `trung
 Source schema guard kiểm tra REV cân đối tổng/tiền đất/trừ tiền đất, sáu tỷ lệ nguồn nếu có; DISB identity và tỷ lệ; GPMB tỷ lệ và tổng theo địa bàn; tổng chi tiết khi cùng phạm vi/đủ toán hạng. Chỉ là QA, không ghi đè số nguồn hoặc thay đổi SUM/SUM. Lịch sử không dùng % biến động cố định; chọn kỳ trước đã xác minh, cùng năm/phạm vi và đối tượng, kiểm tra neo, dấu giảm lũy kế, Spearman. Độ phủ thực vẫn được lưu như cũ.
 
 Kiểm tra bổ sung tỷ lệ DISB compact theo vốn đầu năm, REV tỷ lệ nguồn chỉ khi nhóm dự toán/kế hoạch kỳ rõ. Đối chiếu lịch sử dấu hiệu đổi đơn vị theo hệ số gần đúng 100/1.000/1.000.000 và nghịch đảo ở nhiều đối tượng có chỉ tiêu neo; chỉ cảnh báo xác minh, không ngưỡng % chênh lệch kỳ, không thay đổi SUM/SUM.
-
-### 03/12/2026 — DISB_PLAN
-
-Chỉ dùng adjusted_total_plan trong nguồn DISB hiện hành của phiên, chia 1.000 khi đơn vị hiển thị là tỷ đồng. File 30/11 lấy F; không trừ C, không so sánh đầu năm, không ghim nguồn tháng 10. Tỷ lệ giải ngân giữ I/F cùng kỳ. Vốn bình quân nếu dùng tính cùng nguồn. Không thay quy tắc kiểm tra dữ liệu đầu vào.
