@@ -7566,24 +7566,24 @@ code {
     }
     return void 0;
   }
-  var INITIAL_PLAN_24_DATE = "2026-11-24";
+  var INITIAL_PLAN_24_DATE = "2026-11-22";
   function requiresInitialPlan24(ds) {
     return !!ds && ds.sourceType === "DISB" && ds.asOfDate >= "2026-11-30" && ds.asOfDate <= "2026-12-31";
   }
   function initialPlan24Problem(ds, current) {
     if (ds.sourceType !== "DISB" || ds.asOfDate !== INITIAL_PLAN_24_DATE || !hasTrustedSourceDate(ds) || isReferenceSource(ds))
-      return "M\u1ED1c g\u1ED1c ph\u1EA3i l\xE0 ngu\u1ED3n gi\u1EA3i ng\xE2n c\xF3 ng\xE0y ch\u1ED1t x\xE1c nh\u1EADn \u0111\xFAng 24/11/2026.";
-    if (disbScope(ds) === "UNKNOWN" || disbScope(ds) !== disbScope(current)) return "M\u1ED1c 24/11 ph\u1EA3i c\xF9ng ph\u1EA1m vi v\u1ED1n v\u1EDBi ngu\u1ED3n hi\u1EC7n h\xE0nh.";
+      return "M\u1ED1c g\u1ED1c ph\u1EA3i l\xE0 ngu\u1ED3n gi\u1EA3i ng\xE2n c\xF3 ng\xE0y ch\u1ED1t x\xE1c nh\u1EADn \u0111\xFAng 22/11/2026.";
+    if (disbScope(ds) === "UNKNOWN" || disbScope(ds) !== disbScope(current)) return "M\u1ED1c 22/11 ph\u1EA3i c\xF9ng ph\u1EA1m vi v\u1ED1n v\u1EDBi ngu\u1ED3n hi\u1EC7n h\xE0nh.";
     const mappingIssue = sourceMappingProblem(ds);
     if (mappingIssue) return mappingIssue;
     const column = ds.sourceValidation?.columns.find((c) => c.field === "initial_total_plan");
     const header = normalizedHeader(column?.header);
     const rateHeader = normalizedHeader(ds.sourceValidation?.columns.find((c) => c.field === "source_disbursed_rate_initial")?.header);
     if (!column || column.unit !== "million_vnd" || /truoc.*dieu chinh|hien tai|sau.*dieu chinh/.test(header) || !/dau nam|giao dau/.test(header) && !(ds.schemaFingerprint === "DISB_TOTAL_LOCALITY_V2" && /dau nam|giao dau/.test(rateHeader)))
-      return "Ch\u01B0a x\xE1c minh \u0111\u01B0\u1EE3c c\u1ED9t k\u1EBF ho\u1EA1ch giao \u0111\u1EA7u n\u0103m (ch\u01B0a \u0111i\u1EC1u ch\u1EC9nh) trong file 24/11.";
+      return "Ch\u01B0a x\xE1c minh \u0111\u01B0\u1EE3c c\u1ED9t k\u1EBF ho\u1EA1ch giao \u0111\u1EA7u n\u0103m (ch\u01B0a \u0111i\u1EC1u ch\u1EC9nh) trong file 22/11.";
     if ((ds.issues || []).some((i) => i.severity === "BLOCKER" || i.severity === "ERROR" && (i.localityId === "ALL" || i.fieldId === "initial_total_plan")))
-      return "Ngu\u1ED3n m\u1ED1c 24/11 c\xF3 l\u1ED7i nghi\xEAm tr\u1ECDng c\u1EA7n x\u1EED l\xFD.";
-    if (!ds.records.some((r) => initialPlan24Value(ds, r.localityId))) return "File 24/11 kh\xF4ng c\xF3 gi\xE1 tr\u1ECB k\u1EBF ho\u1EA1ch \u0111\u1EA7u n\u0103m h\u1EE3p l\u1EC7.";
+      return "Ngu\u1ED3n m\u1ED1c 22/11 c\xF3 l\u1ED7i nghi\xEAm tr\u1ECDng c\u1EA7n x\u1EED l\xFD.";
+    if (!ds.records.some((r) => initialPlan24Value(ds, r.localityId))) return "File 22/11 kh\xF4ng c\xF3 gi\xE1 tr\u1ECB k\u1EBF ho\u1EA1ch \u0111\u1EA7u n\u0103m h\u1EE3p l\u1EC7.";
     return void 0;
   }
   function initialPlan24Value(ds, localityId) {
@@ -7597,7 +7597,8 @@ code {
     if (!current || !requiresInitialPlan24(current)) return void 0;
     if (pinnedId) {
       const pinned = workspace.datasets.find((d) => d.id === pinnedId);
-      return pinned && !initialPlan24Problem(pinned, current) ? pinned : void 0;
+      if (pinned && !initialPlan24Problem(pinned, current)) return pinned;
+      if (pinned && pinned.asOfDate !== "2026-11-24") return void 0;
     }
     const eligible = workspace.datasets.filter((d) => !initialPlan24Problem(d, current));
     const hashes = new Set(eligible.map((d) => d.workbookSha256));
@@ -8406,9 +8407,10 @@ code {
           s.indicatorIds = s.templateRows.map((r) => r.indicatorId);
         }
         if (!s.dataBindings) s.dataBindings = {};
-        if (!s.disbInitialPlan24DatasetId) {
+        {
           const current = workspace.datasets.find((d) => d.id === s.dataBindings.DISB);
-          s.disbInitialPlan24DatasetId = resolveInitialPlan24(workspace, current)?.id;
+          const pinned = workspace.datasets.find((d) => d.id === s.disbInitialPlan24DatasetId);
+          if (requiresInitialPlan24(current) && (!pinned || pinned.asOfDate === "2026-11-24")) s.disbInitialPlan24DatasetId = resolveInitialPlan24(workspace, current, s.disbInitialPlan24DatasetId)?.id;
         }
         if (!s.benchmarkBindings) s.benchmarkBindings = {};
         if (!Array.isArray(s.overrides)) s.overrides = [];
@@ -8764,7 +8766,7 @@ code {
     session.dataBindings[sourceType] = newDatasetId;
     if (sourceType === "DISB" && requiresInitialPlan24(ds)) {
       const pinned = workspace.datasets.find((d) => d.id === session.disbInitialPlan24DatasetId);
-      if (pinned && disbScope(pinned) !== disbScope(ds)) delete session.disbInitialPlan24DatasetId;
+      if (!pinned || pinned.asOfDate === "2026-11-24" || disbScope(pinned) !== disbScope(ds)) delete session.disbInitialPlan24DatasetId;
       if (!session.disbInitialPlan24DatasetId) session.disbInitialPlan24DatasetId = resolveInitialPlan24(workspace, ds)?.id;
     }
     session.allowEmptySources = false;
@@ -8914,7 +8916,7 @@ code {
     if (!session) throw new Error("Kh\xF4ng t\xECm th\u1EA5y phi\xEAn b\xE1o c\xE1o.");
     const current = workspace.datasets.find((d) => d.id === session.dataBindings.DISB);
     const candidate = workspace.datasets.find((d) => d.id === datasetId);
-    if (!current || !requiresInitialPlan24(current) || !candidate) throw new Error("Ch\u01B0a c\xF3 ngu\u1ED3n gi\u1EA3i ng\xE2n hi\u1EC7n h\xE0nh ho\u1EB7c file m\u1ED1c 24/11.");
+    if (!current || !requiresInitialPlan24(current) || !candidate) throw new Error("Ch\u01B0a c\xF3 ngu\u1ED3n gi\u1EA3i ng\xE2n hi\u1EC7n h\xE0nh ho\u1EB7c file m\u1ED1c 22/11.");
     const problem = initialPlan24Problem(candidate, current);
     if (problem) throw new Error(problem);
     session.disbInitialPlan24DatasetId = candidate.id;
@@ -8922,7 +8924,7 @@ code {
     session.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
     workspace.updatedAt = session.updatedAt;
     workspace.unsavedChanges = true;
-    workspace.auditLog.push({ id: "AUDIT_" + Date.now() + "_PIN_INITIAL_PLAN_24", timestamp: session.updatedAt, action: "SESSION_DATASET_REBOUND", sessionId, datasetId: candidate.id, details: "Ghim k\u1EBF ho\u1EA1ch giao \u0111\u1EA7u n\u0103m t\u1EEB file 24/11/2026; gi\u1EEF nguy\xEAn ngu\u1ED3n gi\u1EA3i ng\xE2n hi\u1EC7n h\xE0nh." });
+    workspace.auditLog.push({ id: "AUDIT_" + Date.now() + "_PIN_INITIAL_PLAN_24", timestamp: session.updatedAt, action: "SESSION_DATASET_REBOUND", sessionId, datasetId: candidate.id, details: "Ghim k\u1EBF ho\u1EA1ch giao \u0111\u1EA7u n\u0103m t\u1EEB file 22/11/2026; gi\u1EEF nguy\xEAn ngu\u1ED3n gi\u1EA3i ng\xE2n hi\u1EC7n h\xE0nh." });
     return session;
   }
   function resolveSessionDatasets(workspace, session) {
@@ -13110,8 +13112,8 @@ code {
               trace.scope.asOfDates.push(initialSource.asOfDate);
               trace.datasetHashes.push(initialSource.workbookSha256);
             }
-            trace.steps.push({ operation: "SUBTRACT", inputs: [rawMillion.toString(), initMillion.toString()], output: diffMillion.toString(), inputUnit: "million_vnd", outputUnit: "million_vnd", reason: fixed ? "V\u1ED1n hi\u1EC7n h\xE0nh tr\u1EEB v\u1ED1n giao \u0111\u1EA7u n\u0103m c\u1ED1 \u0111\u1ECBnh t\u1EEB file 24/11/2026 (kh\xF4ng d\xF9ng c\u1ED9t tr\u01B0\u1EDBc k\u1EF3 \u0111i\u1EC1u ch\u1EC9nh th\xE1ng 9)." : "V\u1ED1n sau \u0111i\u1EC1u ch\u1EC9nh tr\u1EEB v\u1ED1n \u0111\u1EA7u n\u0103m c\xF9ng ngu\u1ED3n." });
-            if (fixed) trace.formula.readableExpression += "; ch\xEAnh l\u1EC7ch so \u0111\u1EA7u n\u0103m: " + ref.fileName + "!" + ref.sheetName + "!" + ref.address + " (" + rawMillion.toString() + " tri\u1EC7u) - " + initRef.fileName + "!" + initRef.sheetName + "!" + initRef.address + " (" + initMillion.toString() + " tri\u1EC7u, ch\u1ED1t 24/11/2026) = " + diffMillion.toString() + " tri\u1EC7u.";
+            trace.steps.push({ operation: "SUBTRACT", inputs: [rawMillion.toString(), initMillion.toString()], output: diffMillion.toString(), inputUnit: "million_vnd", outputUnit: "million_vnd", reason: fixed ? "V\u1ED1n hi\u1EC7n h\xE0nh tr\u1EEB v\u1ED1n giao \u0111\u1EA7u n\u0103m c\u1ED1 \u0111\u1ECBnh t\u1EEB file 22/11/2026 (kh\xF4ng d\xF9ng c\u1ED9t tr\u01B0\u1EDBc k\u1EF3 \u0111i\u1EC1u ch\u1EC9nh th\xE1ng 9)." : "V\u1ED1n sau \u0111i\u1EC1u ch\u1EC9nh tr\u1EEB v\u1ED1n \u0111\u1EA7u n\u0103m c\xF9ng ngu\u1ED3n." });
+            if (fixed) trace.formula.readableExpression += "; ch\xEAnh l\u1EC7ch so \u0111\u1EA7u n\u0103m: " + ref.fileName + "!" + ref.sheetName + "!" + ref.address + " (" + rawMillion.toString() + " tri\u1EC7u) - " + initRef.fileName + "!" + initRef.sheetName + "!" + initRef.address + " (" + initMillion.toString() + " tri\u1EC7u, ch\u1ED1t 22/11/2026) = " + diffMillion.toString() + " tri\u1EC7u.";
             const diffDisplay = moneyUnit === "billion" ? millionToBillion(diffMillion) : diffMillion;
             const unitText = moneyUnit === "billion" ? " t\u1EF7" : " tri\u1EC7u";
             if (diffDisplay.toDecimalPlaces(decMoney, decimal_default.ROUND_HALF_UP).isZero()) {
@@ -13122,7 +13124,7 @@ code {
               adjustmentNote = `gi\u1EA3m ${formatVnNumber(diffDisplay.abs(), decMoney)}${unitText}`;
             }
           } else if (fixed) {
-            trace.formula.readableExpression += "; ch\u01B0a c\xF3 s\u1ED1 v\u1ED1n giao \u0111\u1EA7u n\u0103m h\u1EE3p l\u1EC7 t\u1EEB m\u1ED1c 24/11/2026 cho \u0111\u1ECBa ph\u01B0\u01A1ng n\xE0y, kh\xF4ng t\xEDnh t\u0103ng/gi\u1EA3m.";
+            trace.formula.readableExpression += "; ch\u01B0a c\xF3 s\u1ED1 v\u1ED1n giao \u0111\u1EA7u n\u0103m h\u1EE3p l\u1EC7 t\u1EEB m\u1ED1c 22/11/2026 cho \u0111\u1ECBa ph\u01B0\u01A1ng n\xE0y, kh\xF4ng t\xEDnh t\u0103ng/gi\u1EA3m.";
           }
         }
         return {
@@ -17993,7 +17995,7 @@ ${page2}`;
               const dataset2 = registerDatasetInWorkspace(this.workspace, parsed, localities);
               pinInitialPlan24(this.workspace, activeSession.id, dataset2.id);
               this.triggerAutosave();
-              this.setStatus("\u0110\xE3 ghim v\u1ED1n giao \u0111\u1EA7u n\u0103m t\u1EEB " + filename + " (24/11/2026); ngu\u1ED3n gi\u1EA3i ng\xE2n hi\u1EC7n h\xE0nh kh\xF4ng thay \u0111\u1ED5i.", "success");
+              this.setStatus("\u0110\xE3 ghim v\u1ED1n giao \u0111\u1EA7u n\u0103m t\u1EEB " + filename + " (22/11/2026); ngu\u1ED3n gi\u1EA3i ng\xE2n hi\u1EC7n h\xE0nh kh\xF4ng thay \u0111\u1ED5i.", "success");
               return;
             }
             const dataset = registerDatasetInWorkspace(this.workspace, parsed, localities);
@@ -18473,10 +18475,10 @@ ${page2}`;
         if (type === "DISB" && ds && requiresInitialPlan24(ds)) {
           const baseline = datasets.DISB_INITIAL_PLAN_24;
           const available = baseline ? ds.records.filter((r) => initialPlan24Value(baseline, r.localityId)).length : 0;
-          metaHtml += baseline ? '<div class="muted-xs">M\u1ED1c v\u1ED1n giao \u0111\u1EA7u n\u0103m c\u1ED1 \u0111\u1ECBnh 24/11: ' + escapeHtmlUi(baseline.sourceFilename) + " \xB7 " + available + "/" + ds.unitCount + " \u0111\u1ECBa ph\u01B0\u01A1ng c\xF3 s\u1ED1 li\u1EC7u \u0111\u1EA7u n\u0103m.</div>" + (available < ds.unitCount ? '<div class="latest-source-warning">Thi\u1EBFu m\u1ED1c \u0111\u1EA7u n\u0103m m\u1ED9t s\u1ED1 \u0111\u1ECBa ph\u01B0\u01A1ng; kh\xF4ng t\xEDnh t\u0103ng/gi\u1EA3m cho c\xE1c \u0111\u1ECBa ph\u01B0\u01A1ng \u0111\xF3.</div>' : "") : '<div class="latest-source-warning">Ch\u01B0a c\xF3 m\u1ED1c giao v\u1ED1n \u0111\u1EA7u n\u0103m 24/11/2026 h\u1EE3p l\u1EC7 v\xE0 c\xF9ng ph\u1EA1m vi (ho\u1EB7c c\xF3 nhi\u1EC1u phi\xEAn b\u1EA3n ch\u01B0a ch\u1ECDn). V\u1EABn hi\u1EC7n k\u1EBF ho\u1EA1ch cu\u1ED1i c\xF9ng; kh\xF4ng d\xF9ng C th\xE1ng 11 ho\u1EB7c file th\xE1ng 10 \u0111\u1EC3 suy di\u1EC5n ch\xEAnh l\u1EC7ch.</div>';
+          metaHtml += baseline ? '<div class="muted-xs">M\u1ED1c v\u1ED1n giao \u0111\u1EA7u n\u0103m c\u1ED1 \u0111\u1ECBnh 22/11: ' + escapeHtmlUi(baseline.sourceFilename) + " \xB7 " + available + "/" + ds.unitCount + " \u0111\u1ECBa ph\u01B0\u01A1ng c\xF3 s\u1ED1 li\u1EC7u \u0111\u1EA7u n\u0103m.</div>" + (available < ds.unitCount ? '<div class="latest-source-warning">Thi\u1EBFu m\u1ED1c \u0111\u1EA7u n\u0103m m\u1ED9t s\u1ED1 \u0111\u1ECBa ph\u01B0\u01A1ng; kh\xF4ng t\xEDnh t\u0103ng/gi\u1EA3m cho c\xE1c \u0111\u1ECBa ph\u01B0\u01A1ng \u0111\xF3.</div>' : "") : '<div class="latest-source-warning">Ch\u01B0a c\xF3 m\u1ED1c giao v\u1ED1n \u0111\u1EA7u n\u0103m 22/11/2026 h\u1EE3p l\u1EC7 v\xE0 c\xF9ng ph\u1EA1m vi (ho\u1EB7c c\xF3 nhi\u1EC1u phi\xEAn b\u1EA3n ch\u01B0a ch\u1ECDn). V\u1EABn hi\u1EC7n k\u1EBF ho\u1EA1ch cu\u1ED1i c\xF9ng; kh\xF4ng d\xF9ng C th\xE1ng 11 ho\u1EB7c file th\xE1ng 10 \u0111\u1EC3 suy di\u1EC5n ch\xEAnh l\u1EC7ch.</div>';
           const eligible = this.workspace.datasets.filter((d) => !initialPlan24Problem(d, ds));
-          if (eligible.length) metaHtml += '<div class="session-source-picker-row"><select class="select-initial-plan-24" title="Ch\u1ECDn ngu\u1ED3n v\u1ED1n \u0111\u1EA7u n\u0103m 24/11 ri\xEAng cho phi\xEAn"><option value="">-- Ch\u1ECDn m\u1ED1c 24/11 --</option>' + eligible.map((d) => '<option value="' + escapeHtmlUi(d.id) + '" ' + (d.id === baseline?.id ? "selected" : "") + ">" + escapeHtmlUi(d.sourceFilename) + "</option>").join("") + "</select></div>";
-          metaHtml += '<label class="btn btn-xs btn-outline-primary btn-slot-upload">N\u1EA1p file m\u1ED1c 24/11<input type="file" class="input-slot-xlsx" data-slot-type="DISB" data-initial-plan-24="true" accept=".xlsx,.csv" style="display:none"/></label>';
+          if (eligible.length) metaHtml += '<div class="session-source-picker-row"><select class="select-initial-plan-24" title="Ch\u1ECDn ngu\u1ED3n v\u1ED1n \u0111\u1EA7u n\u0103m 22/11 ri\xEAng cho phi\xEAn"><option value="">-- Ch\u1ECDn m\u1ED1c 22/11 --</option>' + eligible.map((d) => '<option value="' + escapeHtmlUi(d.id) + '" ' + (d.id === baseline?.id ? "selected" : "") + ">" + escapeHtmlUi(d.sourceFilename) + "</option>").join("") + "</select></div>";
+          metaHtml += '<label class="btn btn-xs btn-outline-primary btn-slot-upload">N\u1EA1p file m\u1ED1c 22/11<input type="file" class="input-slot-xlsx" data-slot-type="DISB" data-initial-plan-24="true" accept=".xlsx,.csv" style="display:none"/></label>';
         }
         const validation = ds?.sourceValidation;
         if (ds) {
@@ -19874,7 +19876,7 @@ ${page2}`;
         try {
           pinInitialPlan24(this.workspace, session.id, id);
           this.triggerAutosave();
-          this.setStatus("\u0110\xE3 ghim m\u1ED1c v\u1ED1n \u0111\u1EA7u n\u0103m 24/11; gi\u1EEF nguy\xEAn ngu\u1ED3n hi\u1EC7n h\xE0nh.", "success");
+          this.setStatus("\u0110\xE3 ghim m\u1ED1c v\u1ED1n \u0111\u1EA7u n\u0103m 22/11; gi\u1EEF nguy\xEAn ngu\u1ED3n hi\u1EC7n h\xE0nh.", "success");
         } catch (err2) {
           this.setStatus(err2.message, "warning");
         }
