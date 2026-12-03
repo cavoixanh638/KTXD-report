@@ -121,3 +121,7 @@ Tuân thủ mục 5 MASTER: bộ chọn latest theo ngày chốt đáng tin, ph�
 Áp dụng MASTER mục 6–7. Đây là gate tính đúng dữ liệu của PH1, không chờ PH2; DISB/REV/GPMB remap theo tiêu đề và nhóm rõ nghĩa, bố cục không xác minh được bị từ chối, nguồn chưa xác minh không được lập/xuất báo cáo. NOV_FIX_06/07 + source-corpus.spec.ts. Lưu mẫu nguồn gốc được chủ dự án cung cấp theo manifest trên repo Public đã được xác nhận; không tự upload từ webapp offline.
 
 Bổ sung MASTER mục 8: DISB remap bốn profile; REV remap định danh, nhóm tỷ lệ; cảnh báo xung đột đơn vị và hệ số đổi đơn vị; test NOV_FIX_01/02/05/06/07 mở rộng. Chưa đưa 5 file pending vào corpus vì chưa có raw bytes.
+
+### 03/12/2026 — Nguồn giải ngân 30/11 và mốc 24/11
+
+Áp dụng MASTER mục 9. DISB_TOTAL_LOCALITY_V3: kế hoạch cuối cùng F, thực hiện I, tỷ lệ I/F; C chỉ là vốn trước kỳ điều chỉnh tháng 9. So sánh đầu năm dùng duy nhất mốc đã xác minh 24/11/2026, cùng phạm vi, ghim riêng phiên. Không ghim kế hoạch cuối cùng vào nguồn cũ. Khi thiếu mốc, vẫn hiển thị kế hoạch cuối cùng nhưng bỏ chênh lệch. NOV30_DISB và NOV30_INITIAL24 kiểm thử cả hai nguồn và các đầu ra.

@@ -3,14 +3,14 @@
   "repository": "cavoixanh638/KTXD-report",
   "specVersion": "2.2 CURRENT",
   "masterSpec": "docs/specs/KTXH_OFFLINE_MASTER_SPEC_V2_2_CURRENT.md",
-  "masterSha256": "eb5ae5cb015efc220bdb2be9a0e39079c2efb1256544611ddc950bef4028105b",
-  "masterLines": 887,
+  "masterSha256": "f38cdb0434e2d680fd32efd5c09aa6a41b6afa83f4170908b614b6f776cdf99d",
+  "masterLines": 895,
   "subplans": [
     {
       "phase": "PH1",
       "path": "docs/plans/PHASE_1_RESULT_TEMPLATE.md",
-      "sha256": "a6990dac31cba88240540f1d202edd84b4b94e17a0887a028e44a1a7a81101a1",
-      "status": "NOV30_INITIAL24_CI_PENDING"
+      "sha256": "f1b95cc08ee47fb7afbbcb094a410f24fb49d5092846394ab861c6911a416195",
+      "status": "CI_VERIFIED_OFFLINE_BUNDLE_PUBLISHED_USER_ACCEPTANCE_PENDING"
     },
     {
       "phase": "PH2",
@@ -88,7 +88,7 @@
     "T66"
   ],
   "testCount": 66,
-  "runtimeTestStatus": "NOV30_INITIAL24_CI_PENDING",
+  "runtimeTestStatus": "DECEMBER_CI_55_OF_55_PASS; OFFLINE_BUNDLE_PUBLISHED",
   "runtimeEvidence": "docs/data_checks/PH1_ACCEPTANCE_EVIDENCE_20261109.json",
   "originalWorkbooks": "data/reference/MANIFEST.json",
   "originalWorkbooksCommitted": true,
@@ -102,9 +102,9 @@
     "note": "Use masterSpec and subplans only; historical versions are not active."
   },
   "novemberUpdate": {
-    "date": "2026-11-25",
+    "date": "2026-12-03",
     "branch": "ai/november-source-report-fix-20261124",
-    "implementationSha": "2fcd2403684c2d2dc55dc90ad813debaf2af51ae",
+    "implementationSha": "e7b40f55565e1660f39f430d0292381c756b848e",
     "tests": [
       "NOV_FIX_01",
       "NOV_FIX_02",
@@ -113,30 +113,32 @@
       "NOV_FIX_05",
       "NOV_FIX_06",
       "NOV_FIX_07",
-      "source-corpus.spec.ts"
+      "source-corpus.spec.ts",
+      "NOV30_DISB",
+      "NOV30_INITIAL24"
     ],
-    "ciRun": "https://github.com/cavoixanh638/KTXD-report/actions/runs/45645990437",
-    "status": "NOV30_INITIAL24_CI_PENDING",
+    "ciRun": "https://github.com/cavoixanh638/KTXD-report/actions/runs/47047653162",
+    "status": "CI_PASS_OFFLINE_BUNDLE_PUBLISHED_WINDOWS_PRINT_NOT_RUN",
     "results": {
       "workbooks": "4/4 PASS",
       "corpus": "3/3 PASS",
       "typecheck": "PASS",
       "build": "PASS",
       "testSuites": "4/4 PASS",
-      "tests": "53/53 PASS",
+      "tests": "55/55 PASS",
       "windowsPrint": "NOT_RUN",
       "userAcceptance": "PENDING",
-      "jobId": 139317011459,
-      "artifactId": "15037817410"
+      "jobId": 144051323297,
+      "artifactId": "15691096976"
     },
     "distribution": {
       "path": "dist/index.html",
       "policy": "COMMIT_ONLY_AFTER_TESTS_PASS",
       "status": "PUBLISHED_VERIFIED",
-      "commit": "1fc79a2a105f0b787d1e73fc06abf3f87a4ef8da",
-      "blobSha": "f7285b38a5f32436cf668f7c4c1a2d7b919a2bf8",
-      "sha256": "ed242a2a999f1e29b007d7689525340d7e3d3a67453c684e879292691dcccc21",
-      "bytes": 2355134
+      "commit": "c2d6ed588f18115fbb09899cbc630977cac6759b",
+      "blobSha": "4b71cb721af1b22bddd0c4954404017ad581efe2",
+      "sha256": "0bd2b667ab928fba9cc5afa18c365ac68235de2156bc71c6d48d80a24b44465e",
+      "bytes": 2370898
     },
     "sourceCorpus": {
       "manifest": "data/reference/SOURCE_CORPUS.json",
@@ -145,8 +147,15 @@
       "additionalOriginals": 0,
       "repositoryVisibilityAtVerification": "public",
       "ownerPublicAuthorization": "2026-11-25",
-      "pendingOriginals": 5,
+      "pendingOriginals": 7,
       "additionalRealFiles": "RAW_BYTES_NOT_ACCESSIBLE"
+    },
+    "initialPlanBaseline": {
+      "date": "2026-11-24",
+      "rule": "CURRENT_PLAN_FROM_BOUND_DISB; ORIGINAL_PLAN_FROM_VERIFIED_24_NOV_ONLY",
+      "originalFile": "NOT_LOCATED",
+      "nov30Original": "READ_DENIED",
+      "runtimeTests": "SYNTHETIC_FIXTURES_PASS"
     }
   }
 }

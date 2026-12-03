@@ -117,6 +117,18 @@
       "size_bytes": 112751,
       "type": "REV",
       "status": "ORIGINAL_BYTES_NOT_ACCESSIBLE"
+    },
+    {
+      "name": "Báo cáo giải ngân 30.11 xã phường.xlsx",
+      "type": "DISB",
+      "status": "ORIGINAL_BYTES_NOT_ACCESSIBLE",
+      "note": "Located exact filename in Library; read denied 03/12/2026. NOV30_DISB uses synthetic fixture, not original."
+    },
+    {
+      "name": "File báo cáo giải ngân ngày 24/11/2026 (tên chính xác chưa xác minh)",
+      "type": "DISB",
+      "status": "ORIGINAL_NOT_LOCATED",
+      "note": "Required exact confirmed 24/11 cutoff and original beginning-year plan. Not substitute 22/11. Await original."
     }
   ],
   "excluded": [

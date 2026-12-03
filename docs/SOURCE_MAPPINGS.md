@@ -281,3 +281,7 @@ DISB nhận ngày hợp lệ duy nhất tại ô tiêu đề báo cáo nhận di
 REV nhận diện tiêu đề vai trò duy nhất; chỉ file REV gốc SHA/sheet chính xác dùng map cố định. GPMB phẳng và phân nhóm đọc theo tiêu đề duy nhất; nhóm có thể dịch cột và dòng tiêu đề, tất cả metric/provenance dùng cột thật. STT dự án là số nguyên dương (không giới hạn 422); 422 chỉ là số dự án fixture gốc. DISB bốn profile xác minh nhóm tiêu đề và vai trò con, remap theo cột thực; không đọc cố định cột profile nếu vị trí thay đổi. Nhóm bị phá vỡ/không duy nhất bị chặn. Đơn vị xung đột chặn; thiếu bằng chứng cần xác nhận. Xem MASTER mục 6; corpus giữ nguyên workbook gốc.
 
 REV nhận diện STT/địa phương theo tiêu đề, tỷ lệ nguồn theo nhóm dự toán/kế hoạch kỳ; không đoán nhóm tỷ lệ khi thiếu tiêu đề. DISB giữ đúng vai trò thành phần theo phạm vi, hỗ trợ dịch cột và đảo thành phần trong nhóm; trace cột/dòng thực. ĐVT/Đơn vị tính xung đột bị chặn. Xem MASTER mục 8.
+
+### DISB_TOTAL_LOCALITY_V3 và mốc 24/11 (03/12/2026)
+
+Mẫu 30/11: C/D/E vốn trước điều chỉnh tháng 9, không phải đầu năm; F/G/H vốn giao hiện tại (kế hoạch cuối cùng), I/J/K thực hiện, L tỷ lệ theo KHV hiện tại, M tỷ lệ loại trừ yếu tố khách quan, N ghi chú. `adjusted_total_plan` = F; `initial_total_plan` không có trong V3. Đối với so sánh đầu năm từ 30/11 đến 31/12/2026, lấy `initial_total_plan` chỉ từ file xác minh ngày 24/11/2026, cùng phạm vi; phải có bằng chứng ngữ nghĩa tiêu đề đầu năm. Không tự lấy cột C của V3, mốc tháng 10/22/11. Khi mốc có nhiều phiên bản chọn rõ; ghim dataset ID.
