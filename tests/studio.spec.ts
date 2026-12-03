@@ -254,7 +254,12 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     const args={evaluated:result,baselineLocalities,datasets:resolveSessionDatasets(ws,s)};
     expect(renderA4DocumentStudioHtml(args)).toContain('tăng 140,00 tỷ');
     expect(generatePrintableReportHtml({...args,includeAppendix:false})).toContain('tăng 140,00 tỷ');
-    expect(strFromU8(unzipSync(exportSessionReportToXlsxBytes(args))['xl/worksheets/sheet1.xml'])).toContain('tăng 140,00 tỷ');
+    const archive=unzipSync(exportSessionReportToXlsxBytes(args));
+    expect(strFromU8(archive['xl/worksheets/sheet1.xml'])).toContain('tăng 140,00 tỷ');
+    expect(strFromU8(archive['xl/worksheets/sheet2.xml'])).toContain('DISB_INITIAL_PLAN_24');
+    expect(strFromU8(archive['xl/worksheets/sheet4.xml'])).toContain(base.sourceFilename);
+    expect(strFromU8(archive['xl/worksheets/sheet4.xml'])).toContain(current.sourceFilename);
+    expect(resolveInitialPlan24(ws,{...current,asOfDate:'2027-01-03'},base.id)).toBeUndefined();
     registerDatasetInWorkspace(ws,alternate);registerDatasetInWorkspace(ws,later);
     expect(resolveInitialPlan24(ws,current)).toBeUndefined(); // distinct 24/11 versions need explicit selection
     rebindSessionDataset(ws,s.id,'DISB',later.id);

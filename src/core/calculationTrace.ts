@@ -1621,6 +1621,7 @@ export function evaluateLocalityIndicator(params: {
             trace.scope.sourceDatasetIds.push(initialSource.id);trace.scope.asOfDates.push(initialSource.asOfDate);trace.datasetHashes.push(initialSource.workbookSha256);
           }
           trace.steps.push({operation:'SUBTRACT',inputs:[rawMillion.toString(),initMillion.toString()],output:diffMillion.toString(),inputUnit:'million_vnd',outputUnit:'million_vnd',reason:fixed?'Vốn hiện hành trừ vốn giao đầu năm cố định từ file 24/11/2026 (không dùng cột trước kỳ điều chỉnh tháng 9).':'Vốn sau điều chỉnh trừ vốn đầu năm cùng nguồn.'});
+          if(fixed)trace.formula.readableExpression+='; chênh lệch so đầu năm: '+ref.fileName+'!'+ref.sheetName+'!'+ref.address+' ('+rawMillion.toString()+' triệu) - '+initRef.fileName+'!'+initRef.sheetName+'!'+initRef.address+' ('+initMillion.toString()+' triệu, chốt 24/11/2026) = '+diffMillion.toString()+' triệu.';
           const diffDisplay =
             moneyUnit === 'billion' ? millionToBillion(diffMillion) : diffMillion;
           const unitText = moneyUnit === 'billion' ? ' tỷ' : ' triệu';

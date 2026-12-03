@@ -61,8 +61,7 @@ export function sourceEligibilityProblem(ds: Dataset): string | undefined {
 /** 24/11 is an exact confirmed cutoff, not a filename guess or latest October fallback. */
 export const INITIAL_PLAN_24_DATE='2026-11-24';
 export function requiresInitialPlan24(ds?:Dataset):boolean {
-  return !!ds && ds.sourceType==='DISB' && (ds.schemaFingerprint==='DISB_TOTAL_LOCALITY_V3' ||
-    (ds.asOfDate>='2026-11-30'&&ds.asOfDate<='2026-12-31'));
+  return !!ds && ds.sourceType==='DISB' && ds.asOfDate>='2026-11-30' && ds.asOfDate<='2026-12-31';
 }
 export function initialPlan24Problem(ds:Dataset,current:Dataset):string|undefined {
   if(ds.sourceType!=='DISB'||ds.asOfDate!==INITIAL_PLAN_24_DATE||!hasTrustedSourceDate(ds)||isReferenceSource(ds))

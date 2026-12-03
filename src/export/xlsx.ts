@@ -708,7 +708,7 @@ function buildUncompletedProjectRichRuns(
 export function exportSessionReportToXlsxBytes(params: {
   evaluated: EvaluatedSessionReport;
   baselineLocalities: Locality[];
-  datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset };
+  datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset };
 }): Uint8Array {
   const { evaluated, baselineLocalities, datasets } = params;
   const { session, selectedLocalities, rows, tracesById } = evaluated;
@@ -1163,7 +1163,7 @@ export function exportSessionReportToXlsxBytes(params: {
 
   // Preserve dynamic scope/date metadata independently of whether a source has missing rows.
   sheet2Rows.push([]);
-  for (const kind of ['REV', 'DISB', 'GPMB'] as const) {
+  for (const kind of ['REV', 'DISB', 'GPMB', 'DISB_INITIAL_PLAN_24'] as const) {
     const ds = datasets[kind];
     if (!ds) continue;
     sheet2Rows.push([
@@ -1174,7 +1174,7 @@ export function exportSessionReportToXlsxBytes(params: {
       { type: 's', value: ds.sourceFilename, styleIndex: ST.TEXT_LEFT_MID },
       { type: 's', value: `Phạm vi ${ds.unitCount ?? 0}/${baselineLocalities.length} địa phương; ${ds.periodLabel || 'Kỳ theo nguồn'}`, styleIndex: ST.TEXT_LEFT_MID },
       { type: 's', value: ds.asOfDate || 'Chưa xác nhận', styleIndex: ST.PRIMARY_TEXT_CENTER },
-      { type: 's', value: kind === 'GPMB' ? 'SUM(I ghi nhận)/SUM(D); không bình quân tỷ lệ dự án' : 'Phép tính theo trường nguồn đã xác minh; xem Nhật ký phép tính', styleIndex: ST.TEXT_LEFT_MID },
+      { type: 's', value: kind === 'GPMB' ? 'SUM(I ghi nhận)/SUM(D); không bình quân tỷ lệ dự án' : kind==='DISB_INITIAL_PLAN_24'?'Chỉ lấy vốn giao đầu năm cố định; không thay kế hoạch hiện hành, giải ngân hoặc tỷ lệ của nguồn DISB': 'Phép tính theo trường nguồn đã xác minh; xem Nhật ký phép tính', styleIndex: ST.TEXT_LEFT_MID },
     ]);
   }
   const sheet2Xml = buildWorksheetXml({
