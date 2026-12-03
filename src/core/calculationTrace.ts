@@ -1610,6 +1610,10 @@ export function evaluateLocalityIndicator(params: {
         if (initCell && initCell.normalizedDecimal !== null && initCell.normalizedDecimal !== undefined) {
           const initMillion = new Decimal(initCell.normalizedDecimal);
           const diffMillion = rawMillion.minus(initMillion);
+          const initRef = makeSourceCellRef(disb,initCell);
+          trace.sourceRefs.push(initRef);
+          trace.operands.push({role:'initial_plan_comparison',fieldId:'initial_total_plan',exactValue:initMillion.toString(),unit:'million_vnd',state:initCell.state,sources:[initRef]});
+          trace.steps.push({operation:'SUBTRACT',inputs:[rawMillion.toString(),initMillion.toString()],output:diffMillion.toString(),inputUnit:'million_vnd',outputUnit:'million_vnd',reason:'So sánh kế hoạch sau điều chỉnh với vốn giao đầu năm trong cùng nguồn kế hoạch.'});
           const diffDisplay =
             moneyUnit === 'billion' ? millionToBillion(diffMillion) : diffMillion;
           const unitText = moneyUnit === 'billion' ? ' tỷ' : ' triệu';
@@ -2830,7 +2834,7 @@ export interface EvaluatedSessionReport {
 export function evaluateSessionReport(params: {
   session: ReportSession;
   baselineLocalities: Locality[];
-  datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset };
+  datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_PLAN_BASELINE?: Dataset };
 }): EvaluatedSessionReport {
   const { session, baselineLocalities, datasets } = params;
   const tracesById = new Map<string, CalculationTrace>();
@@ -2838,9 +2842,11 @@ export function evaluateSessionReport(params: {
   const decMoney = session.settings.decimalsMoney ?? session.settings.decimals ?? 2;
   const decPct = session.settings.decimalsPercent ?? session.settings.decimals ?? 2;
 
-  const disbPlanAvg = datasets.DISB
+  const octoberPlan = datasets.DISB_PLAN_BASELINE;
+  const planSource = octoberPlan ?? datasets.DISB;
+  const disbPlanAvg = planSource
     ? computeDisbPlanPerUnitBenchmark(
-        datasets.DISB,
+        planSource,
         session.settings.moneyUnit,
         decMoney
       )
@@ -2982,6 +2988,14 @@ export function evaluateSessionReport(params: {
         asOfDate: ds?.asOfDate,
       });
     }
+    if (octoberPlan && (r.indicatorId === 'DISB_PLAN' || r.indicatorId === 'DISB_PLAN_PER_UNIT' || r.indicatorId === 'DISB_PLAN_VS_AVG_COMMENT')) {
+      const date=octoberPlan.asOfDate.split('-').reverse().join('/');
+      customLabel += ' (nguồn '+date+')';
+    }
+    if(octoberPlan && r.indicatorId === 'DISB_RATE') customLabel += ' (so với KHV hiện hành)';
+    if(!octoberPlan && datasets.DISB && /^2026-(11|12)-/.test(datasets.DISB.asOfDate) && r.indicatorId==='DISB_PLAN') {
+      customLabel += ' (vốn hiện hành; chưa có nguồn tháng 10 hợp lệ)';
+    }
     return { ...r, customLabel };
   });
   if (
@@ -3044,11 +3058,13 @@ export function evaluateSessionReport(params: {
     if (!ind || ind.isQualityCheckOnly) continue;
 
     const cellsByLocalityId: Record<string, EvaluatedReportCell> = {};
+    const planIndicator = ind.id === 'DISB_PLAN' || ind.id === 'DISB_PLAN_PER_UNIT' || ind.id === 'DISB_PLAN_VS_AVG_COMMENT';
+    const rowDatasets = planIndicator && octoberPlan ? {...datasets, DISB:octoberPlan} : datasets;
     for (const loc of selectedLocalities) {
       const evaluated = evaluateLocalityIndicator({
         indicator: ind,
         locality: loc,
-        datasets,
+        datasets:rowDatasets,
         baselineLocalities,
         session,
         precomputedBenchmarks: {
@@ -3071,7 +3087,7 @@ export function evaluateSessionReport(params: {
 
   const selectedSet = new Set(session.selectedLocalityIds);
   const sessionIssues: QualityIssue[] = [];
-  for (const ds of [datasets.DISB, datasets.REV, datasets.GPMB]) {
+  for (const ds of [datasets.DISB, datasets.REV, datasets.GPMB, octoberPlan]) {
     if (!ds || !Array.isArray(ds.issues)) continue;
     for (const iss of ds.issues) {
       if (iss.localityId === 'ALL' || selectedSet.has(iss.localityId)) {

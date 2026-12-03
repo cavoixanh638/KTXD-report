@@ -58,6 +58,38 @@ export function sourceEligibilityProblem(ds: Dataset): string | undefined {
   }
   return undefined;
 }
+/** Fixed annual-plan comparison uses the latest verified October 2026 source,
+ * not the November pre-adjustment column. Never mix total and allocated scope.
+ * Keep current-plan and actual disbursement together for the official rate. */
+export function requiresOctoberDisbPlan(current?: Dataset): boolean {
+  return !!current && current.sourceType === 'DISB' && /^2026-(11|12)-/.test(current.asOfDate);
+}
+export function isOctoberDisbPlanBaseline(ds: Dataset, current: Dataset): boolean {
+  if (ds.sourceType !== 'DISB' || !/^2026-10-/.test(ds.asOfDate) ||
+      disbScope(ds) === 'UNKNOWN' || disbScope(ds) !== disbScope(current) ||
+      sourceEligibilityProblem(ds)) return false;
+  const valid = new Set(ds.records.filter(r => {
+    const plan = r.metrics.adjusted_total_plan;
+    return plan && (plan.state === 'VALUE' || plan.state === 'ZERO') &&
+      plan.normalizedDecimal !== null;
+  }).map(r => r.localityId));
+  // All 114 baseline plans must be available; no silent mixing by locality.
+  return valid.size === 114 && ds.unitCount === 114 &&
+    current.records.every(r => valid.has(r.localityId));
+}
+export function chooseOctoberDisbPlan(workspace: Workspace, current?: Dataset): Dataset | undefined {
+  if (!current || !requiresOctoberDisbPlan(current)) return undefined;
+  const eligible = workspace.datasets.filter(ds => isOctoberDisbPlanBaseline(ds,current));
+  const ambiguousHashes = new Set(eligible.filter(d => workspace.datasets.some(other =>
+    other.sourceType === 'DISB' && other.workbookSha256 === d.workbookSha256 &&
+    other.asOfDate !== d.asOfDate && hasTrustedSourceDate(other))).map(d => d.workbookSha256));
+  const firstImport = (d: Dataset) => Math.min(...workspace.datasets
+    .filter(x => x.sourceType === 'DISB' && x.workbookSha256 === d.workbookSha256)
+    .map(x => Date.parse(x.importedAt || '') || 0));
+  return eligible.filter(d=>!ambiguousHashes.has(d.workbookSha256)).sort((a,b) =>
+    b.asOfDate.localeCompare(a.asOfDate) || Number(isReferenceSource(a))-Number(isReferenceSource(b)) ||
+    firstImport(b)-firstImport(a) || a.id.localeCompare(b.id))[0];
+}
 export interface LatestSourceChoice {
   type: LatestSourceType;
   dataset?: Dataset;

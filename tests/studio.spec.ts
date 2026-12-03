@@ -29,7 +29,7 @@ import {
   formatIsoDate,
 } from '../src/core/sessions';
 import { evaluateSessionReport } from '../src/core/calculationTrace';
-import { chooseLatestSources, hasTrustedSourceDate, dateFromReportTitle, isValidSourceDate } from '../src/core/latestSources';
+import { chooseLatestSources, chooseOctoberDisbPlan, hasTrustedSourceDate, dateFromReportTitle, isValidSourceDate } from '../src/core/latestSources';
 import { sourceMappingProblem, assessSourceHistory, confirmSourceValidation, spearman } from '../src/core/sourceValidation';
 import { saveWorkspacePersistent, loadWorkspacePersistent } from '../src/core/storage';
 import { searchLocalities } from '../src/core/localities';
@@ -207,6 +207,41 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     expect(moved.records[0].metrics.source_disbursed_rate_excluding_objective.provenance.cell).toBe('N8');
     const ambiguous=data.map(([r,cols])=>[r,r===4?cols.map(([c,v])=>[c,c==='M'?'Tỷ lệ so với KHV hiện tại':v] as [string,string|number]):cols] as [number,Array<[string,string|number]>]);
     expect(()=>importDisbursementWorkbook(buildSingleSheetXlsx('Ambiguous',ambiguous),'ambiguous.xlsx')).toThrow();
+  });
+
+  it('OCT_PLAN: pins October annual plans independently of November official rate and preserves trace',()=>{
+    const workspace=createEmptyWorkspace('October plan regression');
+    registerDatasetInWorkspace(workspace,disbDataset,baselineLocalities);
+    registerDatasetInWorkspace(workspace,revDataset);
+    registerDatasetInWorkspace(workspace,gpmbDataset);
+    const data:Array<[number,Array<[string,string|number]>]>=[
+      [1,[['A','TÌNH HÌNH GIẢI NGÂN KẾ HOẠCH VỐN ĐẦU TƯ CÔNG NĂM 2026 ĐẾN HẾT NGÀY 30/11/2026']]],
+      [3,[['A','Đơn vị: Triệu đồng']]],
+      [4,[['A','Stt'],['B','Chủ đầu tư'],['C','Kế hoạch vốn năm 2026 trước kỳ điều chỉnh vốn tháng 9'],['F','Kế hoạch vốn năm 2026 giao hiện tại'],['I','Giải ngân đến hết ngày 30/11/2026'],['L','Tỷ lệ so với KHV hiện tại'],['M','Tỷ lệ giải ngân sau khi loại trừ các yếu tố khách quan'],['N','Ghi chú']]],
+      [5,[['C','Tổng số'],['D','Dự án khối TP'],['E','Phân cấp cho cấp xã'],['F','Tổng số'],['G','Dự án khối TP'],['H','Phân cấp cho cấp xã'],['I','Tổng số'],['J','Dự án khối TP'],['K','Phân cấp cho cấp xã']]],
+    ];
+    baselineLocalities.forEach((loc,i)=>data.push([8+i,[['A',i+1],['B',loc.canonicalNameNFC],['C',100],['D',60],['E',40],['F',120],['G',70],['H',50],['I',90],['J',50],['K',40],['L',.75],['M',1]]]));
+    const current=importDisbursementWorkbook(buildSingleSheetXlsx('Tổng hợp',data),'30.11.xlsx').dataset;
+    registerDatasetInWorkspace(workspace,current);
+    expect(chooseOctoberDisbPlan(workspace,current)?.id).toBe(disbDataset.id);
+    const session=createReportSession(workspace,{name:'November',dataBindings:{DISB:current.id,REV:revDataset.id,GPMB:gpmbDataset.id}});
+    expect(session.disbPlanBaselineDatasetId).toBe(disbDataset.id);
+    const loc=baselineLocalities.find(l=>revDataset.records.some(r=>r.localityId===l.id)&&gpmbDataset.records.some(r=>r.localityId===l.id))!;
+    setSessionLocalities(workspace,session.id,[loc.id]);
+    const resolved=resolveSessionDatasets(workspace,session);
+    expect(resolved.DISB?.id).toBe(current.id);
+    expect(resolved.DISB_PLAN_BASELINE?.id).toBe(disbDataset.id);
+    const report=evaluateSessionReport({session,baselineLocalities,datasets:resolved});
+    const plan=report.rows.find(r=>r.indicator.id==='DISB_PLAN')!.cellsByLocalityId[loc.id];
+    const rate=report.rows.find(r=>r.indicator.id==='DISB_RATE')!.cellsByLocalityId[loc.id];
+    const expectedPlan=Number(disbDataset.records.find(r=>r.localityId===loc.id)!.metrics.adjusted_total_plan.normalizedDecimal)/1000;
+    expect(plan.numericValueForExcel).toBeCloseTo(expectedPlan,8);
+    expect(plan.trace.scope.sourceDatasetIds).toEqual([disbDataset.id]);
+    expect(plan.trace.operands.some(o=>o.fieldId==='initial_total_plan')).toBe(true);
+    expect(rate.numericValueForExcel).toBeCloseTo(.75,10);
+    expect(rate.trace.scope.sourceDatasetIds).toEqual([current.id]);
+    expect(report.benchmarks.disbRateBenchmark?.trace.scope.sourceDatasetIds).toEqual([current.id]);
+    expect(report.benchmarks.disbPlanAvg?.trace.scope.sourceDatasetIds).toEqual([disbDataset.id]);
   });
 
   it('NOV_FIX_02: semantic REV header mapping follows an inserted column; refuses duplicate actual headers',()=>{

@@ -613,7 +613,7 @@ export class KtxhOfflineApp {
     return this.workspace.sessions.find((s) => s.id === this.workspace.activeSessionId);
   }
 
-  public getLatestDatasetsMap(): { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset } {
+  public getLatestDatasetsMap(): { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_PLAN_BASELINE?: Dataset } {
     const activeSession = this.getActiveSession();
     if (activeSession) {
       return resolveSessionDatasets(this.workspace, activeSession);

@@ -415,6 +415,8 @@ export interface ReportSession {
     DISB?: string;
     GPMB?: string;
   };
+  /** Pinned October plan baseline; null means no eligible October source was available. */
+  disbPlanBaselineDatasetId?: string | null;
   allowEmptySources?: boolean;
   benchmarkBindings: Record<string, BenchmarkConfig>;
   comparisonRules: ComparisonRuleConfig;

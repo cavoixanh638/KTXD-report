@@ -208,3 +208,10 @@ Nâng cấp resolver DISB theo nhóm tiêu đề duy nhất, thành phần cùng
 - Profile `DISB_TOTAL_LOCALITY_V3`: vốn trước kỳ điều chỉnh C/D/E (không phải vốn đầu năm), vốn hiện hành F/G/H, đã giải ngân I/J/K, tỷ lệ thực L, tỷ lệ loại trừ yếu tố khách quan M lưu riêng, ghi chú N. Phạm vi TOTAL. Benchmark vẫn SUM(I)/SUM(F). Giữ nguyên V1/V2 và profile phân cấp.
 - Đối chiếu file người dùng: sheet Tổng hợp, tiêu đề A1 ngày 30/11/2026, 114 địa phương dòng 8–121; tổng F 15.758.077,240658442 triệu đồng, tổng I 13.021.590,064350663 triệu đồng, tỷ lệ 82,634384%; L khớp I/F theo sai số 0,001 ở 114 địa phương; 23 địa phương có M khác L trên 0,1 điểm phần trăm.
 - Kiểm thử `NOV30_DISB` tái tạo cấu trúc tiêu đề thực, 114 dòng giả lập, cột bị dịch chuyển và từ chối tiêu đề tỷ lệ trùng. Chưa lưu được byte gốc workbook vào corpus qua kết nối hiện tại; không coi fixture giả lập là bản gốc. Kiểm thử runtime, typecheck và bản phát hành HTML chờ kết quả CI của commit này, không kế thừa PASS trước đó. Base HEAD 1b66c57cf4c5de8fbb7f8bddadac435823c88ed0.
+
+
+### 03/12/2026 — Nguồn kế hoạch vốn tháng 10 theo chỉ đạo bổ sung
+
+- Phiên giải ngân tháng 11–12/2026 tự chọn và ghim nguồn DISB tháng 10 gần nhất đã xác minh, đủ 114 kế hoạch, cùng phạm vi. Nguồn đầu năm C và sau điều chỉnh F tháng 10 phục vụ dòng kế hoạch, chênh lệch với đầu năm và so sánh vốn bình quân. Không gán C tháng 11 (trước kỳ điều chỉnh) thành đầu năm. Không trộn nguồn theo từng địa phương. Nếu không có nguồn tháng 10 hợp lệ, nhãn ghi rõ dùng vốn hiện hành; không giả định số đầu năm.
+- Tỷ lệ giải ngân thực tế vẫn dùng cùng kỳ SUM(I hiện hành)/SUM(F hiện hành), không lấy tỷ lệ loại trừ khách quan và không lấy vốn tháng 10 làm mẫu số thực tế. Lý do: F hiện hành 30/11 có tổng 15.758.077,24 triệu đồng (bình quân 138,23 tỷ), khác bình quân vốn nguồn 15/10 khoảng 136,41 tỷ. Nhãn dòng kế hoạch ghi ngày nguồn tháng 10, dòng tỷ lệ ghi so với KHV hiện hành. Truy vết cả ô vốn đầu năm trong nhận xét tăng/giảm.
+- Thêm kiểm thử OCT_PLAN; CI của bản nhận diện 30/11 commit 3e3a94a đã PASS (run 47026328920), bản HTML 4cde9a6. Bản bổ sung nguồn tháng 10 chưa có kết quả CI tại thời điểm tạo commit.
