@@ -238,6 +238,17 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     expect(plan.numericValueForExcel).toBeCloseTo(expectedPlan,8);
     expect(plan.trace.scope.sourceDatasetIds).toEqual([disbDataset.id]);
     expect(plan.trace.operands.some(o=>o.fieldId==='initial_total_plan')).toBe(true);
+    const planRow=report.rows.find(r=>r.indicator.id==='DISB_PLAN')!;
+    expect(planRow.rowConfig.customLabel).toBe('Kế hoạch vốn đầu tư công của từng địa phương sau điều chỉnh, bổ sung');
+    const rateRow=report.rows.find(r=>r.indicator.id==='DISB_RATE')!;
+    expect(rateRow.rowConfig.customLabel).toBe('Tỷ lệ giải ngân của từng địa phương');
+    const custom=session.templateRows.find(r=>r.indicatorId==='DISB_PLAN')!;
+    custom.customLabel='Vốn ĐTC (nhãn riêng)';
+    expect(evaluateSessionReport({session,baselineLocalities,datasets:resolved}).rows.find(r=>r.indicator.id==='DISB_PLAN')?.rowConfig.customLabel).toBe(custom.customLabel);
+    // A missing October source must not mutate approved/custom report labels.
+    const fallback=evaluateSessionReport({session,baselineLocalities,datasets:{...resolved,DISB_PLAN_BASELINE:undefined}});
+    expect(fallback.rows.find(r=>r.indicator.id==='DISB_PLAN')?.rowConfig.customLabel).toBe(custom.customLabel);
+    expect(fallback.rows.find(r=>r.indicator.id==='DISB_PLAN')?.cellsByLocalityId[loc.id].trace.scope.sourceDatasetIds).toEqual([current.id]);
     expect(rate.numericValueForExcel).toBeCloseTo(.75,10);
     expect(rate.trace.scope.sourceDatasetIds).toEqual([current.id]);
     expect(report.benchmarks.disbRateBenchmark?.trace.scope.sourceDatasetIds).toEqual([current.id]);

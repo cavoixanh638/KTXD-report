@@ -2988,14 +2988,8 @@ export function evaluateSessionReport(params: {
         asOfDate: ds?.asOfDate,
       });
     }
-    if (octoberPlan && (r.indicatorId === 'DISB_PLAN' || r.indicatorId === 'DISB_PLAN_PER_UNIT' || r.indicatorId === 'DISB_PLAN_VS_AVG_COMMENT')) {
-      const date=octoberPlan.asOfDate.split('-').reverse().join('/');
-      customLabel += ' (nguồn '+date+')';
-    }
-    if(octoberPlan && r.indicatorId === 'DISB_RATE') customLabel += ' (so với KHV hiện hành)';
-    if(!octoberPlan && datasets.DISB && /^2026-(11|12)-/.test(datasets.DISB.asOfDate) && r.indicatorId==='DISB_PLAN') {
-      customLabel += ' (vốn hiện hành; chưa có nguồn tháng 10 hợp lệ)';
-    }
+    // Keep approved/custom indicator labels unchanged. Plan provenance is in
+    // calculation traces and the DISB source card, not the report title.
     return { ...r, customLabel };
   });
   if (

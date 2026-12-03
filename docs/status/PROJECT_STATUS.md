@@ -215,3 +215,9 @@ Nâng cấp resolver DISB theo nhóm tiêu đề duy nhất, thành phần cùng
 - Phiên giải ngân tháng 11–12/2026 tự chọn và ghim nguồn DISB tháng 10 gần nhất đã xác minh, đủ 114 kế hoạch, cùng phạm vi. Nguồn đầu năm C và sau điều chỉnh F tháng 10 phục vụ dòng kế hoạch, chênh lệch với đầu năm và so sánh vốn bình quân. Không gán C tháng 11 (trước kỳ điều chỉnh) thành đầu năm. Không trộn nguồn theo từng địa phương. Nếu không có nguồn tháng 10 hợp lệ, nhãn ghi rõ dùng vốn hiện hành; không giả định số đầu năm.
 - Tỷ lệ giải ngân thực tế vẫn dùng cùng kỳ SUM(I hiện hành)/SUM(F hiện hành), không lấy tỷ lệ loại trừ khách quan và không lấy vốn tháng 10 làm mẫu số thực tế. Lý do: F hiện hành 30/11 có tổng 15.758.077,24 triệu đồng (bình quân 138,23 tỷ), khác bình quân vốn nguồn 15/10 khoảng 136,41 tỷ. Nhãn dòng kế hoạch ghi ngày nguồn tháng 10, dòng tỷ lệ ghi so với KHV hiện hành. Truy vết cả ô vốn đầu năm trong nhận xét tăng/giảm.
 - Thêm kiểm thử OCT_PLAN; CI của bản nhận diện 30/11 commit 3e3a94a đã PASS (run 47026328920), bản HTML 4cde9a6. Bản bổ sung nguồn tháng 10 chưa có kết quả CI tại thời điểm tạo commit.
+
+
+### 03/12/2026 — Sửa lỗi hồi quy tiêu đề sau khi bổ sung nguồn kế hoạch tháng 10
+
+- CI 47027153653, commit 4e4d0c4: typecheck/build PASS, 54/55 test PASS. NOV_FIX_04 FAIL do tự nối cảnh báo vào tiêu đề chỉ tiêu DISB_PLAN, không phải do file Excel bị lỗi. Workflow đã chặn phát hành HTML lỗi.
+- Bỏ việc tự nối nội dung nguồn/cảnh báo vào tiêu đề báo cáo; giữ nguyên bảy nhãn chuẩn và nhãn tùy chỉnh. Thông tin nguồn tháng 10, mẫu số tỷ lệ thực tế và cảnh báo thiếu nguồn được hiển thị tại thẻ DISB Khối 1; trace vẫn phân biệt nguồn kế hoạch và nguồn hiện hành. Mở rộng OCT_PLAN để kiểm tra nhãn chuẩn, nhãn riêng và trường hợp thiếu baseline. Không sửa kỳ vọng NOV_FIX_04. Chờ CI xác minh commit sửa mới.

@@ -31,7 +31,7 @@ import {
   computeBenchmarkRatio,
 } from '../core/calculationTrace';
 import { analyzeSourceCoverage } from '../core/coverage';
-import { chooseLatestSources, hasTrustedSourceDate, disbScope, LatestSourcePlan } from '../core/latestSources';
+import { chooseLatestSources, requiresOctoberDisbPlan, hasTrustedSourceDate, disbScope, LatestSourcePlan } from '../core/latestSources';
 import { assessSourceHistory, confirmSourceValidation, sourceMappingProblem, sourceFieldLabel } from '../core/sourceValidation';
 import { filterWarningsForSession } from '../core/warnings';
 import { searchLocalities } from '../core/localities';
@@ -1020,7 +1020,7 @@ export class KtxhOfflineApp {
 
   private renderLeftControlSidebar(
     activeSession: ReportSession | undefined,
-    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset },
+    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_PLAN_BASELINE?: Dataset },
     effectiveLocalities: Locality[]
   ): string {
     const collapsedCls = this.isSidebarCollapsed ? 'collapsed' : '';
@@ -1103,6 +1103,15 @@ export class KtxhOfflineApp {
           `;
         }
 
+        if(type==='DISB' && requiresOctoberDisbPlan(ds)){
+          const baseline=datasets.DISB_PLAN_BASELINE;
+          if(baseline){
+            metaHtml+='<div class="muted-xs">Vốn giao đầu năm, vốn sau điều chỉnh và vốn bình quân: '+escapeHtmlUi(baseline.sourceFilename)+' (chốt '+escapeHtmlUi(formatVnDate(baseline.asOfDate))+').</div>'+
+              '<div class="muted-xs">Tỷ lệ giải ngân thực tế tính theo vốn hiện hành và kết quả trong file mới. Xem nguồn từng chỉ tiêu khi bấm vào ô báo cáo.</div>';
+          }else{
+            metaHtml+='<div class="latest-source-warning">Chưa có nguồn kế hoạch tháng 10/2026 hợp lệ, cùng phạm vi và đủ địa phương. Tạm hiển thị vốn theo file hiện hành; không suy diễn vốn đầu năm. Hãy nhập file tháng 10, rồi chọn lại nguồn giải ngân mới.</div>';
+          }
+        }
         const validation=ds?.sourceValidation;
         if(ds){
           const problem=sourceMappingProblem(ds);
