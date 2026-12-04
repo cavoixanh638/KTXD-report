@@ -3,14 +3,14 @@
   "repository": "cavoixanh638/KTXD-report",
   "specVersion": "2.2 CURRENT",
   "masterSpec": "docs/specs/KTXH_OFFLINE_MASTER_SPEC_V2_2_CURRENT.md",
-  "masterSha256": "b19b54119fab30ec3b5c2bdd62e31a823b7665fe2b8b32617e40d3b0433b8767",
-  "masterLines": 814,
+  "masterSha256": "30d8d4bc51b4b88fbc1d3e2632cee3a0e0fde4af8b26968f4b0f8073c054a1a4",
+  "masterLines": 916,
   "subplans": [
     {
       "phase": "PH1",
       "path": "docs/plans/PHASE_1_RESULT_TEMPLATE.md",
-      "sha256": "f2ef1c6c843b644eb13378f5b8c1a12239625675e6f2bd55d107ed15da796025",
-      "status": "IMPLEMENTED_AND_RUNTIME_VERIFIED"
+      "sha256": "b0fcf6e29fb98a397baeb29cc3a363f20e99d8edeee3aa25d81b026eccf61c21",
+      "status": "REV_OFFICIAL_SOURCE_RATES_CI_PENDING"
     },
     {
       "phase": "PH2",
@@ -20,16 +20,75 @@
     }
   ],
   "tests": [
-    "T01", "T02", "T03", "T04", "T05", "T06", "T07", "T08", "T09", "T10",
-    "T11", "T12", "T13", "T14", "T15", "T16", "T17", "T18", "T19", "T20",
-    "T21", "T22", "T23", "T24", "T25", "T26", "T27", "T28", "T29", "T30",
-    "T31", "T32", "T33", "T34", "T35", "T36", "T37", "T38", "T39", "T40",
-    "T41", "T42", "T43", "T44", "T45", "T46", "T47", "T48", "T49", "T50",
-    "T51", "T52", "T53", "T54", "T55", "T56", "T57", "T58", "T59", "T60",
-    "T61", "T62", "T63", "T64", "T65", "T66"
+    "T01",
+    "T02",
+    "T03",
+    "T04",
+    "T05",
+    "T06",
+    "T07",
+    "T08",
+    "T09",
+    "T10",
+    "T11",
+    "T12",
+    "T13",
+    "T14",
+    "T15",
+    "T16",
+    "T17",
+    "T18",
+    "T19",
+    "T20",
+    "T21",
+    "T22",
+    "T23",
+    "T24",
+    "T25",
+    "T26",
+    "T27",
+    "T28",
+    "T29",
+    "T30",
+    "T31",
+    "T32",
+    "T33",
+    "T34",
+    "T35",
+    "T36",
+    "T37",
+    "T38",
+    "T39",
+    "T40",
+    "T41",
+    "T42",
+    "T43",
+    "T44",
+    "T45",
+    "T46",
+    "T47",
+    "T48",
+    "T49",
+    "T50",
+    "T51",
+    "T52",
+    "T53",
+    "T54",
+    "T55",
+    "T56",
+    "T57",
+    "T58",
+    "T59",
+    "T60",
+    "T61",
+    "T62",
+    "T63",
+    "T64",
+    "T65",
+    "T66"
   ],
   "testCount": 66,
-  "runtimeTestStatus": "PH1_PASS_64_DEFERRED_2",
+  "runtimeTestStatus": "REV_OFFICIAL_SOURCE_RATES_CI_PENDING",
   "runtimeEvidence": "docs/data_checks/PH1_ACCEPTANCE_EVIDENCE_20261109.json",
   "originalWorkbooks": "data/reference/MANIFEST.json",
   "originalWorkbooksCommitted": true,
@@ -41,5 +100,133 @@
     "preCleanupCommit": "875e10a02eb056879525fb6ae54d0719880b9484",
     "removedFiles": 17,
     "note": "Use masterSpec and subplans only; historical versions are not active."
+  },
+  "novemberUpdate": {
+    "date": "2026-12-03",
+    "branch": "ai/november-source-report-fix-20261124",
+    "implementationSha": null,
+    "tests": [
+      "NOV_FIX_01",
+      "NOV_FIX_02",
+      "NOV_FIX_03",
+      "NOV_FIX_04",
+      "NOV_FIX_05",
+      "NOV_FIX_06",
+      "NOV_FIX_07",
+      "source-corpus.spec.ts",
+      "NOV30_DISB",
+      "NOV30_INITIAL22"
+    ],
+    "ciRun": null,
+    "status": "REV_BUDGET_SUMMARY_CI_PENDING",
+    "results": {
+      "status": "PENDING"
+    },
+    "distribution": {
+      "path": "dist/index.html",
+      "policy": "COMMIT_ONLY_AFTER_TESTS_PASS",
+      "status": "PENDING"
+    },
+    "sourceCorpus": {
+      "manifest": "data/reference/SOURCE_CORPUS.json",
+      "existingOriginalWorkbooks": 4,
+      "registeredSourceSamples": 5,
+      "additionalOriginals": 2,
+      "repositoryVisibilityAtVerification": "public",
+      "ownerPublicAuthorization": "2026-11-25",
+      "pendingOriginals": 4,
+      "additionalRealFiles": "22_NOV_DISB_AND_23_NOV_REV_ORIGINAL_GIT_BLOBS_VERIFIED; OTHER_FILES_PENDING"
+    },
+    "initialPlanBaseline": {
+      "date": "2026-11-22",
+      "rule": "CURRENT_PLAN_FROM_BOUND_DISB; ORIGINAL_PLAN_FROM_VERIFIED_22_NOV_ONLY",
+      "originalFile": "data/reference/corpus/DISB_20261122_5336851d_Báo cáo giải ngân 22.11 xã phường(1).xlsx",
+      "extract": "docs/data_checks/DISB_INITIAL_PLAN_20261122.csv",
+      "nov30Original": "READ_DENIED",
+      "runtimeTests": "REAL_CORPUS_CI_PASS_47073037132",
+      "originalSha256": "5336851d0dadfaa32fab4316893095fc2183058f4858db7cd258d4b677d76ae2"
+    },
+    "previousVerified": {
+      "implementationSha": "e7b40f55565e1660f39f430d0292381c756b848e",
+      "ciRun": "https://github.com/cavoixanh638/KTXD-report/actions/runs/47047653162",
+      "results": {
+        "workbooks": "4/4 PASS",
+        "corpus": "3/3 PASS",
+        "typecheck": "PASS",
+        "build": "PASS",
+        "testSuites": "4/4 PASS",
+        "tests": "55/55 PASS",
+        "windowsPrint": "NOT_RUN",
+        "userAcceptance": "PENDING",
+        "jobId": 144051323297,
+        "artifactId": "15691096976"
+      },
+      "distribution": {
+        "path": "dist/index.html",
+        "policy": "COMMIT_ONLY_AFTER_TESTS_PASS",
+        "status": "PUBLISHED_VERIFIED",
+        "commit": "c2d6ed588f18115fbb09899cbc630977cac6759b",
+        "blobSha": "4b71cb721af1b22bddd0c4954404017ad581efe2",
+        "sha256": "0bd2b667ab928fba9cc5afa18c365ac68235de2156bc71c6d48d80a24b44465e",
+        "bytes": 2370898
+      }
+    },
+    "previousBaseline22Verified": {
+      "implementationSha": "095a9ba92d1aebee86afb4776efd9170bcc3fddb",
+      "ciRun": "https://github.com/cavoixanh638/KTXD-report/actions/runs/47055701279",
+      "distributionCommit": "ad2f6078bffc825eb4b76abf2071de6aed0425d3"
+    },
+    "previousCorpus22Verified": {
+      "commit": "a066895cccb8f67d858a6df2081a21b3ad35af4d",
+      "ciRun": "https://github.com/cavoixanh638/KTXD-report/actions/runs/47073037132",
+      "status": "SUCCESS"
+    },
+    "revenue23Archive": {
+      "path": "data/reference/corpus/REV_20261123_abff05cf_Bc thu xa den 23.11-bc - (bỏ khách quan)(1).xlsx",
+      "sha256": "abff05cfe5042b0ffcceca76014f083a1c4f853d03c90bbdddedc22d1da3b75a",
+      "status": "GIT_BLOB_VERIFIED_CI_PASS_47259718110"
+    }
+  },
+  "december04Update": {
+    "indicator": "REV_BUDGET_SUMMARY",
+    "test": "DEC04_REV_BUDGET_SUMMARY",
+    "defaultRows": 15,
+    "denominator": 114,
+    "sourceAudit": {
+      "date": "2026-11-23",
+      "sheet": "LK den 23.11",
+      "totalCell": "C10",
+      "totalMillion": "25651713",
+      "detailCoverage": "113/114"
+    },
+    "status": "CI_PASS_47295220170_PUBLISHED",
+    "implementationSha": "46794175a79c380b6f4fb36971640c05af7a2026",
+    "distributionCommit": "574d0c7d887f9a75aeee7464d9d991f0079a522a"
+  },
+  "revFixedAnnualBudget": {
+    "date": "2026-12-04",
+    "baseline": "REV_10M_2026",
+    "fields": [
+      "annual_total_budget",
+      "annual_land_budget",
+      "annual_nonland_budget"
+    ],
+    "denominator": 114,
+    "test": "DEC04_REV_ANNUAL_FIXED",
+    "status": "CI_PASS_47306645756_PUBLISHED",
+    "implementationSha": "cbbd779a4e4a34f43da574f161d760a68b87af82",
+    "distributionCommit": "bd33d3293a25a3d56894134975323f16ac7fb7a2"
+  },
+  "revOfficialSourceRates": {
+    "date": "2026-12-04",
+    "fields": [
+      "source_rate_total_y",
+      "source_rate_land_y",
+      "source_rate_nonland_y"
+    ],
+    "policy": "DIRECT_SOURCE_VALUE; AUDIT_ONLY_NO_FALLBACK; BENCHMARK_SUM_SUM_FIXED_ANNUAL_BUDGET",
+    "auditTolerancePercentagePoints": "0.005",
+    "test": "DEC04_REV_OFFICIAL_RATES",
+    "status": "CI_PENDING"
   }
 }

@@ -34,7 +34,7 @@ $$\text{Tỷ lệ Benchmark} = \frac{\sum_{i \in \text{Phạm vi}} \text{Tử s�
    - Tỷ lệ thu tiền đất so với dự toán năm: $\frac{\sum R}{\sum D} = \frac{9.777.655,455}{7.182.893} = \mathbf{136,12\%}$ (khớp ô $Y10$).
    - Tỷ lệ thu tiền đất so với kế hoạch kỳ 10 tháng: $\frac{\sum R}{\sum G} = \frac{9.777.655,455}{4.823.476} = \mathbf{202,71\%}$ (khớp ô $AB10$).
    - Tỷ lệ thu không gồm đất so với dự toán năm: $\frac{\sum W}{\sum E} = \frac{28.550.929,455 - 9.777.655,455}{25.651.713 - 7.182.893} = \frac{18.773.274}{18.468.820} \approx \mathbf{101,65\%}$ (khớp ô $Z10$).
-   - Mốc REV phải ghi rõ phạm vi: *"113 địa phương có dữ liệu (thiếu Bạch Long Vĩ)"*, tuyệt đối không ghi là mốc 114 địa phương.
+   - Mốc REV trong hồ sơ giải trình phải ghi rõ phạm vi: *"113 địa phương có dữ liệu (thiếu Bạch Long Vĩ)"*. Nhãn bảng chính ghi 114 theo quy ước trình bày, không nâng phạm vi phép tính.
 
 3. **Giải phóng mặt bằng (GPMB):**
    - Nguồn chỉ có dữ liệu của **108 địa bàn** (thiếu 6 địa bàn).
@@ -256,3 +256,31 @@ Khi người dùng nhấn vào bất kỳ ô nào trên Bảng báo cáo 14 dòn
    - Danh sách các địa phương tham gia tính toán và danh sách địa phương bị loại trừ (nêu rõ từng nguyên nhân).
    - Danh sách các địa phương phát sinh thu ngoài kế hoạch/dự toán (`zeroDenominatorContributors`).
    - Nút sao chép nội dung Trace dưới định dạng JSON phục vụ kiểm toán và lưu trữ độc lập.
+
+## 24/11/2026 — Công thức theo vai trò nguồn
+
+Công thức tiền đất và không đất phải dùng trường `actual_land_revenue`, `actual_nonland_revenue` từ header mapping; tháng 10 lần lượt R/W, tháng 11 lần lượt S/X. Mẫu tháng 11: tỷ lệ năm I/C, S/D, X/E; tỷ lệ kỳ I/F, S/G, X/H. Các chỉ số trên là tỷ số (×100 khi hiển thị %). `REV_REALIZED` = actual_total_revenue / 1.000 (triệu sang tỷ). Giải ngân = disbursed_total / adjusted_total_plan (I/F ở tổng hợp tháng 11; J/F ở phân cấp V2). Benchmark REV/GPMB giữ tổng/tổng toàn phạm vi đủ điều kiện, không dùng AVERAGE, không suy ngược số tiền từ tỷ lệ hiển thị. GPMB = SUM(I ghi nhận)/SUM(D), không thay đổi. Ba benchmark REV/DISB/GPMB dùng một ô gộp và một trace chung; số liệu gốc, cảnh báo, included/excluded, mẫu số 0, thiếu I và kiểm toán vẫn như quy tắc MASTER. Các trị số ví dụ tháng 10 ở trên chỉ là fixture lịch sử.
+
+### Tên chỉ tiêu cập nhật cuối ngày 24/11/2026
+
+Theo bảng bảy nhãn chuẩn tại MASTER mục cập nhật PH1. Từ `trung bình` trong tiêu đề REV/DISB/GPMB chỉ là tên trình bày, không đổi công thức tổng/tổng; ngày chốt lấy đúng nguồn của phiên, nhãn bảng chính ghi 114 địa phương theo quy ước; phạm vi phép tính và độ phủ thực tiếp tục lấy từ dữ liệu. Ba benchmark REV/DISB/GPMB vẫn gộp ô; không đổi CalculationTrace hay số liệu.
+
+### Kiểm tra đối chiếu, không sửa công thức nghiệp vụ
+
+Source schema guard kiểm tra REV cân đối tổng/tiền đất/trừ tiền đất, sáu tỷ lệ nguồn nếu có; DISB identity và tỷ lệ; GPMB tỷ lệ và tổng theo địa bàn; tổng chi tiết khi cùng phạm vi/đủ toán hạng. Chỉ là QA, không ghi đè số nguồn hoặc thay đổi SUM/SUM. Lịch sử không dùng % biến động cố định; chọn kỳ trước đã xác minh, cùng năm/phạm vi và đối tượng, kiểm tra neo, dấu giảm lũy kế, Spearman. Độ phủ thực vẫn được lưu như cũ.
+
+Kiểm tra bổ sung tỷ lệ DISB compact theo vốn đầu năm, REV tỷ lệ nguồn chỉ khi nhóm dự toán/kế hoạch kỳ rõ. Đối chiếu lịch sử dấu hiệu đổi đơn vị theo hệ số gần đúng 100/1.000/1.000.000 và nghịch đảo ở nhiều đối tượng có chỉ tiêu neo; chỉ cảnh báo xác minh, không ngưỡng % chênh lệch kỳ, không thay đổi SUM/SUM.
+
+### Kế hoạch cuối cùng và chênh lệch đầu năm (03/12/2026)
+
+DISB_PLAN = adjusted_total_plan của nguồn DISB hiện hành, mẫu 30/11 là F; ngoặc = adjusted_total_plan hiện hành trừ initial_total_plan của file mốc 22/11/2026 cùng locality ID và phạm vi, từ 30/11–31/12/2026. Quy đổi triệu/tỷ theo tùy chọn, không dùng C (trước kỳ điều chỉnh tháng 9). MISSING/INVALID/không có mốc => không hiện chênh lệch, vẫn hiện giá trị hiện hành. DISB_RATE = I/F, benchmark = SUM(I)/SUM(F). Vốn bình quân dùng F hiện hành. Không thay công thức nghiệp vụ khác.
+
+
+### 04/12/2026 — Tổng dự toán và bình quân thu
+
+Bổ sung chỉ tiêu `REV_BUDGET_SUMMARY` đứng đầu bảng, mặc định hiện, có thể đổi nhãn và ẩn/hiện. Lấy tổng dự toán năm từ trường `annual_total_budget` (cột theo ánh xạ tiêu đề REV) của dòng TỔNG SỐ khối địa phương đã nhận diện; đối chiếu với tổng các dòng địa phương hợp lệ, không cộng trùng dòng tổng. Nếu thiếu dòng tổng hợp lệ, cộng các dòng địa phương có số hợp lệ và lưu độ phủ; nếu tổng nguồn khác tổng chi tiết, giữ tổng nguồn và cảnh báo trong trace. Không coi ô/bản ghi thiếu là 0. Bình quân = tổng / 114, luôn dùng mẫu số 114 bất kể độ phủ hay số địa phương đang chọn. Đổi đơn vị và làm tròn theo tùy chọn tiền tệ; thể hiện cả tổng và bình quân trong một ô chung, gộp ngang/dọc, In/PDF/XLSX. Trace lưu tổng gốc, nguồn ô, tổng đối chiếu, số chia 114 và độ phủ thực. File 23/11: C10 = 25.651.713 triệu, 113 dòng chi tiết cộng đúng bằng C10; bình quân = 225.015,026315789... triệu. Không thay các chỉ tiêu tỷ lệ hoặc nguồn hiện hành. Thêm ID hàng ổn định 32, không đổi ID hàng cũ; migrate phiên cũ, giữ nhãn và trạng thái ẩn/hiện. Đánh STT liên tiếp theo dòng chính thực tế hiện ra, dòng phụ không đánh số, các dòng GPMB bổ sung ở cuối tự tăng/giảm.
+
+
+### 04/12/2026 — Tỷ lệ thu năm cấp địa phương từ nguồn
+
+Ba chỉ tiêu tỷ lệ thu so dự toán năm từng địa phương (`REV_RATE_Y`, `REV_LAND_RATE_Y`, `REV_NONLAND_RATE_Y`) lấy trực tiếp tỷ lệ chính thức đã lưu trong REV hiện hành (`source_rate_total_y`, `source_rate_land_y`, `source_rate_nonland_y`) theo nhóm tiêu đề đã xác minh, không dùng tỷ lệ tự chia thay thế. Mẫu 23/11/2026: Y/Z/AA; mẫu tháng 10: X/Y/Z. Giá trị Excel dạng ratio được nhân 100 khi trình bày %, XLSX giữ ratio gốc dạng số. Kiểm tra riêng với thực thu/dự toán của cùng file và thực thu/dự toán mốc năm nếu khác nguồn. Cảnh báo khi chênh quá 0,005 điểm phần trăm (nửa đơn vị làm tròn 2 chữ số), thiếu tỷ lệ, lỗi hoặc không đủ toán hạng kiểm tra; lưu số nguồn, số đối chiếu, file/sheet/ô và địa phương. Không sửa workbook, không tự tính bù hoặc coi ô trống/lỗi là 0. Nếu không có tỷ lệ số và dự toán cùng file bằng 0, giữ chú thích R04 'Phát sinh ngoài dự toán' hoặc 'Không có cơ sở tính tỷ lệ'; không hiển thị tỷ lệ số tự suy diễn, ghi cảnh báo nếu ô nguồn lỗi/không hợp lệ. Nếu có tỷ lệ số hợp lệ, giữ nguyên số nguồn kể cả khi kiểm tra mẫu số cho thấy bất thường. Tổng dự toán/bình quân /114 và dự toán từng địa phương vẫn từ mốc năm; thực thu kỳ mới vẫn đọc nguồn mới; benchmark REV và các benchmark khác vẫn SUM(tử)/SUM(mẫu) trên phạm vi cùng có dữ liệu, REV dùng dự toán năm cố định. Không bình quân cộng tỷ lệ nguồn. Các tỷ lệ kỳ không nằm trong ba chỉ tiêu này và logic DISB/GPMB/STT giữ nguyên. Trace SOURCE_VALUE chỉ rõ ô tỷ lệ nguồn, phép chia chỉ là bước audit; cảnh báo tại Khối 1, ô chỉ tiêu, panel và sheet kiểm toán XLSX. Áp dụng đồng bộ Studio, In/PDF, XLSX.

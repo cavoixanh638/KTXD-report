@@ -199,7 +199,7 @@ describe('KTXH Offline Report — MASTER SPEC V2.2 Phase 1 Runtime Suite (T01–
     // Verify no indicator or template row computes average project M
     expect(Object.keys(DEFAULT_INDICATORS)).not.toContain('GPMB_AVG_PROJECTS');
     expect(Object.keys(DEFAULT_INDICATORS)).not.toContain('AVERAGE_PROJECT_REFERENCE');
-    expect(TEMPLATE_14_ROWS_DEFAULT).toHaveLength(14);
+    expect(TEMPLATE_14_ROWS_DEFAULT).toHaveLength(15);
   });
 
   it('T06: Group of 11 sample communes has selected-group GPMB area ratio ~76,97%', () => {
@@ -696,9 +696,9 @@ describe('KTXH Offline Report — MASTER SPEC V2.2 Phase 1 Runtime Suite (T01–
     });
 
     // 14 rows matching RESULT_REFERENCE rows 3..16
-    expect(eval5.rows).toHaveLength(14);
+    expect(eval5.rows).toHaveLength(15);
     expect(eval5.rows.map((r) => r.rowConfig.rowNumber)).toEqual([
-      3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+      32, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
     ]);
 
     // T42: Scan 100% of calculated cells in the 14x5 report -> every cell has a valid trace in tracesById
@@ -739,7 +739,7 @@ describe('KTXH Offline Report — MASTER SPEC V2.2 Phase 1 Runtime Suite (T01–
     ]);
     // Verify numeric cell at C3 (first locality, Row 3 REV_BUDGET_Y)
     const reportSheet = parsedExport.sheets[0];
-    expect(reportSheet.cells.get('C3')?.cellType).toBe('n');
+    expect(reportSheet.cells.get('C4')?.cellType).toBe('n');
 
     // Verify with Python openpyxl (T32: Times New Roman font, border, alignment, column width, numeric cell, 5 sheets)
     const tmpXlsxPath = path.join(os.tmpdir(), `ktxh_test_export_${Date.now()}.xlsx`);
@@ -749,7 +749,7 @@ describe('KTXH Offline Report — MASTER SPEC V2.2 Phase 1 Runtime Suite (T01–
         'python',
         [
           '-c',
-          `import sys, json; from openpyxl import load_workbook; wb=load_workbook(sys.argv[1]); ws=wb['Báo cáo']; c3=ws['C3']; print(json.dumps({'sheets':wb.sheetnames,'c3_val':c3.value,'c3_is_num':isinstance(c3.value,(int,float)),'font':c3.font.name,'has_border':c3.border.left.style=='thin','col_b_width':ws.column_dimensions['B'].width,'paper':ws.page_setup.paperSize,'orient':ws.page_setup.orientation}))`,
+          `import sys, json; from openpyxl import load_workbook; wb=load_workbook(sys.argv[1]); ws=wb['Báo cáo']; c3=ws['C4']; print(json.dumps({'sheets':wb.sheetnames,'c3_val':c3.value,'c3_is_num':isinstance(c3.value,(int,float)),'font':c3.font.name,'has_border':c3.border.left.style=='thin','col_b_width':ws.column_dimensions['B'].width,'paper':ws.page_setup.paperSize,'orient':ws.page_setup.orientation}))`,
           tmpXlsxPath,
         ],
         { encoding: 'utf-8', env: { ...process.env, PYTHONIOENCODING: 'utf-8' } }
@@ -772,7 +772,7 @@ describe('KTXH Offline Report — MASTER SPEC V2.2 Phase 1 Runtime Suite (T01–
       if (fs.existsSync(tmpXlsxPath)) fs.unlinkSync(tmpXlsxPath);
     }
 
-    // T18: Print HTML for 5 localities (1 chunk) and 20 localities (3 chunks on A4)
+    // T18: Print HTML for 5 localities (1 chunk) and 20 localities (2 chunks on A4 landscape)
     const print5 = generatePrintableReportHtml({
       evaluated: eval5,
       baselineLocalities,
@@ -797,7 +797,7 @@ describe('KTXH Offline Report — MASTER SPEC V2.2 Phase 1 Runtime Suite (T01–
       baselineLocalities,
       datasets: { DISB: disbDataset, REV: revDataset, GPMB: gpmbDataset },
     });
-    expect((print20.match(/class="print-page-chunk"/g) || []).length).toBe(3);
+    expect((print20.match(/class="print-page-chunk"/g) || []).length).toBe(2);
 
     // T23: XSS HTML escaping and Excel formula injection sanitization
     expect(sanitizeExcelText('=SUM(A1:A10)')).toBe("'=SUM(A1:A10)");

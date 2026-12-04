@@ -200,16 +200,12 @@ function describeSourceLookupMethod(
       };
     }
 
-    const rStr = rowNum ?? '';
     let step3Detail = `Đọc trực tiếp ô ${allRefsSummary.addrsPreview || 'nguồn'}.`;
     if (indId === 'REV_BUDGET_Y') {
-      step3Detail = `Lấy Dự toán thu năm tại cột C (C${rStr}), chia 1.000 quy đổi triệu đồng → tỷ đồng.`;
-    } else if (indId === 'REV_RATE_Y') {
-      step3Detail = `Lấy Thực thu cột I (I${rStr}) ÷ Dự toán cột C (C${rStr}) × 100% bằng Decimal (không dùng cột tỷ lệ X).`;
-    } else if (indId === 'REV_LAND_RATE_Y') {
-      step3Detail = `Lấy Thu tiền sử dụng đất cột R (R${rStr}) ÷ Dự toán tiền SDĐ cột D (D${rStr}) × 100%.`;
-    } else if (indId === 'REV_NONLAND_RATE_Y') {
-      step3Detail = `Lấy Thu không gồm tiền đất cột W (W${rStr}) ÷ Dự toán cột E (E${rStr}) × 100%.`;
+      step3Detail = `Lấy dự toán năm từ cột ${primaryRef?.address.match(/^[A-Z]+/i)?.[0] || 'chưa xác định'} (ô ${primaryRef?.address || 'chưa xác định'}) của ${primaryRef?.fileName || 'nguồn mốc'}, quy đổi theo đơn vị hiển thị.`;
+    } else if (['REV_RATE_Y','REV_LAND_RATE_Y','REV_NONLAND_RATE_Y'].includes(indId)) {
+      const rateRef=trace.operands.find(o=>o.role==='source_rate')?.sources[0];
+      step3Detail = rateRef ? 'Đọc trực tiếp tỷ lệ ghi sẵn tại '+rateRef.sheetName+'!'+rateRef.address+'; chỉ đối chiếu phép chia với số thu/dự toán, không thay số liệu nguồn.' : 'Chưa có ô tỷ lệ nguồn được xác minh; không tự tính bù.';
     } else if (isBench) {
       step3Detail = `Cộng tổng thực thu cột I (${trace.population.includedCount} ô) ÷ tổng dự toán cột C (${trace.population.includedCount} ô) × 100%.`;
     }
