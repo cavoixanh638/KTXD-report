@@ -236,3 +236,9 @@ Yêu cầu mới: DISB_TOTAL_LOCALITY_V3 giữ F/G/H là kế hoạch cuối cù
 
 - Bản dòng tổng/bình quân trước đã SUCCESS CI 47295220170, phát hành HTML `574d0c7d887f9a75aeee7464d9d991f0079a522a`.
 - Cố định mốc dự toán thu năm 2026 từ workbook REV tháng 10 đã kiểm tra SHA; nguồn thu kỳ mới độc lập. Cảnh báo từng trường/chênh lệch/thiếu dữ liệu, cả nguồn tổng và địa phương ngoài nhóm đang chọn, trong Khối 1, panel cảnh báo và sheet audit XLSX. Tỷ lệ năm dùng thu thực tế hiện hành và mẫu số mốc; tỷ lệ kỳ vẫn dùng nguồn hiện hành. Bổ sung test dữ liệu thật tháng 10/23-11, thay đổi mô phỏng bù trừ, năm khác, trace và xuất file. CI của gói mới chưa xác nhận.
+
+
+### 04/12/2026 — Ba tỷ lệ thu lấy trực tiếp từ nguồn
+
+- Gói cố định dự toán năm trước đó đã SUCCESS CI [47306645756](https://github.com/cavoixanh638/KTXD-report/actions/runs/47306645756), HTML `bd33d3293a25a3d56894134975323f16ac7fb7a2`.
+- Theo quyết định chủ dự án, ba tỷ lệ cá thể năm đọc trực tiếp từ REV hiện hành, phép tính chỉ audit. Thêm test nguồn thật 23/11, giữ nguyên tỷ lệ nguồn khi khác phép chia, không tính bù khi trống/lỗi, giữ số 0 hợp lệ, kiểm tra nguồn thiếu tử số và benchmark không bị đổi. Cập nhật inspector, cảnh báo và XLSX audit. CI mới chưa xác nhận; không thay file nguồn.

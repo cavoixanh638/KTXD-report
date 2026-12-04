@@ -260,3 +260,8 @@ T01–T66 là baseline lịch sử, không dùng kết quả cũ để kết lu�
 ### DEC04_REV_BUDGET_SUMMARY
 
 Dòng chung số 1: tổng 25651713 triệu, bình quân /114, độ phủ 113/114, nguồn C10; không đổi theo số địa phương chọn, đổi đơn vị, gộp ô Studio/print/XLSX, migrate phiên cũ, ẩn hiện dòng và STT liên tiếp. Cập nhật kỳ vọng mẫu 15 dòng (ID 32 trước 3..16), các dòng phụ giữ STT trống. CI chưa xác nhận.
+
+
+### DEC04_REV_OFFICIAL_RATES
+
+Dùng Y/Z/AA của REV_20261123 theo header, đọc ratio nguồn; test tỷ lệ 0.123456 khác phép chia vẫn hiển thị 12,35% và Excel số 0.123456; thiếu/lỗi không tự tính bù, giữ 0 có thật, thực thu thiếu vẫn giữ tỷ lệ nguồn hợp lệ; trace ghi audit, cảnh báo, benchmark SUM/SUM giữ nguyên. Kiểm tra lại DEC04_REV_ANNUAL_FIXED, NOV_FIX_02 và T53/T54. CI chưa xác nhận.

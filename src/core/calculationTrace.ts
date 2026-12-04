@@ -33,6 +33,7 @@ import {
   IndicatorDefinition,
 } from './indicators';
 import { isRevAnnualField, compareRevAnnualBudgets } from './revAnnualBudget';
+import { directRevRate, auditRevRate, collectRevSourceRateIssues, RevDirectRate, REV_RATE_AUDIT_TOLERANCE } from './revSourceRates';
 import { getUncompletedProjectsForSession } from './uncompletedProjects';
 import { requiresInitialPlan24, initialPlan24Problem, initialPlan24Value } from './latestSources';
 
@@ -942,6 +943,49 @@ export function computeRevBudgetSummary(rev: Dataset | undefined, baseline: Loca
   };
 }
 
+/** Display the official cached ratio, never the audit's calculated ratio. */
+function evaluateOfficialRevRate(indicator:IndicatorDefinition,locality:Locality,current:Dataset,record:SourceRecord,fields:RevDirectRate,decimals:number,budget?:Dataset):EvaluatedReportCell {
+  const fixedRecord=budget?.records.find(r=>r.localityId===locality.id);
+  const a=auditRevRate(current,record,fields,budget,fixedRecord);
+  const {source,numCell,denCell,fixedCell,ratio,num,den,expected,fixedExpected,issue}=a;
+  const primary=source?makeSourceCellRef(current,source):undefined;
+  const sourceRefs:SourceCellRef[]=primary?[primary]:[];
+  const operands:CalculationTrace['operands']=[{role:'source_rate',fieldId:fields.rate,exactValue:ratio?.toString()??null,unit:'ratio',state:source?.state??'MISSING',sources:primary?[primary]:[]}];
+  const add=(role:string,fieldId:string,ds:Dataset,m?:MetricCellValue)=>{
+    const refs=m?[makeSourceCellRef(ds,m)]:[];
+    operands.push({role,fieldId,exactValue:m?.normalizedDecimal??null,unit:m?.unit??'million_vnd',state:m?.state??'MISSING',sources:refs});
+    sourceRefs.push(...refs);
+  };
+  add('audit_numerator',fields.numerator,current,numCell);
+  add('audit_current_denominator',fields.denominator,current,denCell);
+  if(budget&&budget.id!==current.id)add('audit_fixed_denominator',fields.denominator,budget,fixedCell);
+  const percent=ratio?.mul(100);
+  // Existing R04 annotation is retained only where no numeric source rate exists.
+  const zeroDen=ratio===undefined&&den?.isZero()===true&&num!==undefined;
+  const state:ValueState=ratio!==undefined?(ratio.isZero()?'ZERO':'VALUE'):zeroDen?'NOT_APPLICABLE':source?.state==='FORMULA_ERROR'?'FORMULA_ERROR':source?.state==='INVALID'?'INVALID':'MISSING';
+  const displayedText=percent!==undefined?formatVnPercent(percent,decimals):zeroDen?(num!.gt(0)?'Phát sinh ngoài dự toán':'Không có cơ sở tính tỷ lệ'):state==='FORMULA_ERROR'?'Lỗi công thức nguồn':state==='INVALID'?'Tỷ lệ nguồn không hợp lệ':'Chưa có tỷ lệ nguồn';
+  const qualityStatus:CalculationQuality=ratio!==undefined?'COMPLETE':zeroDen?'DENOMINATOR_ZERO':state==='FORMULA_ERROR'||state==='INVALID'?'SOURCE_ERROR':'INSUFFICIENT_COMPONENTS';
+  const traceId='TRACE_REV_SOURCE_RATE_'+indicator.id+'_'+locality.id+'_'+current.id+'_'+(budget?.id??current.id);
+  const evidence=primary?primary.fileName+' / '+primary.sheetName+'!'+primary.address:'chưa xác định ô tỷ lệ nguồn';
+  const steps:CalculationTrace['steps']=[
+    {operation:'READ_SOURCE_RATE',inputs:primary?[evidence]:[],output:ratio?.toString()??null,inputUnit:'ratio',outputUnit:'ratio',reason:'Đọc tỷ lệ chính thức đã lưu trong file REV kỳ hiện hành theo ánh xạ tiêu đề; không dùng phép chia làm giá trị hiển thị.'},
+    {operation:'FORMAT_SOURCE_PERCENT',inputs:[ratio?.toString()??'MISSING'],output:percent?.toString()??null,inputUnit:'ratio',outputUnit:'percent',reason:'Đổi tỷ số Excel sang phần trăm; chỉ làm tròn khi hiển thị.'},
+    {operation:'AUDIT_CURRENT_RATIO_ONLY',inputs:[num?.toString()??'MISSING',den?.toString()??'MISSING'],output:expected?.mul(100).toString()??null,inputUnit:'million_vnd',outputUnit:'percent',reason:'Kiểm tra tử/mẫu của cùng file; không thay tỷ lệ nguồn.'},
+  ];
+  if(budget&&budget.id!==current.id)steps.push({operation:'AUDIT_FIXED_BUDGET_RATIO_ONLY',inputs:[num?.toString()??'MISSING',a.fixedDen?.toString()??'MISSING'],output:fixedExpected?.mul(100).toString()??null,inputUnit:'million_vnd',outputUnit:'percent',reason:'Kiểm tra với dự toán năm nguồn mốc; không thay tỷ lệ nguồn.'});
+  if(issue)steps.push({operation:'WARNING_SOURCE_RATE',inputs:[],output:null,reason:issue.explanation});
+  const trace:CalculationTrace={
+    traceId,indicatorId:indicator.id,localityId:locality.id,localityName:locality.canonicalNameNFC,resultKind:'SOURCE_VALUE',
+    result:{exactDecimal:percent?.toString()??null,displayedText,canonicalUnit:'percent',displayUnit:'%',state},
+    formula:{formulaId:'REV_OFFICIAL_SOURCE_RATE',formulaVersion:'2.2',readableExpression:'Lấy trực tiếp tỷ lệ từ '+evidence+'; phép chia chỉ đối chiếu, không thay giá trị.'+(expected!==undefined?' Kiểm tra cùng file: '+expected.mul(100).toSignificantDigits(12).toString()+'%.':'')+(fixedExpected!==undefined&&budget?.id!==current.id?' Kiểm tra dự toán mốc ('+budget?.sourceFilename+'): '+fixedExpected.mul(100).toSignificantDigits(12).toString()+'%.':''),expressionTree:{op:'SOURCE_RATE',field:fields.rate,address:primary?.address??null},method:'DIRECT_SOURCE_RATE',roundingPolicy:'ROUND_HALF_UP_'+decimals,tolerancePolicy:'AUDIT_RATIO_TOLERANCE_'+REV_RATE_AUDIT_TOLERANCE},
+    scope:{type:'SINGLE_LOCALITY',sourceDatasetIds:[...new Set([current.id,...(budget?[budget.id]:[])])],selectedLocalityIds:[locality.id],matchingPolicyId:'STRICT_NFC_DIACRITICS_V2_2',asOfDates:[...new Set([current.asOfDate,...(budget?[budget.asOfDate]:[])])]},
+    operands,population:{eligibleCount:1,includedCount:ratio!==undefined?1:0,excludedCount:ratio===undefined?1:0,missingCount:state==='MISSING'?1:0,includedRecordIds:ratio!==undefined?[record.id]:[],excludedRecordIds:ratio===undefined?[record.id]:[]},
+    coverageDetails:ratio===undefined?[{localityId:locality.id,localityName:locality.canonicalNameNFC,sourceDatasetId:current.id,sourceType:'REV',fieldId:fields.rate,status:zeroDen?'ZERO_VALID':state==='FORMULA_ERROR'||state==='INVALID'?'ERROR':'FIELD_MISSING',reason:displayedText+'; không tự điền tỷ lệ.',sourceSheet:current.sourceSheet,sourceCell:primary?.address,asOfDate:current.asOfDate}]:[],
+    exclusions:[],steps,quality:{status:qualityStatus,warningIds:issue?[issue.id]:[]},sourceRefs,createdAt:new Date().toISOString(),engineVersion:'2.2.0',datasetHashes:[...new Set([current.workbookSha256,...(budget?[budget.workbookSha256]:[])])],
+  };
+  return {traceId,indicatorId:indicator.id,localityId:locality.id,localityName:locality.canonicalNameNFC,exactDecimal:percent?.toString()??null,numericValueForExcel:ratio?.toNumber()??null,excelFormatType:ratio!==undefined?'PERCENT_RATIO':'TEXT',displayedText,unitLabel:ratio!==undefined?'%':'',state,qualityStatus,hasWarning:!!issue||ratio===undefined,warningCount:issue||ratio===undefined?1:0,trace};
+}
+
 export interface EvaluatedReportCell {
   traceId: string;
   indicatorId: string;
@@ -1217,6 +1261,9 @@ export function evaluateLocalityIndicator(params: {
         trace,
       };
     }
+
+    const officialRate=directRevRate(indicator.id);
+    if(officialRate)return evaluateOfficialRevRate(indicator,locality,revCurrent,rec,officialRate,decPct,datasets.REV_ANNUAL_BUDGET);
 
     // Do not turn a blank/error numerator or denominator into numeric zero.
     const requiredFields = [indicator.numeratorField,indicator.denominatorField].filter((x):x is string=>Boolean(x));
@@ -3216,7 +3263,7 @@ export function evaluateSessionReport(params: {
   }
 
   const selectedSet = new Set(session.selectedLocalityIds);
-  const sessionIssues: QualityIssue[] = annualIssues;
+  const sessionIssues: QualityIssue[] = [...annualIssues,...collectRevSourceRateIssues(datasets.REV,datasets.REV_ANNUAL_BUDGET)];
   for (const ds of [datasets.DISB, datasets.REV, datasets.GPMB]) {
     if (!ds || !Array.isArray(ds.issues)) continue;
     for (const iss of ds.issues) {

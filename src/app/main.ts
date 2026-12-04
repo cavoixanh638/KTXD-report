@@ -35,6 +35,7 @@ import { analyzeSourceCoverage } from '../core/coverage';
 import { chooseLatestSources, hasTrustedSourceDate, disbScope, LatestSourcePlan, requiresInitialPlan24, initialPlan24Problem, initialPlan24Value } from '../core/latestSources';
 import { assessSourceHistory, confirmSourceValidation, sourceMappingProblem, sourceFieldLabel } from '../core/sourceValidation';
 import { compareRevAnnualBudgets } from '../core/revAnnualBudget';
+import { collectRevSourceRateIssues } from '../core/revSourceRates';
 import { REFERENCE_SHA } from '../core/sourceValidation';
 import { filterWarningsForSession } from '../core/warnings';
 import { searchLocalities } from '../core/localities';
@@ -582,10 +583,12 @@ export class KtxhOfflineApp {
           const dataset = registerDatasetInWorkspace(this.workspace, parsed);
           rebindSessionDataset(this.workspace, activeSession.id, 'REV', dataset.id);
           this.triggerAutosave();
-          const annualIssues=compareRevAnnualBudgets(dataset,resolveSessionDatasets(this.workspace,activeSession).REV_ANNUAL_BUDGET);
+          const annualBudget=resolveSessionDatasets(this.workspace,activeSession).REV_ANNUAL_BUDGET;
+          const annualIssues=compareRevAnnualBudgets(dataset,annualBudget);
+          const rateIssues=collectRevSourceRateIssues(dataset,annualBudget);
           this.setStatus(
-            `Đã cập nhật nguồn Thu NSNN "${filename}" cho riêng phiên "${activeSession.name}" (${dataset.unitCount} ĐP, chốt ${formatVnDate(dataset.asOfDate) || 'chưa rõ'}).`+(annualIssues.length?' Cảnh báo: '+annualIssues.length+' chênh lệch/thiếu dự toán năm; giữ số mốc cũ. Xem Khối 1 và Cảnh báo.':''),
-            dataset.asOfStatus === 'REQUIRES_USER_CONFIRMATION' || annualIssues.length ? 'warning' : 'success'
+            `Đã cập nhật nguồn Thu NSNN "${filename}" cho riêng phiên "${activeSession.name}" (${dataset.unitCount} ĐP, chốt ${formatVnDate(dataset.asOfDate) || 'chưa rõ'}).`+(annualIssues.length?' Cảnh báo: '+annualIssues.length+' chênh lệch/thiếu dự toán năm; giữ số mốc cũ. Xem Khối 1 và Cảnh báo.':'')+(rateIssues.length?' Cảnh báo tỷ lệ nguồn: '+rateIssues.length+' trường cần đối chiếu; không tự tính thay.':''),
+            dataset.asOfStatus === 'REQUIRES_USER_CONFIRMATION' || annualIssues.length || rateIssues.length ? 'warning' : 'success'
           );
           return;
         }
@@ -1134,8 +1137,10 @@ export class KtxhOfflineApp {
         if(type==='REV'&&ds){
           const annual=datasets.REV_ANNUAL_BUDGET;
           const issues=compareRevAnnualBudgets(ds,annual);
+          const rateIssues=collectRevSourceRateIssues(ds,annual);
           metaHtml+=annual?'<div class="muted-xs">Dự toán năm cố định: '+escapeHtmlUi(annual.sourceFilename)+' ('+escapeHtmlUi(annual.asOfDate.slice(0,4))+'). Thu thực hiện và kế hoạch kỳ lấy nguồn hiện hành.</div>':'<div class="latest-source-warning">Chưa xác định nguồn mốc dự toán năm hợp lệ; hiện dùng dự toán của nguồn đang gắn.</div>';
           if(issues.length)metaHtml+='<details class="latest-source-warning"><summary>'+issues.length+' chênh lệch/thiếu dự toán năm — giữ số mốc cũ</summary>'+issues.map(i=>'<div>'+escapeHtmlUi(i.explanation)+'</div>').join('')+'</details>';
+          if(rateIssues.length)metaHtml+='<details class="latest-source-warning"><summary>'+rateIssues.length+' tỷ lệ nguồn cần đối chiếu — giữ tỷ lệ nguồn</summary>'+rateIssues.map(i=>'<div>'+escapeHtmlUi(i.localityName+' · '+i.explanation)+'</div>').join('')+'</details>';
         }
         const validation=ds?.sourceValidation;
         if(ds){

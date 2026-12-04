@@ -108,3 +108,8 @@ Nạp file giải ngân 30/11 như nguồn hiện hành. Kế hoạch vốn giao
 ## Tổng dự toán giao thu NSNN
 
 Dòng STT 1 mới hiển thị tổng dự toán khối địa phương và bình quân chia đúng 114; dùng nguồn REV đang gắn, không phụ thuộc nhóm chọn. Tùy chỉnh nhãn/ẩn hiện trong hộp 15 chỉ tiêu; các STT tự đánh lại. File 23/11 cho 25.651,71 tỷ đồng và bình quân 225,02 tỷ đồng/địa phương (độ phủ nguồn 113/114).
+
+
+## Tỷ lệ thu NSNN của từng địa phương
+
+Ba tỷ lệ năm lấy trực tiếp từ cột tỷ lệ của file REV đang gắn, kiểm tra phép chia chỉ cảnh báo. Dự toán năm vẫn cố định; tỷ lệ thu trung bình chung vẫn tính tổng thực thu/tổng dự toán. Ô tỷ lệ thiếu/lỗi không tự tính thay.

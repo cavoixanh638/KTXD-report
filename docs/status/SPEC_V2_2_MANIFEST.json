@@ -3,14 +3,14 @@
   "repository": "cavoixanh638/KTXD-report",
   "specVersion": "2.2 CURRENT",
   "masterSpec": "docs/specs/KTXH_OFFLINE_MASTER_SPEC_V2_2_CURRENT.md",
-  "masterSha256": "7c7ea1ccb3dae36d1eac05875f8e379bba9e64bb1b29ce3867b7d21d83abe7ce",
-  "masterLines": 909,
+  "masterSha256": "30d8d4bc51b4b88fbc1d3e2632cee3a0e0fde4af8b26968f4b0f8073c054a1a4",
+  "masterLines": 916,
   "subplans": [
     {
       "phase": "PH1",
       "path": "docs/plans/PHASE_1_RESULT_TEMPLATE.md",
-      "sha256": "fd5f14a6bf52e8bed737f0eac06bb047866f5dc21c2ae0fc260eef0272695003",
-      "status": "REV_FIXED_ANNUAL_BUDGET_CI_PENDING"
+      "sha256": "b0fcf6e29fb98a397baeb29cc3a363f20e99d8edeee3aa25d81b026eccf61c21",
+      "status": "REV_OFFICIAL_SOURCE_RATES_CI_PENDING"
     },
     {
       "phase": "PH2",
@@ -88,7 +88,7 @@
     "T66"
   ],
   "testCount": 66,
-  "runtimeTestStatus": "REV_FIXED_ANNUAL_BUDGET_CI_PENDING",
+  "runtimeTestStatus": "REV_OFFICIAL_SOURCE_RATES_CI_PENDING",
   "runtimeEvidence": "docs/data_checks/PH1_ACCEPTANCE_EVIDENCE_20261109.json",
   "originalWorkbooks": "data/reference/MANIFEST.json",
   "originalWorkbooksCommitted": true,
@@ -213,6 +213,20 @@
     ],
     "denominator": 114,
     "test": "DEC04_REV_ANNUAL_FIXED",
+    "status": "CI_PASS_47306645756_PUBLISHED",
+    "implementationSha": "cbbd779a4e4a34f43da574f161d760a68b87af82",
+    "distributionCommit": "bd33d3293a25a3d56894134975323f16ac7fb7a2"
+  },
+  "revOfficialSourceRates": {
+    "date": "2026-12-04",
+    "fields": [
+      "source_rate_total_y",
+      "source_rate_land_y",
+      "source_rate_nonland_y"
+    ],
+    "policy": "DIRECT_SOURCE_VALUE; AUDIT_ONLY_NO_FALLBACK; BENCHMARK_SUM_SUM_FIXED_ANNUAL_BUDGET",
+    "auditTolerancePercentagePoints": "0.005",
+    "test": "DEC04_REV_OFFICIAL_RATES",
     "status": "CI_PENDING"
   }
 }

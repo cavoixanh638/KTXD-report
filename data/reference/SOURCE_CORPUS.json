@@ -148,7 +148,10 @@
         "period_nonland_plan": "H",
         "actual_total_revenue": "I",
         "actual_land_revenue": "S",
-        "actual_nonland_revenue": "X"
+        "actual_nonland_revenue": "X",
+        "source_rate_total_y": "Y",
+        "source_rate_land_y": "Z",
+        "source_rate_nonland_y": "AA"
       },
       "goldenSums": [
         {

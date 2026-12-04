@@ -30,6 +30,13 @@ describe('Original source corpus: independently reviewed field mapping and golde
       const total=values.reduce((sum,v)=>sum.plus(v),new Decimal(0));
       expect(total.minus(g.value).abs().lte('0.000001')).toBe(true);
     }
+    if(s.id==='REV_20261123'){
+      const expectedRateColumns={source_rate_total_y:'Y',source_rate_land_y:'Z',source_rate_nonland_y:'AA'};
+      for(const [field,col] of Object.entries(expectedRateColumns)){
+        expect(dataset.sourceValidation?.columns.find(c=>c.field===field)?.column).toBe(col);
+        for(const rec of dataset.records)expect(rec.metrics[field]?.sourceColumn).toBe(col);
+      }
+    }
     if(s.referenceId)expect(sourceMappingProblem(dataset)).toBeUndefined();
     if(s.id==='DISB_20261122'){
       expect(initialPlan24Problem(dataset,{...dataset,asOfDate:'2026-11-30',schemaFingerprint:'DISB_TOTAL_LOCALITY_V3'})).toBeUndefined();

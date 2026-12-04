@@ -434,6 +434,41 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     expect((hidden.match(/rowspan="9"/g) || [])).toHaveLength(1);
   });
 
+  it('DEC04_REV_OFFICIAL_RATES: cached source ratios survive disagreement, missing cells and source shifts, with separate benchmark',()=>{
+    const corpus=JSON.parse(fs.readFileSync(path.join(rootDir,'data/reference/SOURCE_CORPUS.json'),'utf8'));
+    const sample=corpus.samples.find((s:any)=>s.id==='REV_20261123');
+    const fresh=importRevenueWorkbook(new Uint8Array(fs.readFileSync(path.join(rootDir,sample.path))),sample.originalName).dataset;
+    const old=importRevenueWorkbook(new Uint8Array(fs.readFileSync(filePaths.REV_10M_2026)),'October reference.xlsx',{confirmedAsOfDate:'2026-10-19',asOfConfirmationReason:'Annual reference test'}).dataset;
+    const ws=createEmptyWorkspace();registerDatasetInWorkspace(ws,disbDataset,baselineLocalities);registerDatasetInWorkspace(ws,old);registerDatasetInWorkspace(ws,gpmbDataset);registerDatasetInWorkspace(ws,fresh);
+    const s=createReportSession(ws,{name:'Official REV ratios',dataBindings:{REV:fresh.id,DISB:disbDataset.id,GPMB:gpmbDataset.id}});s.settings.showRevBenchmarkRow=true;
+    const loc=baselineLocalities.find(l=>l.canonicalNameNFC==='Xã Hồng Châu')!;s.selectedLocalityIds=[loc.id];
+    const evaluate=()=>evaluateSessionReport({session:s,baselineLocalities,datasets:resolveSessionDatasets(ws,s)});
+    const cell=(r:ReturnType<typeof evaluate>,id:string)=>r.rows.find(x=>x.indicator.id===id)!.cellsByLocalityId[loc.id];
+    const before=evaluate();const rec=fresh.records.find(r=>r.localityId===loc.id)!;
+    const fields=[['REV_RATE_Y','source_rate_total_y','Y'],['REV_LAND_RATE_Y','source_rate_land_y','Z'],['REV_NONLAND_RATE_Y','source_rate_nonland_y','AA']];
+    for(const [id,field,col] of fields){const c=cell(before,id);expect(c.trace.resultKind).toBe('SOURCE_VALUE');expect(c.trace.sourceRefs[0].address).toBe(col+rec.sourceRow);expect(c.numericValueForExcel).toBe(Number(rec.metrics[field].normalizedDecimal));}
+    const benchmark=before.benchmarks.revRateBenchmark!.exactPercent?.toString();
+    const changed:Dataset=JSON.parse(JSON.stringify(fresh));changed.id='REV_DIRECT_RATE_TEST';changed.workbookSha256='e'.repeat(64);changed.sourceValidation!.workbookSha256=changed.workbookSha256;
+    const changedRec=changed.records.find(r=>r.localityId===loc.id)!;
+    const total=changedRec.metrics.source_rate_total_y;total.normalizedDecimal='0.123456';total.raw=0.123456;total.provenance.cachedValue=0.123456;total.state='VALUE';
+    const land=changedRec.metrics.source_rate_land_y;land.normalizedDecimal=null;land.raw=null;land.state='MISSING';
+    const nonland=changedRec.metrics.source_rate_nonland_y;nonland.normalizedDecimal='0';nonland.raw=0;nonland.state='ZERO';
+    registerDatasetInWorkspace(ws,changed);rebindSessionDataset(ws,s.id,'REV',changed.id);
+    const report=evaluate();expect(cell(report,'REV_RATE_Y').numericValueForExcel).toBe(0.123456);expect(cell(report,'REV_RATE_Y').displayedText).toBe('12,35%');expect(cell(report,'REV_RATE_Y').hasWarning).toBe(true);
+    expect(cell(report,'REV_LAND_RATE_Y').numericValueForExcel).toBeNull();expect(cell(report,'REV_LAND_RATE_Y').displayedText).toBe('Chưa có tỷ lệ nguồn');
+    expect(cell(report,'REV_NONLAND_RATE_Y').numericValueForExcel).toBe(0);expect(cell(report,'REV_NONLAND_RATE_Y').state).toBe('ZERO');
+    expect(report.benchmarks.revRateBenchmark!.exactPercent?.toString()).toBe(benchmark);
+    expect(report.sessionIssues.some(i=>i.ruleId==='REV_SOURCE_RATE_CHECK'&&i.fieldId==='source_rate_total_y'&&i.localityId===loc.id)).toBe(true);
+    expect(report.sessionIssues.some(i=>i.ruleId==='REV_SOURCE_RATE_MISSING_OR_ERROR'&&i.fieldId==='source_rate_land_y'&&i.localityId===loc.id)).toBe(true);
+    const args={evaluated:report,baselineLocalities,datasets:resolveSessionDatasets(ws,s)};
+    expect(renderA4DocumentStudioHtml(args)).toContain('12,35%');expect(generatePrintableReportHtml({...args,includeAppendix:false})).toContain('12,35%');
+    const archive=unzipSync(exportSessionReportToXlsxBytes(args));expect(strFromU8(archive['xl/worksheets/sheet1.xml'])).toContain('<v>0.123456</v>');expect(strFromU8(archive['xl/worksheets/sheet2.xml'])).toContain('source_rate_total_y');
+    expect(cell(report,'REV_RATE_Y').trace.steps.some(x=>x.operation==='AUDIT_FIXED_BUDGET_RATIO_ONLY')).toBe(true);
+    const bad=changedRec.metrics.source_rate_land_y;bad.state='FORMULA_ERROR';bad.raw='#VALUE!';expect(cell(evaluate(),'REV_LAND_RATE_Y').displayedText).toBe('Lỗi công thức nguồn');
+    delete changedRec.metrics.source_rate_land_y;expect(cell(evaluate(),'REV_LAND_RATE_Y').displayedText).toBe('Chưa có tỷ lệ nguồn');
+    const missingActual=changedRec.metrics.actual_total_revenue;missingActual.state='MISSING';missingActual.normalizedDecimal=null;expect(cell(evaluate(),'REV_RATE_Y').numericValueForExcel).toBe(0.123456);
+  });
+
   it('DEC04_REV_ANNUAL_FIXED: same-year original budget retained, current receipts, exact mismatch warnings and source traces',()=>{
     const corpus=JSON.parse(fs.readFileSync(path.join(rootDir,'data/reference/SOURCE_CORPUS.json'),'utf8'));
     const sample=corpus.samples.find((s:any)=>s.id==='REV_20261123');
@@ -456,7 +491,8 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     expect(cell(first,'REV_REALIZED').numericValueForExcel).toBeCloseTo(137.431440673,8);
     expect(cell(first,'REV_RATE_Y').numericValueForExcel).toBeCloseTo(137431.440673/32845,9);
     expect(cell(first,'REV_RATE_Y').trace.scope.sourceDatasetIds).toEqual([fresh.id,old.id]);
-    expect(cell(first,'REV_RATE_Y').trace.operands[1].sources[0].fileSha256).toBe(old.workbookSha256);
+    expect(cell(first,'REV_RATE_Y').trace.operands.find(o=>o.role==='source_rate')?.sources[0].fileSha256).toBe(fresh.workbookSha256);
+    expect(cell(first,'REV_RATE_Y').trace.operands.find(o=>o.role==='audit_fixed_denominator')?.sources[0].fileSha256).toBe(old.workbookSha256);
     expect(cell(first,'REV_BUDGET_Y').trace.sourceRefs[0].fileSha256).toBe(old.workbookSha256);
     expect(first.benchmarks.revRateBenchmark!.trace.scope.sourceDatasetIds).toEqual([fresh.id,old.id]);
     expect(first.benchmarks.revLandRateYBenchmark!.trace.scope.sourceDatasetIds).toEqual([fresh.id,old.id]);
@@ -468,6 +504,7 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     other.metrics.annual_total_budget.normalizedDecimal=new Decimal(old.records.find(r=>r.localityId===other.localityId)!.metrics.annual_total_budget.normalizedDecimal!).minus(1000).toString();
     registerDatasetInWorkspace(ws,changed);rebindSessionDataset(ws,s.id,'REV',changed.id);
     const report=evaluate();const issues=report.sessionIssues.filter(x=>x.ruleId==='REV_ANNUAL_BUDGET_MISMATCH');
+    expect(report.sessionIssues.some(i=>i.ruleId==='REV_SOURCE_RATE_CHECK'&&i.localityId===loc.id&&i.fieldId==='source_rate_total_y')).toBe(true);
     expect(issues.some(i=>i.localityId===loc.id&&i.fieldId==='annual_total_budget'&&i.expected==='32845'&&i.observed==='33845'&&i.delta==='1000')).toBe(true);
     expect(issues.some(i=>i.localityId===other.localityId&&i.fieldId==='annual_total_budget')).toBe(true);
     expect(filterWarningsForSession(issues,[loc.id]).some(i=>i.localityId===other.localityId)).toBe(true);

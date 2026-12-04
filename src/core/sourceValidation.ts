@@ -359,7 +359,7 @@ export function attachSourceValidation(ds:Dataset,sheet:ParsedWorkbookSheet,head
       checks.push(checkRelation(ds,'REV_RATE_'+part+'_'+period,'Tỷ lệ thu '+part+' '+(period==='y'?'so dự toán':'so kế hoạch kỳ'),'source_rate_'+part+'_'+period,['actual_'+part+'_revenue',den],true));
     }
     const rateCount=cols.filter(c=>c.field.startsWith('source_rate_')).length;
-    if(rateCount!==6)checks.push({code:'REV_RATE_MAPPING',label:'Nhóm tỷ lệ nguồn',checked:6,failed:6-rateCount,severity:'WARNING',detail:'Không xác minh đủ 6 tỷ lệ nguồn theo tiêu đề nhóm dự toán/kế hoạch kỳ. Không suy đoán; tỷ lệ báo cáo vẫn tính từ số tiền gốc.'});
+    if(rateCount!==6)checks.push({code:'REV_RATE_MAPPING',label:'Nhóm tỷ lệ nguồn',checked:6,failed:6-rateCount,severity:'WARNING',detail:'Không xác minh đủ 6 tỷ lệ nguồn theo tiêu đề nhóm dự toán/kế hoạch kỳ. Không suy đoán cột tỷ lệ. Ba tỷ lệ năm cấp địa phương thiếu nguồn thì hiển thị thiếu, không tự tính bù; benchmark vẫn tính tổng/tổng.'});
     checks.push(checkTotals(ds,core));
   }else if(ds.sourceType==='DISB'){
     for(const eq of new Set((ds.identityChecks||[]).map(i=>i.equation))){
