@@ -7351,7 +7351,7 @@ code {
         checks.push(checkRelation(ds, "REV_RATE_" + part + "_" + period, "T\u1EF7 l\u1EC7 thu " + part + " " + (period === "y" ? "so d\u1EF1 to\xE1n" : "so k\u1EBF ho\u1EA1ch k\u1EF3"), "source_rate_" + part + "_" + period, ["actual_" + part + "_revenue", den], true));
       }
       const rateCount = cols.filter((c) => c.field.startsWith("source_rate_")).length;
-      if (rateCount !== 6) checks.push({ code: "REV_RATE_MAPPING", label: "Nh\xF3m t\u1EF7 l\u1EC7 ngu\u1ED3n", checked: 6, failed: 6 - rateCount, severity: "WARNING", detail: "Kh\xF4ng x\xE1c minh \u0111\u1EE7 6 t\u1EF7 l\u1EC7 ngu\u1ED3n theo ti\xEAu \u0111\u1EC1 nh\xF3m d\u1EF1 to\xE1n/k\u1EBF ho\u1EA1ch k\u1EF3. Kh\xF4ng suy \u0111o\xE1n; t\u1EF7 l\u1EC7 b\xE1o c\xE1o v\u1EABn t\xEDnh t\u1EEB s\u1ED1 ti\u1EC1n g\u1ED1c." });
+      if (rateCount !== 6) checks.push({ code: "REV_RATE_MAPPING", label: "Nh\xF3m t\u1EF7 l\u1EC7 ngu\u1ED3n", checked: 6, failed: 6 - rateCount, severity: "WARNING", detail: "Kh\xF4ng x\xE1c minh \u0111\u1EE7 6 t\u1EF7 l\u1EC7 ngu\u1ED3n theo ti\xEAu \u0111\u1EC1 nh\xF3m d\u1EF1 to\xE1n/k\u1EBF ho\u1EA1ch k\u1EF3. Kh\xF4ng suy \u0111o\xE1n c\u1ED9t t\u1EF7 l\u1EC7. Ba t\u1EF7 l\u1EC7 n\u0103m c\u1EA5p \u0111\u1ECBa ph\u01B0\u01A1ng thi\u1EBFu ngu\u1ED3n th\xEC hi\u1EC3n th\u1ECB thi\u1EBFu, kh\xF4ng t\u1EF1 t\xEDnh b\xF9; benchmark v\u1EABn t\xEDnh t\u1ED5ng/t\u1ED5ng." });
       checks.push(checkTotals(ds, core));
     } else if (ds.sourceType === "DISB") {
       for (const eq of new Set((ds.identityChecks || []).map((i) => i.equation))) {
@@ -7771,7 +7771,7 @@ code {
       id: "REV_RATE_Y",
       label: "T\u1EF7 l\u1EC7 thu NSNN c\u1EE7a t\u1EEBng \u0111\u1ECBa ph\u01B0\u01A1ng so v\u1EDBi d\u1EF1 to\xE1n (\u0111\u1EBFn ng\xE0y 19/10/2026)",
       sourceType: "REV",
-      fieldOrFormula: "actual_total_revenue / annual_total_budget * 100",
+      fieldOrFormula: "source_rate_total_y (t\u1EF7 l\u1EC7 ngu\u1ED3n); ki\u1EC3m tra actual_total_revenue / annual_total_budget",
       numeratorField: "actual_total_revenue",
       denominatorField: "annual_total_budget",
       originalUnit: "ratio",
@@ -7801,7 +7801,7 @@ code {
       id: "REV_LAND_RATE_Y",
       label: "Trong \u0111\xF3: t\u1EF7 l\u1EC7 thu ti\u1EC1n s\u1EED d\u1EE5ng \u0111\u1EA5t (so d\u1EF1 to\xE1n n\u0103m)",
       sourceType: "REV",
-      fieldOrFormula: "actual_land_revenue / annual_land_budget * 100",
+      fieldOrFormula: "source_rate_land_y (t\u1EF7 l\u1EC7 ngu\u1ED3n); ki\u1EC3m tra actual_land_revenue / annual_land_budget",
       numeratorField: "actual_land_revenue",
       denominatorField: "annual_land_budget",
       originalUnit: "ratio",
@@ -7831,7 +7831,7 @@ code {
       id: "REV_NONLAND_RATE_Y",
       label: "T\u1EF7 l\u1EC7 thu kh\xF4ng g\u1ED3m ti\u1EC1n s\u1EED d\u1EE5ng \u0111\u1EA5t (so d\u1EF1 to\xE1n n\u0103m)",
       sourceType: "REV",
-      fieldOrFormula: "actual_nonland_revenue / annual_nonland_budget * 100",
+      fieldOrFormula: "source_rate_nonland_y (t\u1EF7 l\u1EC7 ngu\u1ED3n); ki\u1EC3m tra actual_nonland_revenue / annual_nonland_budget",
       numeratorField: "actual_nonland_revenue",
       denominatorField: "annual_nonland_budget",
       originalUnit: "ratio",
@@ -11614,6 +11614,79 @@ code {
     return { dataset };
   }
 
+  // src/core/revSourceRates.ts
+  var REV_DIRECT_RATES = {
+    REV_RATE_Y: { rate: "source_rate_total_y", numerator: "actual_total_revenue", denominator: "annual_total_budget" },
+    REV_LAND_RATE_Y: { rate: "source_rate_land_y", numerator: "actual_land_revenue", denominator: "annual_land_budget" },
+    REV_NONLAND_RATE_Y: { rate: "source_rate_nonland_y", numerator: "actual_nonland_revenue", denominator: "annual_nonland_budget" }
+  };
+  function directRevRate(id) {
+    return REV_DIRECT_RATES[id];
+  }
+  function validRevNumber(cell, unit) {
+    if (!cell || !["VALUE", "ZERO"].includes(cell.state) || cell.normalizedDecimal == null || unit && cell.unit !== unit) return void 0;
+    try {
+      const n = new decimal_default(cell.normalizedDecimal);
+      return n.isFinite() ? n : void 0;
+    } catch {
+      return void 0;
+    }
+  }
+  var REV_RATE_AUDIT_TOLERANCE = "0.00005";
+  function auditRevRate(current, record, fields, budget, budgetRecord) {
+    const source = record.metrics[fields.rate], numCell = record.metrics[fields.numerator], denCell = record.metrics[fields.denominator];
+    const fixedCell = budgetRecord?.metrics[fields.denominator];
+    const ratio = validRevNumber(source, "ratio"), num = validRevNumber(numCell, "million_vnd"), den = validRevNumber(denCell, "million_vnd");
+    const fixedDen = budget ? validRevNumber(fixedCell, "million_vnd") : void 0;
+    const expected = num !== void 0 && den !== void 0 && !den.isZero() ? num.div(den) : void 0;
+    const fixedExpected = num !== void 0 && fixedDen !== void 0 && !fixedDen.isZero() ? num.div(fixedDen) : void 0;
+    const reasons = [];
+    const percentage = (v) => v === void 0 ? "kh\xF4ng x\xE1c \u0111\u1ECBnh" : v.mul(100).toSignificantDigits(12).toString() + "%";
+    if (ratio === void 0) {
+      if (!den?.isZero() || source && source.state !== "MISSING") reasons.push("\xD4 t\u1EF7 l\u1EC7 ngu\u1ED3n " + (source?.provenance.cell ?? "(ch\u01B0a x\xE1c \u0111\u1ECBnh c\u1ED9t)") + " " + (source?.state === "FORMULA_ERROR" ? "l\u1ED7i c\xF4ng th\u1EE9c" : source?.state === "INVALID" ? "kh\xF4ng ph\u1EA3i s\u1ED1 h\u1EE3p l\u1EC7" : "thi\u1EBFu s\u1ED1 li\u1EC7u") + "; kh\xF4ng t\u1EF1 t\xEDnh b\xF9.");
+    } else {
+      if (expected === void 0) reasons.push("Kh\xF4ng \u0111\u1EE7 to\xE1n h\u1EA1ng h\u1EE3p l\u1EC7 ho\u1EB7c d\u1EF1 to\xE1n b\u1EB1ng 0 \u0111\u1EC3 ki\u1EC3m ch\u1EE9ng t\u1EF7 l\u1EC7 ngu\u1ED3n.");
+      else if (ratio.minus(expected).abs().gt(REV_RATE_AUDIT_TOLERANCE)) reasons.push("T\u1EF7 l\u1EC7 ngu\u1ED3n " + percentage(ratio) + " kh\xE1c ph\xE9p \u0111\u1ED1i chi\u1EBFu c\xF9ng file " + percentage(expected) + ".");
+      if (budget && budget.id !== current.id) {
+        if (fixedExpected !== void 0 && ratio.minus(fixedExpected).abs().gt(REV_RATE_AUDIT_TOLERANCE)) reasons.push("T\u1EF7 l\u1EC7 ngu\u1ED3n " + percentage(ratio) + " kh\xE1c ph\xE9p \u0111\u1ED1i chi\u1EBFu theo d\u1EF1 to\xE1n m\u1ED1c " + percentage(fixedExpected) + ".");
+        else if (fixedDen === void 0 || fixedDen.isZero()) reasons.push("Kh\xF4ng \u0111\u1EE7 d\u1EF1 to\xE1n m\u1ED1c h\u1EE3p l\u1EC7 \u0111\u1EC3 \u0111\u1ED1i chi\u1EBFu t\u1EF7 l\u1EC7.");
+      }
+    }
+    const ruleId = ratio === void 0 ? "REV_SOURCE_RATE_MISSING_OR_ERROR" : "REV_SOURCE_RATE_CHECK";
+    const issue = reasons.length ? {
+      id: ruleId + "_" + current.id + "_" + record.localityId + "_" + fields.rate,
+      ruleId,
+      severity: "WARNING",
+      status: "OPEN",
+      datasetId: current.id,
+      sourceType: "REV",
+      rowId: record.id,
+      sourceRow: record.sourceRow,
+      localityId: record.localityId,
+      localityName: record.localityName,
+      fieldId: fields.rate,
+      sourceCell: source?.provenance.cell ?? "",
+      sourceCells: { rate: source?.provenance.cell ?? "", actual: numCell?.provenance.cell ?? "", currentBudget: denCell?.provenance.cell ?? "", fixedBudget: fixedCell?.provenance.cell ?? "" },
+      observed: ratio?.mul(100).toString() ?? null,
+      expected: expected?.mul(100).toString() ?? null,
+      delta: ratio !== void 0 && expected !== void 0 ? ratio.minus(expected).mul(100).toString() : null,
+      threshold: "0.005",
+      explanation: current.sourceFilename + " / " + current.sourceSheet + ": " + reasons.join(" ") + " S\u1ED1 ki\u1EC3m tra kh\xF4ng thay th\u1EBF t\u1EF7 l\u1EC7 ngu\u1ED3n." + (budget && budget.id !== current.id ? " M\u1ED1c d\u1EF1 to\xE1n: " + budget.sourceFilename + "." : "")
+    } : void 0;
+    return { source, numCell, denCell, fixedCell, ratio, num, den, fixedDen, expected, fixedExpected, issue };
+  }
+  function collectRevSourceRateIssues(current, budget) {
+    if (!current) return [];
+    const fixed = new Map(budget?.records.map((r) => [r.localityId, r]) ?? []);
+    return current.records.flatMap((rec) => Object.values(REV_DIRECT_RATES).flatMap((fields) => {
+      const issue = auditRevRate(current, rec, fields, budget, fixed.get(rec.localityId)).issue;
+      return issue ? [issue] : [];
+    }));
+  }
+  function isRevSourceRateIssue(issue) {
+    return issue.ruleId === "REV_SOURCE_RATE_CHECK" || issue.ruleId === "REV_SOURCE_RATE_MISSING_OR_ERROR";
+  }
+
   // src/core/uncompletedProjects.ts
   var GPMB_NO_RECORD_COMMUNES = [
     "Ph\u01B0\u1EDDng L\u01B0u Ki\u1EBFm",
@@ -12622,6 +12695,57 @@ code {
       datasetHashes: rev2 ? [rev2.workbookSha256] : []
     };
   }
+  function evaluateOfficialRevRate(indicator, locality2, current, record, fields, decimals, budget) {
+    const fixedRecord = budget?.records.find((r) => r.localityId === locality2.id);
+    const a = auditRevRate(current, record, fields, budget, fixedRecord);
+    const { source, numCell, denCell, fixedCell, ratio, num, den, expected, fixedExpected, issue } = a;
+    const primary = source ? makeSourceCellRef(current, source) : void 0;
+    const sourceRefs = primary ? [primary] : [];
+    const operands = [{ role: "source_rate", fieldId: fields.rate, exactValue: ratio?.toString() ?? null, unit: "ratio", state: source?.state ?? "MISSING", sources: primary ? [primary] : [] }];
+    const add2 = (role, fieldId, ds, m) => {
+      const refs = m ? [makeSourceCellRef(ds, m)] : [];
+      operands.push({ role, fieldId, exactValue: m?.normalizedDecimal ?? null, unit: m?.unit ?? "million_vnd", state: m?.state ?? "MISSING", sources: refs });
+      sourceRefs.push(...refs);
+    };
+    add2("audit_numerator", fields.numerator, current, numCell);
+    add2("audit_current_denominator", fields.denominator, current, denCell);
+    if (budget && budget.id !== current.id) add2("audit_fixed_denominator", fields.denominator, budget, fixedCell);
+    const percent = ratio?.mul(100);
+    const zeroDen = ratio === void 0 && den?.isZero() === true && num !== void 0;
+    const state = ratio !== void 0 ? ratio.isZero() ? "ZERO" : "VALUE" : zeroDen ? "NOT_APPLICABLE" : source?.state === "FORMULA_ERROR" ? "FORMULA_ERROR" : source?.state === "INVALID" ? "INVALID" : "MISSING";
+    const displayedText = percent !== void 0 ? formatVnPercent(percent, decimals) : zeroDen ? num.gt(0) ? "Ph\xE1t sinh ngo\xE0i d\u1EF1 to\xE1n" : "Kh\xF4ng c\xF3 c\u01A1 s\u1EDF t\xEDnh t\u1EF7 l\u1EC7" : state === "FORMULA_ERROR" ? "L\u1ED7i c\xF4ng th\u1EE9c ngu\u1ED3n" : state === "INVALID" ? "T\u1EF7 l\u1EC7 ngu\u1ED3n kh\xF4ng h\u1EE3p l\u1EC7" : "Ch\u01B0a c\xF3 t\u1EF7 l\u1EC7 ngu\u1ED3n";
+    const qualityStatus = ratio !== void 0 ? "COMPLETE" : zeroDen ? "DENOMINATOR_ZERO" : state === "FORMULA_ERROR" || state === "INVALID" ? "SOURCE_ERROR" : "INSUFFICIENT_COMPONENTS";
+    const traceId = "TRACE_REV_SOURCE_RATE_" + indicator.id + "_" + locality2.id + "_" + current.id + "_" + (budget?.id ?? current.id);
+    const evidence = primary ? primary.fileName + " / " + primary.sheetName + "!" + primary.address : "ch\u01B0a x\xE1c \u0111\u1ECBnh \xF4 t\u1EF7 l\u1EC7 ngu\u1ED3n";
+    const steps = [
+      { operation: "READ_SOURCE_RATE", inputs: primary ? [evidence] : [], output: ratio?.toString() ?? null, inputUnit: "ratio", outputUnit: "ratio", reason: "\u0110\u1ECDc t\u1EF7 l\u1EC7 ch\xEDnh th\u1EE9c \u0111\xE3 l\u01B0u trong file REV k\u1EF3 hi\u1EC7n h\xE0nh theo \xE1nh x\u1EA1 ti\xEAu \u0111\u1EC1; kh\xF4ng d\xF9ng ph\xE9p chia l\xE0m gi\xE1 tr\u1ECB hi\u1EC3n th\u1ECB." },
+      { operation: "FORMAT_SOURCE_PERCENT", inputs: [ratio?.toString() ?? "MISSING"], output: percent?.toString() ?? null, inputUnit: "ratio", outputUnit: "percent", reason: "\u0110\u1ED5i t\u1EF7 s\u1ED1 Excel sang ph\u1EA7n tr\u0103m; ch\u1EC9 l\xE0m tr\xF2n khi hi\u1EC3n th\u1ECB." },
+      { operation: "AUDIT_CURRENT_RATIO_ONLY", inputs: [num?.toString() ?? "MISSING", den?.toString() ?? "MISSING"], output: expected?.mul(100).toString() ?? null, inputUnit: "million_vnd", outputUnit: "percent", reason: "Ki\u1EC3m tra t\u1EED/m\u1EABu c\u1EE7a c\xF9ng file; kh\xF4ng thay t\u1EF7 l\u1EC7 ngu\u1ED3n." }
+    ];
+    if (budget && budget.id !== current.id) steps.push({ operation: "AUDIT_FIXED_BUDGET_RATIO_ONLY", inputs: [num?.toString() ?? "MISSING", a.fixedDen?.toString() ?? "MISSING"], output: fixedExpected?.mul(100).toString() ?? null, inputUnit: "million_vnd", outputUnit: "percent", reason: "Ki\u1EC3m tra v\u1EDBi d\u1EF1 to\xE1n n\u0103m ngu\u1ED3n m\u1ED1c; kh\xF4ng thay t\u1EF7 l\u1EC7 ngu\u1ED3n." });
+    if (issue) steps.push({ operation: "WARNING_SOURCE_RATE", inputs: [], output: null, reason: issue.explanation });
+    const trace = {
+      traceId,
+      indicatorId: indicator.id,
+      localityId: locality2.id,
+      localityName: locality2.canonicalNameNFC,
+      resultKind: "SOURCE_VALUE",
+      result: { exactDecimal: percent?.toString() ?? null, displayedText, canonicalUnit: "percent", displayUnit: "%", state },
+      formula: { formulaId: "REV_OFFICIAL_SOURCE_RATE", formulaVersion: "2.2", readableExpression: "L\u1EA5y tr\u1EF1c ti\u1EBFp t\u1EF7 l\u1EC7 t\u1EEB " + evidence + "; ph\xE9p chia ch\u1EC9 \u0111\u1ED1i chi\u1EBFu, kh\xF4ng thay gi\xE1 tr\u1ECB." + (expected !== void 0 ? " Ki\u1EC3m tra c\xF9ng file: " + expected.mul(100).toSignificantDigits(12).toString() + "%." : "") + (fixedExpected !== void 0 && budget?.id !== current.id ? " Ki\u1EC3m tra d\u1EF1 to\xE1n m\u1ED1c (" + budget?.sourceFilename + "): " + fixedExpected.mul(100).toSignificantDigits(12).toString() + "%." : ""), expressionTree: { op: "SOURCE_RATE", field: fields.rate, address: primary?.address ?? null }, method: "DIRECT_SOURCE_RATE", roundingPolicy: "ROUND_HALF_UP_" + decimals, tolerancePolicy: "AUDIT_RATIO_TOLERANCE_" + REV_RATE_AUDIT_TOLERANCE },
+      scope: { type: "SINGLE_LOCALITY", sourceDatasetIds: [.../* @__PURE__ */ new Set([current.id, ...budget ? [budget.id] : []])], selectedLocalityIds: [locality2.id], matchingPolicyId: "STRICT_NFC_DIACRITICS_V2_2", asOfDates: [.../* @__PURE__ */ new Set([current.asOfDate, ...budget ? [budget.asOfDate] : []])] },
+      operands,
+      population: { eligibleCount: 1, includedCount: ratio !== void 0 ? 1 : 0, excludedCount: ratio === void 0 ? 1 : 0, missingCount: state === "MISSING" ? 1 : 0, includedRecordIds: ratio !== void 0 ? [record.id] : [], excludedRecordIds: ratio === void 0 ? [record.id] : [] },
+      coverageDetails: ratio === void 0 ? [{ localityId: locality2.id, localityName: locality2.canonicalNameNFC, sourceDatasetId: current.id, sourceType: "REV", fieldId: fields.rate, status: zeroDen ? "ZERO_VALID" : state === "FORMULA_ERROR" || state === "INVALID" ? "ERROR" : "FIELD_MISSING", reason: displayedText + "; kh\xF4ng t\u1EF1 \u0111i\u1EC1n t\u1EF7 l\u1EC7.", sourceSheet: current.sourceSheet, sourceCell: primary?.address, asOfDate: current.asOfDate }] : [],
+      exclusions: [],
+      steps,
+      quality: { status: qualityStatus, warningIds: issue ? [issue.id] : [] },
+      sourceRefs,
+      createdAt: (/* @__PURE__ */ new Date()).toISOString(),
+      engineVersion: "2.2.0",
+      datasetHashes: [.../* @__PURE__ */ new Set([current.workbookSha256, ...budget ? [budget.workbookSha256] : []])]
+    };
+    return { traceId, indicatorId: indicator.id, localityId: locality2.id, localityName: locality2.canonicalNameNFC, exactDecimal: percent?.toString() ?? null, numericValueForExcel: ratio?.toNumber() ?? null, excelFormatType: ratio !== void 0 ? "PERCENT_RATIO" : "TEXT", displayedText, unitLabel: ratio !== void 0 ? "%" : "", state, qualityStatus, hasWarning: !!issue || ratio === void 0, warningCount: issue || ratio === void 0 ? 1 : 0, trace };
+  }
   function buildBenchmarkReportCell(params) {
     const { bm, indicatorId, locality: locality2, qualityStatus } = params;
     return {
@@ -12829,6 +12953,8 @@ code {
           trace: trace2
         };
       }
+      const officialRate = directRevRate(indicator.id);
+      if (officialRate) return evaluateOfficialRevRate(indicator, locality2, revCurrent, rec, officialRate, decPct, datasets.REV_ANNUAL_BUDGET);
       const requiredFields = [indicator.numeratorField, indicator.denominatorField].filter((x) => Boolean(x));
       const invalidField = requiredFields.find((field) => {
         const m = metric(field);
@@ -14578,7 +14704,7 @@ code {
       });
     }
     const selectedSet = new Set(session.selectedLocalityIds);
-    const sessionIssues = annualIssues;
+    const sessionIssues = [...annualIssues, ...collectRevSourceRateIssues(datasets.REV, datasets.REV_ANNUAL_BUDGET)];
     for (const ds of [datasets.DISB, datasets.REV, datasets.GPMB]) {
       if (!ds || !Array.isArray(ds.issues)) continue;
       for (const iss of ds.issues) {
@@ -14827,7 +14953,7 @@ code {
   function filterWarningsForSession(allIssues, selectedLocalityIds, severityFilter = "ALL", ruleFilter = "ALL") {
     const selectedSet = new Set(selectedLocalityIds);
     return allIssues.filter((iss) => {
-      if (iss.ruleId !== "REV_ANNUAL_BUDGET_MISMATCH" && iss.localityId !== "ALL" && !selectedSet.has(iss.localityId)) {
+      if (iss.ruleId !== "REV_ANNUAL_BUDGET_MISMATCH" && !isRevSourceRateIssue(iss) && iss.localityId !== "ALL" && !selectedSet.has(iss.localityId)) {
         return false;
       }
       if (severityFilter !== "ALL" && iss.severity !== severityFilter) {
@@ -14961,16 +15087,12 @@ code {
           detail: `Chu\u1EA9n h\xF3a Unicode NFC c\u1ED9t B (B11:B123) \u2192 kh\u1EDBp "${trace.localityName || ""}" t\u1EA1i d\xF2ng ${rowNum ?? "?"} (${sheetName}!B${rowNum ?? "?"}).`
         };
       }
-      const rStr = rowNum ?? "";
       let step3Detail = `\u0110\u1ECDc tr\u1EF1c ti\u1EBFp \xF4 ${allRefsSummary.addrsPreview || "ngu\u1ED3n"}.`;
       if (indId === "REV_BUDGET_Y") {
-        step3Detail = `L\u1EA5y D\u1EF1 to\xE1n thu n\u0103m t\u1EA1i c\u1ED9t C (C${rStr}), chia 1.000 quy \u0111\u1ED5i tri\u1EC7u \u0111\u1ED3ng \u2192 t\u1EF7 \u0111\u1ED3ng.`;
-      } else if (indId === "REV_RATE_Y") {
-        step3Detail = `L\u1EA5y Th\u1EF1c thu c\u1ED9t I (I${rStr}) \xF7 D\u1EF1 to\xE1n c\u1ED9t C (C${rStr}) \xD7 100% b\u1EB1ng Decimal (kh\xF4ng d\xF9ng c\u1ED9t t\u1EF7 l\u1EC7 X).`;
-      } else if (indId === "REV_LAND_RATE_Y") {
-        step3Detail = `L\u1EA5y Thu ti\u1EC1n s\u1EED d\u1EE5ng \u0111\u1EA5t c\u1ED9t R (R${rStr}) \xF7 D\u1EF1 to\xE1n ti\u1EC1n SD\u0110 c\u1ED9t D (D${rStr}) \xD7 100%.`;
-      } else if (indId === "REV_NONLAND_RATE_Y") {
-        step3Detail = `L\u1EA5y Thu kh\xF4ng g\u1ED3m ti\u1EC1n \u0111\u1EA5t c\u1ED9t W (W${rStr}) \xF7 D\u1EF1 to\xE1n c\u1ED9t E (E${rStr}) \xD7 100%.`;
+        step3Detail = `L\u1EA5y d\u1EF1 to\xE1n n\u0103m t\u1EEB c\u1ED9t ${primaryRef?.address.match(/^[A-Z]+/i)?.[0] || "ch\u01B0a x\xE1c \u0111\u1ECBnh"} (\xF4 ${primaryRef?.address || "ch\u01B0a x\xE1c \u0111\u1ECBnh"}) c\u1EE7a ${primaryRef?.fileName || "ngu\u1ED3n m\u1ED1c"}, quy \u0111\u1ED5i theo \u0111\u01A1n v\u1ECB hi\u1EC3n th\u1ECB.`;
+      } else if (["REV_RATE_Y", "REV_LAND_RATE_Y", "REV_NONLAND_RATE_Y"].includes(indId)) {
+        const rateRef = trace.operands.find((o) => o.role === "source_rate")?.sources[0];
+        step3Detail = rateRef ? "\u0110\u1ECDc tr\u1EF1c ti\u1EBFp t\u1EF7 l\u1EC7 ghi s\u1EB5n t\u1EA1i " + rateRef.sheetName + "!" + rateRef.address + "; ch\u1EC9 \u0111\u1ED1i chi\u1EBFu ph\xE9p chia v\u1EDBi s\u1ED1 thu/d\u1EF1 to\xE1n, kh\xF4ng thay s\u1ED1 li\u1EC7u ngu\u1ED3n." : "Ch\u01B0a c\xF3 \xF4 t\u1EF7 l\u1EC7 ngu\u1ED3n \u0111\u01B0\u1EE3c x\xE1c minh; kh\xF4ng t\u1EF1 t\xEDnh b\xF9.";
       } else if (isBench) {
         step3Detail = `C\u1ED9ng t\u1ED5ng th\u1EF1c thu c\u1ED9t I (${trace.population.includedCount} \xF4) \xF7 t\u1ED5ng d\u1EF1 to\xE1n c\u1ED9t C (${trace.population.includedCount} \xF4) \xD7 100%.`;
       }
@@ -17023,16 +17145,16 @@ ${session.settings.subtitle}`,
         }
       ]);
     }
-    for (const issue of evaluated.sessionIssues.filter((i) => i.ruleId === "REV_ANNUAL_BUDGET_MISMATCH")) {
+    for (const issue of evaluated.sessionIssues.filter((i) => i.ruleId === "REV_ANNUAL_BUDGET_MISMATCH" || i.ruleId.startsWith("REV_SOURCE_RATE_"))) {
       sheet2Rows.push([
         { type: "s", value: issue.localityName, styleIndex: ST.TEXT_LEFT_MID },
         { type: "s", value: "REV", styleIndex: ST.PRIMARY_TEXT_CENTER },
         { type: "s", value: issue.fieldId, styleIndex: ST.TEXT_LEFT_MID },
         { type: "s", value: "WARNING", styleIndex: ST.PRIMARY_TEXT_CENTER },
-        { type: "s", value: (issue.sourceCells?.baseline || "") + " \u2192 " + (issue.sourceCells?.current || ""), styleIndex: ST.TEXT_LEFT_MID },
+        { type: "s", value: issue.ruleId === "REV_ANNUAL_BUDGET_MISMATCH" ? (issue.sourceCells?.baseline || "") + " \u2192 " + (issue.sourceCells?.current || "") : Object.entries(issue.sourceCells || {}).map(([role, addr]) => role + ": " + addr).join("; "), styleIndex: ST.TEXT_LEFT_MID },
         { type: "s", value: issue.explanation, styleIndex: ST.TEXT_LEFT_MID },
         { type: "s", value: datasets.REV?.asOfDate || "", styleIndex: ST.PRIMARY_TEXT_CENTER },
-        { type: "s", value: "Gi\u1EEF d\u1EF1 to\xE1n n\u0103m ngu\u1ED3n m\u1ED1c; kh\xF4ng t\u1EF1 c\u1EADp nh\u1EADt.", styleIndex: ST.TEXT_LEFT_MID }
+        { type: "s", value: issue.ruleId === "REV_ANNUAL_BUDGET_MISMATCH" ? "Gi\u1EEF d\u1EF1 to\xE1n n\u0103m ngu\u1ED3n m\u1ED1c; kh\xF4ng t\u1EF1 c\u1EADp nh\u1EADt." : "Gi\u1EEF t\u1EF7 l\u1EC7 ghi trong ngu\u1ED3n hi\u1EC7n h\xE0nh; kh\xF4ng t\u1EF1 t\xEDnh thay.", styleIndex: ST.TEXT_LEFT_MID }
       ]);
     }
     sheet2Rows.push([]);
@@ -18250,10 +18372,12 @@ ${page2}`;
             const dataset = registerDatasetInWorkspace(this.workspace, parsed);
             rebindSessionDataset(this.workspace, activeSession.id, "REV", dataset.id);
             this.triggerAutosave();
-            const annualIssues = compareRevAnnualBudgets(dataset, resolveSessionDatasets(this.workspace, activeSession).REV_ANNUAL_BUDGET);
+            const annualBudget = resolveSessionDatasets(this.workspace, activeSession).REV_ANNUAL_BUDGET;
+            const annualIssues = compareRevAnnualBudgets(dataset, annualBudget);
+            const rateIssues = collectRevSourceRateIssues(dataset, annualBudget);
             this.setStatus(
-              `\u0110\xE3 c\u1EADp nh\u1EADt ngu\u1ED3n Thu NSNN "${filename}" cho ri\xEAng phi\xEAn "${activeSession.name}" (${dataset.unitCount} \u0110P, ch\u1ED1t ${formatVnDate(dataset.asOfDate) || "ch\u01B0a r\xF5"}).` + (annualIssues.length ? " C\u1EA3nh b\xE1o: " + annualIssues.length + " ch\xEAnh l\u1EC7ch/thi\u1EBFu d\u1EF1 to\xE1n n\u0103m; gi\u1EEF s\u1ED1 m\u1ED1c c\u0169. Xem Kh\u1ED1i 1 v\xE0 C\u1EA3nh b\xE1o." : ""),
-              dataset.asOfStatus === "REQUIRES_USER_CONFIRMATION" || annualIssues.length ? "warning" : "success"
+              `\u0110\xE3 c\u1EADp nh\u1EADt ngu\u1ED3n Thu NSNN "${filename}" cho ri\xEAng phi\xEAn "${activeSession.name}" (${dataset.unitCount} \u0110P, ch\u1ED1t ${formatVnDate(dataset.asOfDate) || "ch\u01B0a r\xF5"}).` + (annualIssues.length ? " C\u1EA3nh b\xE1o: " + annualIssues.length + " ch\xEAnh l\u1EC7ch/thi\u1EBFu d\u1EF1 to\xE1n n\u0103m; gi\u1EEF s\u1ED1 m\u1ED1c c\u0169. Xem Kh\u1ED1i 1 v\xE0 C\u1EA3nh b\xE1o." : "") + (rateIssues.length ? " C\u1EA3nh b\xE1o t\u1EF7 l\u1EC7 ngu\u1ED3n: " + rateIssues.length + " tr\u01B0\u1EDDng c\u1EA7n \u0111\u1ED1i chi\u1EBFu; kh\xF4ng t\u1EF1 t\xEDnh thay." : ""),
+              dataset.asOfStatus === "REQUIRES_USER_CONFIRMATION" || annualIssues.length || rateIssues.length ? "warning" : "success"
             );
             return;
           }
@@ -18711,8 +18835,10 @@ ${page2}`;
         if (type === "REV" && ds) {
           const annual = datasets.REV_ANNUAL_BUDGET;
           const issues = compareRevAnnualBudgets(ds, annual);
+          const rateIssues = collectRevSourceRateIssues(ds, annual);
           metaHtml += annual ? '<div class="muted-xs">D\u1EF1 to\xE1n n\u0103m c\u1ED1 \u0111\u1ECBnh: ' + escapeHtmlUi(annual.sourceFilename) + " (" + escapeHtmlUi(annual.asOfDate.slice(0, 4)) + "). Thu th\u1EF1c hi\u1EC7n v\xE0 k\u1EBF ho\u1EA1ch k\u1EF3 l\u1EA5y ngu\u1ED3n hi\u1EC7n h\xE0nh.</div>" : '<div class="latest-source-warning">Ch\u01B0a x\xE1c \u0111\u1ECBnh ngu\u1ED3n m\u1ED1c d\u1EF1 to\xE1n n\u0103m h\u1EE3p l\u1EC7; hi\u1EC7n d\xF9ng d\u1EF1 to\xE1n c\u1EE7a ngu\u1ED3n \u0111ang g\u1EAFn.</div>';
           if (issues.length) metaHtml += '<details class="latest-source-warning"><summary>' + issues.length + " ch\xEAnh l\u1EC7ch/thi\u1EBFu d\u1EF1 to\xE1n n\u0103m \u2014 gi\u1EEF s\u1ED1 m\u1ED1c c\u0169</summary>" + issues.map((i) => "<div>" + escapeHtmlUi(i.explanation) + "</div>").join("") + "</details>";
+          if (rateIssues.length) metaHtml += '<details class="latest-source-warning"><summary>' + rateIssues.length + " t\u1EF7 l\u1EC7 ngu\u1ED3n c\u1EA7n \u0111\u1ED1i chi\u1EBFu \u2014 gi\u1EEF t\u1EF7 l\u1EC7 ngu\u1ED3n</summary>" + rateIssues.map((i) => "<div>" + escapeHtmlUi(i.localityName + " \xB7 " + i.explanation) + "</div>").join("") + "</details>";
         }
         const validation = ds?.sourceValidation;
         if (ds) {
