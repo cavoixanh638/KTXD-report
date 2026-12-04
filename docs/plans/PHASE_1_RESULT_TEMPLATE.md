@@ -125,3 +125,8 @@ Bổ sung MASTER mục 8: DISB remap bốn profile; REV remap định danh, nhó
 ### 03/12/2026 — Nguồn giải ngân 30/11 và mốc 22/11
 
 Áp dụng MASTER mục 9. DISB_TOTAL_LOCALITY_V3: kế hoạch cuối cùng F, thực hiện I, tỷ lệ I/F; C chỉ là vốn trước kỳ điều chỉnh tháng 9. So sánh đầu năm dùng duy nhất mốc đã xác minh 22/11/2026, cùng phạm vi, ghim riêng phiên. Không ghim kế hoạch cuối cùng vào nguồn cũ. Khi thiếu mốc, vẫn hiển thị kế hoạch cuối cùng nhưng bỏ chênh lệch. NOV30_DISB và NOV30_INITIAL22 kiểm thử cả hai nguồn và các đầu ra.
+
+
+### 04/12/2026 — Dòng tổng dự toán thu NSNN đầu bảng
+
+Bổ sung chỉ tiêu `REV_BUDGET_SUMMARY` đứng đầu bảng, mặc định hiện, có thể đổi nhãn và ẩn/hiện. Lấy tổng dự toán năm từ trường `annual_total_budget` (cột theo ánh xạ tiêu đề REV) của dòng TỔNG SỐ khối địa phương đã nhận diện; đối chiếu với tổng các dòng địa phương hợp lệ, không cộng trùng dòng tổng. Nếu thiếu dòng tổng hợp lệ, cộng các dòng địa phương có số hợp lệ và lưu độ phủ; nếu tổng nguồn khác tổng chi tiết, giữ tổng nguồn và cảnh báo trong trace. Không coi ô/bản ghi thiếu là 0. Bình quân = tổng / 114, luôn dùng mẫu số 114 bất kể độ phủ hay số địa phương đang chọn. Đổi đơn vị và làm tròn theo tùy chọn tiền tệ; thể hiện cả tổng và bình quân trong một ô chung, gộp ngang/dọc, In/PDF/XLSX. Trace lưu tổng gốc, nguồn ô, tổng đối chiếu, số chia 114 và độ phủ thực. File 23/11: C10 = 25.651.713 triệu, 113 dòng chi tiết cộng đúng bằng C10; bình quân = 225.015,026315789... triệu. Không thay các chỉ tiêu tỷ lệ hoặc nguồn hiện hành. Thêm ID hàng ổn định 32, không đổi ID hàng cũ; migrate phiên cũ, giữ nhãn và trạng thái ẩn/hiện. Đánh STT liên tiếp theo dòng chính thực tế hiện ra, dòng phụ không đánh số, các dòng GPMB bổ sung ở cuối tự tăng/giảm.

@@ -27,6 +27,20 @@ export interface IndicatorDefinition {
 }
 
 export const DEFAULT_INDICATORS: Record<string, IndicatorDefinition> = {
+  REV_BUDGET_SUMMARY: {
+    id: 'REV_BUDGET_SUMMARY',
+    label: 'Tổng dự toán giao thu NSNN cho 114 địa phương',
+    sourceType: 'REV',
+    fieldOrFormula: 'Tổng dự toán giao thu NSNN của khối địa phương; bình quân = tổng / 114',
+    numeratorField: 'annual_total_budget',
+    originalUnit: 'million_vnd',
+    displayUnit: 'text',
+    precision: 2,
+    aggregationPolicy: 'MEAN_ABSOLUTE_PER_UNIT',
+    benchmarkPolicy: 'Nguồn REV đang gắn; tổng khối địa phương, không phụ thuộc lựa chọn; mẫu số cố định 114',
+    datePolicy: 'STRICT_SAME_DATASET_AS_OF_DATE',
+    defaultStt: '1',
+  },
   REV_BUDGET_Y: {
     id: 'REV_BUDGET_Y',
     label: 'Dự toán thu NSNN giao từng địa phương tại QĐ 5055',
@@ -430,7 +444,17 @@ export const DEFAULT_INDICATORS: Record<string, IndicatorDefinition> = {
   },
 };
 
+// Historical identifier retained for compatibility; the active template now has 15 rows.
 export const TEMPLATE_14_ROWS_DEFAULT: TemplateRowCustomConfig[] = [
+  {
+    rowNumber: 32,
+    indicatorId: 'REV_BUDGET_SUMMARY',
+    sttLabel: '1',
+    customLabel: DEFAULT_INDICATORS.REV_BUDGET_SUMMARY.label,
+    groupName: 'I. Thu ngân sách nhà nước',
+    visible: true,
+    order: 0,
+  },
   {
     rowNumber: 3,
     indicatorId: 'REV_BUDGET_Y',
@@ -636,7 +660,11 @@ export function formatRevBenchmarkRowLabel(params: {
 
 /** Optional realized revenue row is a presentation toggle; numbering of the
  * base template is never mutated, so old sessions and backup data remain valid. */
-export function reportMainStt(session: ReportSession, baseStt: string): string {
+export function reportMainStt(session: ReportSession, baseStt: string, rows?: Array<{ rowConfig: TemplateRowCustomConfig; indicator: { id: string } }>, hasUncompleted = true): string {
+  if (rows && (baseStt === '8' || baseStt === '9')) {
+    const count = rows.filter(r => r.rowConfig.visible !== false && r.indicator.id !== 'DISB_PLAN_VS_AVG_COMMENT' && /^\d+$/.test(r.rowConfig.sttLabel)).length;
+    return String(count + 1 + (baseStt === '9' && hasUncompleted && session.settings.showUncompletedSummaryRow !== false ? 1 : 0));
+  }
   return session.settings.showRevRealizedRow && /^\d+$/.test(baseStt) && Number(baseStt)>=2
     ? String(Number(baseStt)+1) : baseStt;
 }
@@ -649,10 +677,10 @@ export function formatRevRealizedRowLabel(params: {customLabel?:string; asOfDate
 /** All three benchmark indicators are scope-level values, not locality values.
  * Use their shared trace but present only one value per page/table group. */
 export function isSharedReportIndicator(indicatorId: string): boolean {
-  return indicatorId === 'REV_BENCHMARK_RATE' || indicatorId === 'DISB_BENCHMARK_RATE' || indicatorId === 'GPMB_BENCHMARK_AREA_RATE';
+  return indicatorId === 'REV_BUDGET_SUMMARY' || indicatorId === 'REV_BENCHMARK_RATE' || indicatorId === 'DISB_BENCHMARK_RATE' || indicatorId === 'GPMB_BENCHMARK_AREA_RATE';
 }
 
 /** Emphasize the three common benchmark percentages, independently of merging. */
 export function isReportBenchmarkRate(indicatorId: string): boolean {
-  return isSharedReportIndicator(indicatorId);
+  return indicatorId !== 'REV_BUDGET_SUMMARY' && isSharedReportIndicator(indicatorId);
 }

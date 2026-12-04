@@ -224,3 +224,9 @@ Yêu cầu mới: DISB_TOTAL_LOCALITY_V3 giữ F/G/H là kế hoạch cuối cù
 
 - CI của commit `a066895cccb8f67d858a6df2081a21b3ad35af4d` đã SUCCESS ([47073037132](https://github.com/cavoixanh638/KTXD-report/actions/runs/47073037132)), bao gồm kiểm thử mốc vốn 22/11 thật.
 - Lưu `data/reference/corpus/REV_20261123_abff05cf_Bc thu xa den 23.11-bc - (bỏ khách quan)(1).xlsx`, 150349 byte, SHA-256 `abff05cfe5042b0ffcceca76014f083a1c4f853d03c90bbdddedc22d1da3b75a`, Git blob `c5802f13288e1bb47906151dd16e0f98e10d38c8` trùng nguyên bản, kiểm tra ZIP hợp lệ. Sheet `LK den 23.11`: 113 địa phương, ngày chốt 23/11/2026, đơn vị triệu đồng. Ánh xạ theo header C/D/E, F/G/H, I/S/X; không dùng R/W như mẫu tháng 10. Golden values đọc từ giá trị cache Excel gốc, không refresh link ngoài. Bổ sung `REV_20261123` trong SOURCE_CORPUS.json. Giữ nguyên các file cũ; 6 workbook gồm 5 nguồn và 1 mẫu kết quả. Không sửa logic app. CI cho corpus mới chưa xác nhận.
+
+
+### 04/12/2026 — Dòng 1 tổng dự toán thu NSNN / bình quân 114 địa phương
+
+- Đã đối chiếu trực tiếp workbook REV_20261123: sheet LK den 23.11, C10 = 25651713 triệu đồng, 113 dòng chi tiết cộng đúng tổng. Mẫu số cố định 114; bình quân 225015.026315789... triệu. Không quy thiếu Bạch Long Vĩ thành 0.
+- Thêm chỉ tiêu REV_BUDGET_SUMMARY đầu template, tính toán/trace, migrate phiên, gộp ô, đánh lại STT thực tế và kiểm thử Studio/in/XLSX. Không sửa workbook gốc hoặc các chỉ tiêu còn lại. CI của gói mới đang chờ xác nhận; CI trước đó 47259718110 đã SUCCESS.

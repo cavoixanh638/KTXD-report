@@ -477,7 +477,7 @@ function renderHorizontalPages(params: {
           .join('');
 
         const row8Html = `<tr class="doc-row doc-row-primary doc-row-uncompleted-count" data-row-type="uncompleted-count">
-          <td class="doc-td doc-td-stt" style="vertical-align: top;">${reportMainStt(session,'8')}</td>
+          <td class="doc-td doc-td-stt" style="vertical-align: top;">${reportMainStt(session,'8',displayRows,!!uncompletedRes)}</td>
           <td class="doc-td doc-td-indicator" style="width: ${indWidth}px; max-width: ${indWidth}px; vertical-align: top;">
             <div class="indicator-name-group">
               <span class="indicator-name-text" style="font-weight: 600;">${escapeHtmlUi(
@@ -547,7 +547,7 @@ function renderHorizontalPages(params: {
           .join('');
 
         nq11RowHtml = `<tr class="doc-row doc-row-primary doc-row-nq11" data-row-type="nq11">
-          <td class="doc-td doc-td-stt" style="vertical-align: top;">${reportMainStt(session,'9')}</td>
+          <td class="doc-td doc-td-stt" style="vertical-align: top;">${reportMainStt(session,'9',displayRows,!!uncompletedRes)}</td>
           <td class="doc-td doc-td-indicator" style="width: ${indWidth}px; max-width: ${indWidth}px; vertical-align: top;">
             <div class="indicator-name-group">
               <span class="indicator-name-text" style="font-weight: 600;">${escapeHtmlUi(
@@ -742,7 +742,7 @@ function renderVerticalPages(params: {
       return `<th class="doc-th doc-th-ind-vert ${hasStt ? 'doc-th-primary' : 'doc-th-sub'}" title="${escapeHtmlUi(
         r.rowConfig.customLabel
       )}">
-        <div class="ind-vert-name">${renderIndicatorLabelHtml(r.rowConfig.customLabel)}${escapeHtmlUi(unitSuffix)}</div>
+        <div class="ind-vert-name">${hasStt ? escapeHtmlUi(r.rowConfig.sttLabel)+'. ' : ''}${renderIndicatorLabelHtml(r.rowConfig.customLabel)}${escapeHtmlUi(unitSuffix)}</div>
       </th>`;
     })
     .join('');
@@ -750,7 +750,7 @@ function renderVerticalPages(params: {
   const uncompletedHeadersTh =
     session.settings.showUncompletedSummaryRow !== false && uncompletedRes
       ? `<th class="doc-th doc-th-ind-vert doc-th-primary" title="Số dự án chưa hoàn thành GPMB">
-          <div class="ind-vert-name"><strong>8. ${escapeHtmlUi(
+          <div class="ind-vert-name"><strong>${reportMainStt(session,'8',displayRows,!!uncompletedRes)}. ${escapeHtmlUi(
             session.settings.uncompletedRowCustomLabel || 'Số DA chưa hoàn thành GPMB'
           )}</strong></div>
         </th>

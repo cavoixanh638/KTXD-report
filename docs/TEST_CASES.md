@@ -255,3 +255,8 @@ T01–T66 là baseline lịch sử, không dùng kết quả cũ để kết lu�
 
 - NOV30_DISB: cấu trúc V3 114 địa phương, cột F hiện tại/I thực hiện/L tỷ lệ thực/M loại trừ khách quan; không đồng nhất C với đầu năm, hỗ trợ dịch cột, reject tiêu đề trùng.
 - NOV30_INITIAL22: fixture 22/11 đầu năm 100, trước kỳ điều chỉnh 150 và cuối cùng 240, thực hiện 180 (tỷ đồng); kỳ vọng 240 (tăng 140), tỷ lệ 75%, trace cả hai file/cell/ngày; sai ngày 21/11 không chọn, thiếu mốc/ô không suy diễn, nhiều file cùng ngày chưa ghim không tự chọn, cập nhật 01/12 giữ mốc, toggle ẩn và năm 2027 không dùng mốc 2026. Studio/in/XLSX, nguồn phạm vi/nhật ký XLSX đều kiểm tra. Đã đọc trực tiếp workbook 22/11; CI của lần cập nhật mới và nghiệm thu file thật 30/11/Windows chưa xác nhận.
+
+
+### DEC04_REV_BUDGET_SUMMARY
+
+Dòng chung số 1: tổng 25651713 triệu, bình quân /114, độ phủ 113/114, nguồn C10; không đổi theo số địa phương chọn, đổi đơn vị, gộp ô Studio/print/XLSX, migrate phiên cũ, ẩn hiện dòng và STT liên tiếp. Cập nhật kỳ vọng mẫu 15 dòng (ID 32 trước 3..16), các dòng phụ giữ STT trống. CI chưa xác nhận.

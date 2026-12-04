@@ -30,7 +30,6 @@ import {
   formatBenchmarkReportLabel,
   normalizeLocalityReportLabel,
   formatRevRealizedRowLabel,
-  reportMainStt,
   IndicatorDefinition,
 } from './indicators';
 import { getUncompletedProjectsForSession } from './uncompletedProjects';
@@ -856,6 +855,83 @@ export function computeDisbPlanPerUnitBenchmark(
   };
 }
 
+/** Whole-locality annual revenue budget, independent of selected localities.
+ * The recognized official subtotal is authoritative; reconcile it to distinct
+ * locality rows. Never replace a missing record by zero or change /114. */
+export function computeRevBudgetSummary(rev: Dataset | undefined, baseline: Locality[], moneyUnit: 'billion' | 'million', decimals: number): CalculationTrace {
+  const expected = 114;
+  const field = 'annual_total_budget';
+  const records = rev?.records ?? [];
+  const refs: SourceCellRef[] = [];
+  const ids: string[] = [];
+  const coverage: CoverageDetail[] = [];
+  const exclusions: CalculationTrace['exclusions'] = [];
+  let sum = new Decimal(0);
+  const valid = (m: MetricCellValue | undefined): m is MetricCellValue =>
+    !!m && (m.state === 'VALUE' || m.state === 'ZERO') && m.unit === 'million_vnd' &&
+    m.normalizedDecimal !== null && m.normalizedDecimal !== undefined &&
+    Number.isFinite(Number(m.normalizedDecimal)) && Number(m.normalizedDecimal) >= 0;
+  // REV parser supplies canonical unique locality records (not the summary).
+  const grouped = new Map<string, SourceRecord[]>();
+  for (const rec of records) {
+    const group = grouped.get(rec.localityId) || [];
+    group.push(rec); grouped.set(rec.localityId, group);
+  }
+  for (const [id, group] of grouped) {
+    const rec = group[0], cell = rec.metrics[field];
+    if (group.length === 1 && valid(cell) && rev) {
+      sum = sum.plus(cell.normalizedDecimal!); ids.push(rec.id); refs.push(makeSourceCellRef(rev, cell));
+    } else {
+      const reason = group.length !== 1 ? 'Trùng địa phương; không cộng hai lần.' : 'Dự toán thiếu hoặc không hợp lệ; không gán 0.';
+      coverage.push({localityId:id,localityName:rec.localityName,sourceDatasetId:rev?.id || '',sourceType:'REV',fieldId:field,status:group.length!==1?'ERROR':'FIELD_MISSING',reason});
+      exclusions.push({recordId:rec.id,affectedOperand:field,reasonCode:group.length!==1?'DUPLICATE_IDENTIFIER':'MISSING_INPUT',explanation:reason});
+    }
+  }
+  for (const loc of baseline) if (!grouped.has(loc.id)) {
+    coverage.push({localityId:loc.id,localityName:loc.canonicalNameNFC,sourceDatasetId:rev?.id || '',sourceType:'REV',fieldId:field,status:'NO_LOCALITY_RECORD',reason:'Không có bản ghi dự toán trong nguồn REV; không tự gán 0.'});
+    exclusions.push({recordId:loc.id,affectedOperand:field,reasonCode:'SOURCE_NOT_PRESENT',explanation:'Thiếu bản ghi địa phương.'});
+  }
+  const official = rev?.summaryRecord?.metrics[field];
+  const officialValue = valid(official) ? new Decimal(official.normalizedDecimal!) : null;
+  const officialRef = officialValue !== null && rev && official ? makeSourceCellRef(rev, official) : undefined;
+  const total = officialValue ?? (ids.length ? sum : null);
+  const mismatch = officialValue !== null && ids.length > 0 && !officialValue.minus(sum).abs().lte('0.000001');
+  const incomplete = ids.length !== expected || coverage.length > 0 || mismatch;
+  const avg = total?.div(expected) ?? null;
+  const convert = (x: Decimal) => moneyUnit === 'billion' ? millionToBillion(x) : x;
+  const unit = moneyUnit === 'billion' ? 'tỷ đồng' : 'triệu đồng';
+  const displayUnit = moneyUnit === 'billion' ? 'billion_vnd' : 'million_vnd';
+  const avgDisplay = avg === null ? null : convert(avg);
+  const displayedText = total !== null && avgDisplay !== null
+    ? formatVnNumber(convert(total), decimals) + ' ' + unit + '; bình quân ' + formatVnNumber(avgDisplay, decimals) + ' ' + unit + '/địa phương'
+    : 'Chưa có số liệu dự toán';
+  const warningIds = mismatch ? ['REV_BUDGET_TOTAL_MISMATCH'] : [];
+  const state: ValueState = avgDisplay === null ? 'MISSING' : avgDisplay.isZero() ? 'ZERO' : 'VALUE';
+  const quality: CalculationQuality = total === null ? 'INSUFFICIENT_COMPONENTS' : incomplete ? 'PARTIAL_AGGREGATE' : 'COMPLETE';
+  const totalBasis = officialRef ? 'Tổng số theo ' + officialRef.sheetName + '!' + officialRef.address : 'SUM(dự toán các địa phương có số hợp lệ)';
+  return {
+    traceId:'TRACE_REV_BUDGET_SUMMARY_'+(rev?.id || 'NO_SOURCE'),indicatorId:'REV_BUDGET_SUMMARY',resultKind:'CALCULATED',
+    result:{exactDecimal:avgDisplay?.toString() ?? null,displayedText,canonicalUnit:displayUnit,displayUnit:unit,state},
+    formula:{formulaId:'REV_BUDGET_SUMMARY',formulaVersion:'2.2',readableExpression:totalBasis+'; bình quân = tổng / 114'+(moneyUnit==='billion'?' / 1000':'')+(mismatch?'; Cảnh báo: tổng nguồn khác tổng các dòng địa phương.':''),expressionTree:{op:'DIV',lhs:totalBasis,rhs:114},method:'MEAN_ABSOLUTE_PER_UNIT',roundingPolicy:'ROUND_HALF_UP_'+decimals,tolerancePolicy:'EXACT_DECIMAL'},
+    scope:{type:'LOCALITIES_FULL_114',sourceDatasetIds:rev?[rev.id]:[],selectedLocalityIds:[],expectedCount:expected,matchingPolicyId:'STRICT_NFC_DIACRITICS_V2_2',asOfDates:rev?[rev.asOfDate]:[]},
+    operands:[
+      {role:'total_budget_million',fieldId:field,exactValue:total?.toString()??null,unit:'million_vnd',state:total===null?'MISSING':total.isZero()?'ZERO':'VALUE',sources:officialRef?[officialRef]:refs},
+      {role:'locality_count_fixed',fieldId:'LOCALITY_COUNT_114',exactValue:'114',unit:'localities',state:'VALUE',sources:[]},
+      {role:'sum_available_rows',fieldId:field,exactValue:ids.length?sum.toString():null,unit:'million_vnd',state:ids.length?(sum.isZero()?'ZERO':'VALUE'):'MISSING',sources:refs},
+    ],
+    population:{eligibleCount:expected,includedCount:ids.length,excludedCount:Math.max(0,expected-ids.length),missingCount:Math.max(0,expected-ids.length),includedRecordIds:ids,excludedRecordIds:exclusions.map(e=>e.recordId)},
+    coverageDetails:coverage,exclusions,
+    steps:[
+      {operation:'SUM',inputs:refs.map(r=>r.address),output:ids.length?sum.toString():null,inputUnit:'million_vnd',outputUnit:'million_vnd',reason:'Cộng mỗi địa phương hợp lệ đúng một lần, không cộng dòng tổng vào các dòng chi tiết.'},
+      {operation:'RECONCILE_TOTAL',inputs:[officialValue?.toString()??'MISSING',sum.toString()],output:total?.toString()??null,inputUnit:'million_vnd',outputUnit:'million_vnd',reason:officialRef?(mismatch?'Tổng số chính thức được giữ nguyên, khác tổng chi tiết; cần kiểm tra nguồn.':'Dùng dòng tổng số đã nhận diện của khối địa phương; đối chiếu các dòng chi tiết.'):'Không có dòng tổng hợp hợp lệ; chỉ cộng các dòng hiện có, ghi rõ độ phủ.'},
+      {operation:'DIVIDE_BY_UNIT_COUNT',inputs:[total?.toString()??'MISSING','114'],output:avg?.toString()??null,inputUnit:'million_vnd',outputUnit:'million_vnd',reason:'Chia cho đúng 114, không chia theo số đang chọn hay số bản ghi nguồn.'},
+      {operation:'UNIT_CONVERSION',inputs:[total?.toString()??'MISSING',avg?.toString()??'MISSING'],output:avgDisplay?.toString()??null,inputUnit:'million_vnd',outputUnit:displayUnit,reason:'Quy đổi cả tổng và bình quân theo đơn vị hiển thị; làm tròn chỉ khi trình bày.'},
+    ],
+    quality:{status:quality,warningIds,coverageRatio:ids.length+'/114'},
+    sourceRefs:officialRef?[officialRef,...refs]:refs,createdAt:new Date().toISOString(),engineVersion:'2.2.0',datasetHashes:rev?[rev.workbookSha256]:[],
+  };
+}
+
 export interface EvaluatedReportCell {
   traceId: string;
   indicatorId: string;
@@ -908,6 +984,7 @@ export function evaluateLocalityIndicator(params: {
   baselineLocalities: Locality[];
   session: ReportSession;
   precomputedBenchmarks?: {
+    revBudgetSummary?: CalculationTrace;
     disbPlanAvg?: ReturnType<typeof computeDisbPlanPerUnitBenchmark>;
     disbRateBenchmark?: ReturnType<typeof computeBenchmarkRatio>;
     revRateBenchmark?: ReturnType<typeof computeBenchmarkRatio>;
@@ -937,6 +1014,11 @@ export function evaluateLocalityIndicator(params: {
     (o) => o.indicatorId === indicator.id && o.localityId === locality.id
   );
   void manualOverride;
+
+  if (indicator.id === 'REV_BUDGET_SUMMARY') {
+    const trace = precomputedBenchmarks?.revBudgetSummary ?? computeRevBudgetSummary(datasets.REV, baselineLocalities, moneyUnit, decMoney);
+    return {traceId:trace.traceId,indicatorId:indicator.id,localityId:locality.id,localityName:locality.canonicalNameNFC,exactDecimal:trace.result.exactDecimal,numericValueForExcel:null,excelFormatType:'TEXT',displayedText:trace.result.displayedText,unitLabel:trace.result.displayUnit,state:trace.result.state,qualityStatus:trace.quality.status,hasWarning:trace.quality.status!=='COMPLETE',warningCount:trace.quality.status==='COMPLETE'?0:1,trace};
+  }
 
   // 1. Benchmark rows (DISB_BENCHMARK_RATE, GPMB_BENCHMARK_AREA_RATE, optional REV_BENCHMARK_RATE)
   if (indicator.id === 'DISB_BENCHMARK_RATE') {
@@ -2964,6 +3046,7 @@ export function evaluateSessionReport(params: {
     .map((id) => baselineLocalities.find((l) => l.id === id))
     .filter((l): l is Locality => Boolean(l));
 
+  const revBudgetSummary = computeRevBudgetSummary(datasets.REV, baselineLocalities, session.settings.moneyUnit, decMoney);
   const sortedTemplateRows = [...session.templateRows]
     .filter((r) => {
       if (!r.visible) return false;
@@ -3035,12 +3118,14 @@ export function evaluateSessionReport(params: {
     if (revRateIdx >= 0) {
       evalRowConfigs.splice(revRateIdx, 0, revBmConfig);
     } else {
-      evalRowConfigs.unshift(revBmConfig);
+      const budgetIdx=evalRowConfigs.findIndex(r=>r.indicatorId==='REV_BUDGET_Y');
+      const summaryIdx=evalRowConfigs.findIndex(r=>r.indicatorId==='REV_BUDGET_SUMMARY');
+      evalRowConfigs.splice(Math.max(budgetIdx,summaryIdx)+1,0,revBmConfig);
     }
   }
 
   if (session.settings.showRevRealizedRow) {
-    evalRowConfigs=evalRowConfigs.filter(r=>r.indicatorId!=='REV_REALIZED').map(r=>({...r,sttLabel:reportMainStt(session,r.sttLabel)}));
+    evalRowConfigs=evalRowConfigs.filter(r=>r.indicatorId!=='REV_REALIZED');
     const realized:TemplateRowCustomConfig={
       rowNumber:31,indicatorId:'REV_REALIZED',sttLabel:'2',
       customLabel:formatRevRealizedRowLabel({customLabel:session.settings.revRealizedRowCustomLabel,asOfDate:datasets.REV?.asOfDate}),
@@ -3048,8 +3133,15 @@ export function evaluateSessionReport(params: {
     };
     const budgetIndex=evalRowConfigs.findIndex(r=>r.indicatorId==='REV_BUDGET_Y');
     const rateIndex=evalRowConfigs.findIndex(r=>r.indicatorId==='REV_BENCHMARK_RATE'||r.indicatorId==='REV_RATE_Y');
-    evalRowConfigs.splice(budgetIndex>=0?budgetIndex+1:Math.max(0,rateIndex),0,realized);
+    const summaryIndex=evalRowConfigs.findIndex(r=>r.indicatorId==='REV_BUDGET_SUMMARY');
+    evalRowConfigs.splice(budgetIndex>=0?budgetIndex+1:Math.max(summaryIndex+1,rateIndex),0,realized);
   }
+
+  // The new shared row is first; all visible primary rows get consecutive STT.
+  const summaryIndex=evalRowConfigs.findIndex(r=>r.indicatorId==='REV_BUDGET_SUMMARY');
+  if(summaryIndex>0)evalRowConfigs.unshift(...evalRowConfigs.splice(summaryIndex,1));
+  let stt=0;
+  evalRowConfigs=evalRowConfigs.map(r=>({...r,sttLabel:/^\d+$/.test(r.sttLabel)?String(++stt):r.sttLabel}));
 
   const rows: EvaluatedReportRow[] = [];
 
@@ -3066,6 +3158,7 @@ export function evaluateSessionReport(params: {
         baselineLocalities,
         session,
         precomputedBenchmarks: {
+          revBudgetSummary,
           disbPlanAvg,
           disbRateBenchmark,
           revRateBenchmark,

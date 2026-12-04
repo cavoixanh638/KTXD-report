@@ -112,7 +112,7 @@ export function generatePrintableReportHtml(params: {
           .join('');
 
         const row8 = `<tr class="doc-row-primary doc-row-uncompleted-count">
-          <td class="stt-col" style="vertical-align: top;">${reportMainStt(session,'8')}</td>
+          <td class="stt-col" style="vertical-align: top;">${reportMainStt(session,'8',displayRows,!!uncompletedRes)}</td>
           <td class="label-col" style="width: ${indWidth}px; max-width: ${indWidth}px; font-weight: bold; vertical-align: top;">${escapeHtml(
             session.settings.uncompletedRowCustomLabel || 'Số dự án chưa hoàn thành GPMB'
           )}</td>
@@ -158,7 +158,7 @@ export function generatePrintableReportHtml(params: {
           .join('');
 
         nq11PrintRow = `<tr class="doc-row-primary doc-row-nq11">
-          <td class="stt-col" style="vertical-align: top;">${reportMainStt(session,'9')}</td>
+          <td class="stt-col" style="vertical-align: top;">${reportMainStt(session,'9',displayRows,!!uncompletedRes)}</td>
           <td class="label-col" style="width: ${indWidth}px; max-width: ${indWidth}px; font-weight: 600; vertical-align: top;">${escapeHtml(
             session.settings.nq11RowCustomLabel || 'Dự án theo NQ 11 trên địa bàn xã có khó khăn, vướng mắc'
           )}</td>

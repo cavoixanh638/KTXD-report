@@ -904,7 +904,7 @@ export function exportSessionReportToXlsxBytes(params: {
 
     // Dòng STT 8: Số dự án chưa hoàn thành GPMB (bold, top-aligned, white fill)
     const row8Cells: Array<XlsxCellInput | null> = [
-      { type: 's', value: reportMainStt(session,'8'), styleIndex: ST.ROW8_STT_BOLD_TOP },
+      { type: 's', value: reportMainStt(session,'8',displayRows,!!datasets.GPMB), styleIndex: ST.ROW8_STT_BOLD_TOP },
       {
         type: 's',
         value:
@@ -967,7 +967,7 @@ export function exportSessionReportToXlsxBytes(params: {
       selectedLocalities,
     });
     const row9Cells: Array<XlsxCellInput | null> = [
-      { type: 's', value: reportMainStt(session,'9'), styleIndex: ST.ROW9_STT_BOLD_TOP },
+      { type: 's', value: reportMainStt(session,'9',displayRows,!!datasets.GPMB), styleIndex: ST.ROW9_STT_BOLD_TOP },
       {
         type: 's',
         value:

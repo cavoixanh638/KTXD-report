@@ -1395,7 +1395,7 @@ export class KtxhOfflineApp {
 
               <div class="setting-footer-actions">
                 <button type="button" class="btn btn-sm btn-secondary" id="btn-open-indicators-modal" style="width:100%;">
-                  ${uiIcon('list', 13)} Tùy chỉnh nhãn &amp; ẩn/hiện 14 dòng mẫu
+                  ${uiIcon('list', 13)} Tùy chỉnh nhãn &amp; ẩn/hiện 15 dòng mẫu
                 </button>
               </div>
             </form>
@@ -2052,7 +2052,7 @@ export class KtxhOfflineApp {
     return `<div class="proj-modal-backdrop no-print" id="indicators-modal-backdrop">
       <div class="proj-modal-dialog proj-modal-lg" role="dialog" aria-modal="true" aria-labelledby="indicators-modal-title">
         <div class="proj-modal-header">
-          <h3 class="proj-modal-title" id="indicators-modal-title">Tùy chỉnh nhãn &amp; ẩn/hiện 14 dòng chỉ tiêu mẫu</h3>
+          <h3 class="proj-modal-title" id="indicators-modal-title">Tùy chỉnh nhãn &amp; ẩn/hiện 15 dòng chỉ tiêu mẫu</h3>
           <button type="button" class="proj-modal-close" id="btn-close-indicators-modal" aria-label="Đóng">&times;</button>
         </div>
         <div class="proj-modal-body indicators-modal-body">

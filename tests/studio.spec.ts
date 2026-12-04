@@ -341,20 +341,20 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     session.settings.showRevRealizedRow=true;
     const on=evaluate();
     const row=on.rows.find(r=>r.indicator.id==='REV_REALIZED')!;
-    expect(on.rows[1].indicator.id).toBe('REV_REALIZED');
-    expect(row.rowConfig.sttLabel).toBe('2');
+    expect(on.rows[2].indicator.id).toBe('REV_REALIZED');
+    expect(row.rowConfig.sttLabel).toBe('3');
     expect(row.rowConfig.customLabel).toBe('Kết quả thu NSNN (đến ngày 23/11/2026)');
     expect(row.cellsByLocalityId[loc.id].numericValueForExcel).toBe(120);
     expect(row.cellsByLocalityId[loc.id].trace.sourceRefs.some(r=>r.address==='J11')).toBe(true);
-    expect(on.rows.find(r=>r.indicator.id==='REV_RATE_Y')?.rowConfig.sttLabel).toBe('3');
+    expect(on.rows.find(r=>r.indicator.id==='REV_RATE_Y')?.rowConfig.sttLabel).toBe('4');
     expect(on.rows.find(r=>r.indicator.id==='REV_LAND_RATE_Y')?.cellsByLocalityId[loc.id].numericValueForExcel).toBeCloseTo(4/3,8);
     expect(on.rows.find(r=>r.indicator.id==='REV_NONLAND_RATE_Y')?.cellsByLocalityId[loc.id].numericValueForExcel).toBeCloseTo(8/7,8);
     const html=renderA4DocumentStudioHtml({evaluated:on,baselineLocalities,datasets});
     expect((html.match(/data-page-number="/g)||[])).toHaveLength(1);
     expect((html.match(/class="doc-th doc-th-locality"/g)||[])).toHaveLength(11);
     expect(html).toContain('data-fit-columns="dense"');
-    expect(html).toMatch(/data-row-type="uncompleted-count"[^]*?style="vertical-align: top;">9<\/td>/);
-    expect(html).toMatch(/data-row-type="nq11"[^]*?style="vertical-align: top;">10<\/td>/);
+    expect(html).toMatch(/data-row-type="uncompleted-count"[^]*?style="vertical-align: top;">10<\/td>/);
+    expect(html).toMatch(/data-row-type="nq11"[^]*?style="vertical-align: top;">11<\/td>/);
     const print=generatePrintableReportHtml({evaluated:on,baselineLocalities,datasets,includeAppendix:false});
     expect((print.match(/class="print-page-chunk"/g)||[])).toHaveLength(1);
     expect(print.replace(/<[^>]+>/g,'')).toContain('Kết quả thu NSNN (đến ngày 23/11/2026)');
@@ -364,11 +364,11 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     expect(sheet).toContain('<v>120</v>');
     session.settings.showRevBenchmarkRow=true;
     const both=evaluate();
-    expect(both.rows.find(r=>r.indicator.id==='REV_REALIZED')?.rowConfig.sttLabel).toBe('2');
-    expect(both.rows.find(r=>r.indicator.id==='REV_BENCHMARK_RATE')?.rowConfig.sttLabel).toBe('3');
+    expect(both.rows.find(r=>r.indicator.id==='REV_REALIZED')?.rowConfig.sttLabel).toBe('3');
+    expect(both.rows.find(r=>r.indicator.id==='REV_BENCHMARK_RATE')?.rowConfig.sttLabel).toBe('4');
     expect(both.rows.find(r=>r.indicator.id==='REV_RATE_Y')?.rowConfig.sttLabel).toBe('');
     session.settings.showRevRealizedRow=false;
-    expect(evaluate().rows.find(r=>r.indicator.id==='REV_BENCHMARK_RATE')?.rowConfig.sttLabel).toBe('2');
+    expect(evaluate().rows.find(r=>r.indicator.id==='REV_BENCHMARK_RATE')?.rowConfig.sttLabel).toBe('3');
     headers.push(['AF','Lũy kế thực hiện đến ngày 23/11/2026']);
     expect(()=>importRevenueWorkbook(buildSingleSheetXlsx('Sheet đổi tên',rows),'ambiguous.xlsx')).toThrow();
   });
@@ -394,8 +394,8 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
       const count = (s: string, token: string) => s.split(token).length - 1;
       const firstGroup = Math.min(11, n);
       if (n > 1) {
-        expect(count(html, 'colspan="' + firstGroup + '"')).toBe(3);
-        expect(count(printed, 'colspan="' + firstGroup + '"')).toBe(3);
+        expect(count(html, 'colspan="' + firstGroup + '"')).toBe(4);
+        expect(count(printed, 'colspan="' + firstGroup + '"')).toBe(4);
       } else {
         expect(html).not.toContain('colspan="1"');
         expect(printed).not.toContain('colspan="1"');
@@ -425,10 +425,35 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     session.selectedLocalityIds = baselineLocalities.slice(0, 9).map(l => l.id);
     session.settings.tableLayoutMode = 'VERTICAL';
     const vertical = renderA4DocumentStudioHtml({ evaluated: evaluate(), baselineLocalities, datasets });
-    expect((vertical.match(/rowspan="9"/g) || [])).toHaveLength(3);
+    expect((vertical.match(/rowspan="9"/g) || [])).toHaveLength(4);
     session.settings.showBenchmarkRows = false;
     const hidden = renderA4DocumentStudioHtml({ evaluated: evaluate(), baselineLocalities, datasets });
-    expect(hidden).not.toContain('rowspan="9"');
+    expect((hidden.match(/rowspan="9"/g) || [])).toHaveLength(1);
+  });
+
+  it('DEC04_REV_BUDGET_SUMMARY: official total / 114, shared across selected localities, continuous STT and old-session migration', () => {
+    const ws=createEmptyWorkspace();registerDatasetInWorkspace(ws,disbDataset,baselineLocalities);registerDatasetInWorkspace(ws,revDataset);registerDatasetInWorkspace(ws,gpmbDataset);
+    const session=createReportSession(ws,{name:'REV budget summary'});
+    const datasets={REV:revDataset,DISB:disbDataset,GPMB:gpmbDataset};
+    session.selectedLocalityIds=baselineLocalities.slice(0,2).map(l=>l.id);
+    session.settings.tableLayoutMode='HORIZONTAL';
+    session.settings.showBenchmarkRows=true;
+    const evaluate=()=>evaluateSessionReport({session,baselineLocalities,datasets});
+    const report=evaluate(), row=report.rows[0], cell=row.cellsByLocalityId[session.selectedLocalityIds[0]];
+    expect(row.indicator.id).toBe('REV_BUDGET_SUMMARY');expect(row.rowConfig.sttLabel).toBe('1');
+    expect(report.rows[1].rowConfig.sttLabel).toBe('2');
+    expect(cell.trace.operands[0].exactValue).toBe('25651713');expect(cell.trace.operands[1].exactValue).toBe('114');
+    expect(Number(cell.exactDecimal)).toBeCloseTo(225.01502631578947,10);
+    expect(cell.trace.quality.coverageRatio).toBe('113/114');expect(cell.trace.sourceRefs[0].address).toBe('C10');
+    expect(cell.displayedText).toContain('25.651,71');expect(cell.displayedText).toContain('225,02');
+    const args={evaluated:report,baselineLocalities,datasets};
+    for(const html of [renderA4DocumentStudioHtml(args),generatePrintableReportHtml({...args,includeAppendix:false})]){expect(html).toContain('25.651,71');expect(html).toContain('225,02');expect(html).toContain('colspan="2"');}
+    const xlsx=strFromU8(unzipSync(exportSessionReportToXlsxBytes(args))['xl/worksheets/sheet1.xml']);expect(xlsx).toContain('C3:D3');expect(xlsx).toContain('225,02');
+    session.selectedLocalityIds=baselineLocalities.slice(5,6).map(l=>l.id);expect(evaluate().rows[0].cellsByLocalityId[session.selectedLocalityIds[0]].exactDecimal).toBe(cell.exactDecimal);
+    session.settings.moneyUnit='million';expect(Number(evaluate().rows[0].cellsByLocalityId[session.selectedLocalityIds[0]].exactDecimal)).toBeCloseTo(225015.02631578947,7);
+    session.templateRows.find(r=>r.indicatorId==='REV_BUDGET_SUMMARY')!.visible=false;expect(evaluate().rows[0].rowConfig.sttLabel).toBe('1');
+    session.templateRows=session.templateRows.filter(r=>r.indicatorId!=='REV_BUDGET_SUMMARY');sanitizeWorkspace(ws);expect(session.templateRows[0].indicatorId).toBe('REV_BUDGET_SUMMARY');
+    expect(evaluate().rows.filter(r=>r.rowConfig.sttLabel).map(r=>Number(r.rowConfig.sttLabel))).toEqual([1,2,3,4,5,6,7,8]);
   });
 
   it('NOV_FIX_04: migrates seven titles, keeps source dates, fixed report scope and custom labels', () => {
@@ -913,7 +938,7 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
       datasets: { DISB: disbDataset, REV: revDataset, GPMB: gpmbDataset },
     });
 
-    expect(eval11.rows).toHaveLength(14);
+    expect(eval11.rows).toHaveLength(15);
     expect(eval11.selectedLocalities).toHaveLength(11);
 
     // 100% of cells have valid CalculationTrace
@@ -1007,7 +1032,7 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     });
 
     const row14 = evalReport.rows.find((r) => r.rowConfig.rowNumber === 14)!;
-    expect(row14.rowConfig.sttLabel).toBe('7');
+    expect(row14.rowConfig.sttLabel).toBe('8');
     const cellRow14 = row14.cellsByLocalityId[firstLocId];
     expect(cellRow14.displayedText).toBe('72,13%');
     expect(cellRow14.displayedText).not.toContain('108/114');
@@ -1555,7 +1580,7 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
       datasets: { DISB: disbDataset, REV: revDataset, GPMB: gpmbDataset },
     });
     // Master spec rule: 14 core rows remain untouched!
-    expect(evalReport.rows).toHaveLength(14);
+    expect(evalReport.rows).toHaveLength(15);
 
     const studioHtml = renderA4DocumentStudioHtml({
       evaluated: evalReport,
@@ -2212,10 +2237,10 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
       baselineLocalities,
       datasets: { DISB: disbDataset, REV: revDsLocal, GPMB: gpmbDataset },
     });
-    expect(evalDefault.rows).toHaveLength(14);
+    expect(evalDefault.rows).toHaveLength(15);
     expect(evalDefault.rows.some((r) => r.indicator.id === 'REV_BENCHMARK_RATE')).toBe(false);
     const defaultRevRateRow = evalDefault.rows.find((r) => r.indicator.id === 'REV_RATE_Y')!;
-    expect(defaultRevRateRow.rowConfig.sttLabel).toBe('2');
+    expect(defaultRevRateRow.rowConfig.sttLabel).toBe('3');
     expect(defaultRevRateRow.rowConfig.customLabel).toBe(
       'Tỷ lệ thu NSNN của từng địa phương so với dự toán (đến ngày 19/10/2026)'
     );
@@ -2227,7 +2252,7 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
       baselineLocalities,
       datasets: { DISB: disbDataset, REV: revDsLocal, GPMB: gpmbDataset },
     });
-    expect(evalWithRevBm.rows).toHaveLength(15);
+    expect(evalWithRevBm.rows).toHaveLength(16);
 
     const bmIdx = evalWithRevBm.rows.findIndex((r) => r.indicator.id === 'REV_BENCHMARK_RATE');
     const rateYIdx = evalWithRevBm.rows.findIndex((r) => r.indicator.id === 'REV_RATE_Y');
@@ -2236,7 +2261,7 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
 
     const revBmRow = evalWithRevBm.rows[bmIdx];
     const revRateRowWithBm = evalWithRevBm.rows[rateYIdx];
-    expect(revBmRow.rowConfig.sttLabel).toBe('2');
+    expect(revBmRow.rowConfig.sttLabel).toBe('3');
     expect(revBmRow.rowConfig.customLabel).toBe(
       'Tỷ lệ thu NSNN trung bình của 114 địa phương (đến ngày 19/10/2026)'
     );
@@ -2266,7 +2291,7 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     expect(studioHtml).toContain('Tỷ lệ thu NSNN của từng địa phương so với dự toán');
     expect(studioHtml).not.toContain('Tỷ lệ thu NSNN của từng địa phương so với dự toán (đến ngày');
     expect(studioHtml).toContain(
-      '<tr class="doc-row doc-row-primary" data-row-number="30">\n            <td class="doc-td doc-td-stt">2</td>'
+      '<tr class="doc-row doc-row-primary" data-row-number="30">\n            <td class="doc-td doc-td-stt">3</td>'
     );
     expect(studioHtml).toContain(
       '<tr class="doc-row doc-row-sub" data-row-number="4">\n            <td class="doc-td doc-td-stt"></td>'
@@ -2302,9 +2327,9 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
       baselineLocalities,
       datasets: { DISB: disbDataset, REV: revDsLocal, GPMB: gpmbDataset },
     });
-    expect(evalRestored.rows).toHaveLength(14);
+    expect(evalRestored.rows).toHaveLength(15);
     const restoredRevRateRow = evalRestored.rows.find((r) => r.indicator.id === 'REV_RATE_Y')!;
-    expect(restoredRevRateRow.rowConfig.sttLabel).toBe('2');
+    expect(restoredRevRateRow.rowConfig.sttLabel).toBe('3');
     expect(restoredRevRateRow.rowConfig.customLabel).toBe(
       'Tỷ lệ thu NSNN của từng địa phương so với dự toán (đến ngày 19/10/2026)'
     );
@@ -2359,7 +2384,7 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     expect(sheet1Xml).toContain('Chỉ đạo'.toLowerCase());
     expect(sheet1Xml).toContain('<mergeCell ref="A1:G1"/>');
     expect(sheet1Xml).toContain('Chỉ tiêu / Kết quả thực hiện');
-    expect(sheet1Xml).toContain('r="C3" s="4"><v>');
+    expect(sheet1Xml).toContain('r="C4" s="4"><v>');
 
     // Primary STT rows vs italic sub-rows & clean placeholder '-' (no leading apostrophe)
     expect(sheet1Xml).toContain('s="13"><is><t xml:space="preserve">1</t>');

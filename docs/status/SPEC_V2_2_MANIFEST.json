@@ -3,14 +3,14 @@
   "repository": "cavoixanh638/KTXD-report",
   "specVersion": "2.2 CURRENT",
   "masterSpec": "docs/specs/KTXH_OFFLINE_MASTER_SPEC_V2_2_CURRENT.md",
-  "masterSha256": "a40bfc0a6eca077c1d15121c20c9f276389d5fc828ca2c3cdd7ee5f0ffc84c87",
-  "masterLines": 895,
+  "masterSha256": "10747f8be348d2d514afa8bffbe6381317e4b6836621536bce427cfdd9fc12af",
+  "masterLines": 902,
   "subplans": [
     {
       "phase": "PH1",
       "path": "docs/plans/PHASE_1_RESULT_TEMPLATE.md",
-      "sha256": "017da96580e20c89551fd1e5c534dad232c80fb6a77c6959519b60b785b14c76",
-      "status": "UPDATED_22_NOV_BASELINE_CI_PENDING"
+      "sha256": "bf94f6ee19a106a82d2d072def2c41bcb89a3dea8089f11410dd37eed42b8a1e",
+      "status": "REV_BUDGET_SUMMARY_CI_PENDING"
     },
     {
       "phase": "PH2",
@@ -88,7 +88,7 @@
     "T66"
   ],
   "testCount": 66,
-  "runtimeTestStatus": "REV_23_NOV_CORPUS_CI_PENDING",
+  "runtimeTestStatus": "REV_BUDGET_SUMMARY_CI_PENDING",
   "runtimeEvidence": "docs/data_checks/PH1_ACCEPTANCE_EVIDENCE_20261109.json",
   "originalWorkbooks": "data/reference/MANIFEST.json",
   "originalWorkbooksCommitted": true,
@@ -118,7 +118,7 @@
       "NOV30_INITIAL22"
     ],
     "ciRun": null,
-    "status": "REV_23_NOV_CORPUS_CI_PENDING",
+    "status": "REV_BUDGET_SUMMARY_CI_PENDING",
     "results": {
       "status": "PENDING"
     },
@@ -184,7 +184,21 @@
     "revenue23Archive": {
       "path": "data/reference/corpus/REV_20261123_abff05cf_Bc thu xa den 23.11-bc - (bỏ khách quan)(1).xlsx",
       "sha256": "abff05cfe5042b0ffcceca76014f083a1c4f853d03c90bbdddedc22d1da3b75a",
-      "status": "GIT_BLOB_VERIFIED_CI_PENDING"
+      "status": "GIT_BLOB_VERIFIED_CI_PASS_47259718110"
     }
+  },
+  "december04Update": {
+    "indicator": "REV_BUDGET_SUMMARY",
+    "test": "DEC04_REV_BUDGET_SUMMARY",
+    "defaultRows": 15,
+    "denominator": 114,
+    "sourceAudit": {
+      "date": "2026-11-23",
+      "sheet": "LK den 23.11",
+      "totalCell": "C10",
+      "totalMillion": "25651713",
+      "detailCoverage": "113/114"
+    },
+    "status": "CI_PENDING"
   }
 }

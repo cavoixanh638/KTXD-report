@@ -230,8 +230,13 @@ export function sanitizeWorkspace(workspace: Workspace): void {
       if (!Array.isArray(s.templateRows) || s.templateRows.length === 0) {
         s.templateRows = TEMPLATE_14_ROWS_DEFAULT.map((r) => ({ ...r }));
       }
+      if (!s.templateRows.some(r => r.indicatorId === 'REV_BUDGET_SUMMARY')) {
+        s.templateRows.unshift({ ...TEMPLATE_14_ROWS_DEFAULT.find(r => r.indicatorId === 'REV_BUDGET_SUMMARY')! });
+      }
       if (!Array.isArray(s.indicatorIds)) {
         s.indicatorIds = s.templateRows.map((r) => r.indicatorId);
+      } else if (!s.indicatorIds.includes('REV_BUDGET_SUMMARY')) {
+        s.indicatorIds.unshift('REV_BUDGET_SUMMARY');
       }
       if (!s.dataBindings) s.dataBindings = {};
       {const current=workspace.datasets.find(d=>d.id===s.dataBindings.DISB);const pinned=workspace.datasets.find(d=>d.id===s.disbInitialPlan24DatasetId);if(requiresInitialPlan24(current)&&(!pinned||pinned.asOfDate==='2026-11-24'))s.disbInitialPlan24DatasetId=resolveInitialPlan24(workspace,current,s.disbInitialPlan24DatasetId)?.id;}

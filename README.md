@@ -103,3 +103,8 @@ Trước khi lập báo cáo, app xác minh tiêu đề/đơn vị/ánh xạ, ki
 ## Giải ngân 30/11 và mốc đầu năm 22/11
 
 Nạp file giải ngân 30/11 như nguồn hiện hành. Kế hoạch vốn giao hiện tại là kế hoạch cuối cùng; tỷ lệ giải ngân theo vốn này. Trong thẻ DISB, dùng Nạp file mốc 22/11 để bổ sung kế hoạch giao đầu năm chưa chỉnh sửa, giữ riêng mốc này khi cập nhật nguồn hiện hành. Nếu chưa có mốc hợp lệ thì không hiện chênh lệch tăng/giảm. Không lấy C của file 30/11 hoặc kế hoạch tháng 10 thay mốc đầu năm.
+
+
+## Tổng dự toán giao thu NSNN
+
+Dòng STT 1 mới hiển thị tổng dự toán khối địa phương và bình quân chia đúng 114; dùng nguồn REV đang gắn, không phụ thuộc nhóm chọn. Tùy chỉnh nhãn/ẩn hiện trong hộp 15 chỉ tiêu; các STT tự đánh lại. File 23/11 cho 25.651,71 tỷ đồng và bình quân 225,02 tỷ đồng/địa phương (độ phủ nguồn 113/114).
