@@ -230,3 +230,9 @@ Yêu cầu mới: DISB_TOTAL_LOCALITY_V3 giữ F/G/H là kế hoạch cuối cù
 
 - Đã đối chiếu trực tiếp workbook REV_20261123: sheet LK den 23.11, C10 = 25651713 triệu đồng, 113 dòng chi tiết cộng đúng tổng. Mẫu số cố định 114; bình quân 225015.026315789... triệu. Không quy thiếu Bạch Long Vĩ thành 0.
 - Thêm chỉ tiêu REV_BUDGET_SUMMARY đầu template, tính toán/trace, migrate phiên, gộp ô, đánh lại STT thực tế và kiểm thử Studio/in/XLSX. Không sửa workbook gốc hoặc các chỉ tiêu còn lại. CI của gói mới đang chờ xác nhận; CI trước đó 47259718110 đã SUCCESS.
+
+
+### 04/12/2026 — Dự toán giao thu năm cố định và cảnh báo nguồn mới
+
+- Bản dòng tổng/bình quân trước đã SUCCESS CI 47295220170, phát hành HTML `574d0c7d887f9a75aeee7464d9d991f0079a522a`.
+- Cố định mốc dự toán thu năm 2026 từ workbook REV tháng 10 đã kiểm tra SHA; nguồn thu kỳ mới độc lập. Cảnh báo từng trường/chênh lệch/thiếu dữ liệu, cả nguồn tổng và địa phương ngoài nhóm đang chọn, trong Khối 1, panel cảnh báo và sheet audit XLSX. Tỷ lệ năm dùng thu thực tế hiện hành và mẫu số mốc; tỷ lệ kỳ vẫn dùng nguồn hiện hành. Bổ sung test dữ liệu thật tháng 10/23-11, thay đổi mô phỏng bù trừ, năm khác, trace và xuất file. CI của gói mới chưa xác nhận.

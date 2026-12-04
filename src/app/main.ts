@@ -34,6 +34,8 @@ import {
 import { analyzeSourceCoverage } from '../core/coverage';
 import { chooseLatestSources, hasTrustedSourceDate, disbScope, LatestSourcePlan, requiresInitialPlan24, initialPlan24Problem, initialPlan24Value } from '../core/latestSources';
 import { assessSourceHistory, confirmSourceValidation, sourceMappingProblem, sourceFieldLabel } from '../core/sourceValidation';
+import { compareRevAnnualBudgets } from '../core/revAnnualBudget';
+import { REFERENCE_SHA } from '../core/sourceValidation';
 import { filterWarningsForSession } from '../core/warnings';
 import { searchLocalities } from '../core/localities';
 import { renderA4DocumentStudioHtml, computeAutoLayoutMode } from '../ui/reportStudio';
@@ -285,11 +287,12 @@ export class KtxhOfflineApp {
     sanitizeWorkspace(this.workspace);
     const hasDisb = this.workspace.datasets.some((d) => d.sourceType === 'DISB');
     const hasRev = this.workspace.datasets.some((d) => d.sourceType === 'REV');
+    const hasRevAnnualReference = this.workspace.datasets.some(d=>d.sourceType==='REV'&&d.workbookSha256===REFERENCE_SHA.REV&&d.asOfDate?.slice(0,4)==='2026'&&hasTrustedSourceDate(d)&&!sourceMappingProblem(d));
     const hasGpmb = this.workspace.datasets.some((d) => d.sourceType === 'GPMB');
     const needsLocalities = this.workspace.localities.length === 0;
 
     if (
-      (!hasDisb || !hasRev || !hasGpmb || needsLocalities) &&
+      (!hasDisb || !hasRev || !hasRevAnnualReference || !hasGpmb || needsLocalities) &&
       typeof window !== 'undefined' &&
       window.__EMBEDDED_REFERENCE_FIXTURES__
     ) {
@@ -308,7 +311,7 @@ export class KtxhOfflineApp {
         }
       }
 
-      if (!hasRev) {
+      if (!hasRev || !hasRevAnnualReference) {
         const revBytes = base64ToUint8Array(fixtures.REV_B64);
         const { dataset: revDs } = importRevenueWorkbook(
           revBytes,
@@ -579,9 +582,10 @@ export class KtxhOfflineApp {
           const dataset = registerDatasetInWorkspace(this.workspace, parsed);
           rebindSessionDataset(this.workspace, activeSession.id, 'REV', dataset.id);
           this.triggerAutosave();
+          const annualIssues=compareRevAnnualBudgets(dataset,resolveSessionDatasets(this.workspace,activeSession).REV_ANNUAL_BUDGET);
           this.setStatus(
-            `Đã cập nhật nguồn Thu NSNN "${filename}" cho riêng phiên "${activeSession.name}" (${dataset.unitCount} ĐP, chốt ${formatVnDate(dataset.asOfDate) || 'chưa rõ'}).`,
-            dataset.asOfStatus === 'REQUIRES_USER_CONFIRMATION' ? 'warning' : 'success'
+            `Đã cập nhật nguồn Thu NSNN "${filename}" cho riêng phiên "${activeSession.name}" (${dataset.unitCount} ĐP, chốt ${formatVnDate(dataset.asOfDate) || 'chưa rõ'}).`+(annualIssues.length?' Cảnh báo: '+annualIssues.length+' chênh lệch/thiếu dự toán năm; giữ số mốc cũ. Xem Khối 1 và Cảnh báo.':''),
+            dataset.asOfStatus === 'REQUIRES_USER_CONFIRMATION' || annualIssues.length ? 'warning' : 'success'
           );
           return;
         }
@@ -625,7 +629,7 @@ export class KtxhOfflineApp {
     return this.workspace.sessions.find((s) => s.id === this.workspace.activeSessionId);
   }
 
-  public getLatestDatasetsMap(): { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset } {
+  public getLatestDatasetsMap(): { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset } {
     const activeSession = this.getActiveSession();
     if (activeSession) {
       return resolveSessionDatasets(this.workspace, activeSession);
@@ -639,7 +643,7 @@ export class KtxhOfflineApp {
 
   public getEffectiveBaselineLocalities(
     activeSession: ReportSession | undefined,
-    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset }
+    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset }
   ): Locality[] {
     return getSessionLocalitiesBaseline(this.workspace, activeSession, datasets);
   }
@@ -657,7 +661,7 @@ export class KtxhOfflineApp {
 
   private evaluateActiveContext(): {
     activeSession: ReportSession | undefined;
-    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset };
+    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset };
     effectiveLocalities: Locality[];
     hasAllThreeSources: boolean;
     evaluatedReport: EvaluatedSessionReport | null;
@@ -917,7 +921,7 @@ export class KtxhOfflineApp {
 
   private renderCellPopoverHtml(
     evaluatedReport: EvaluatedSessionReport | null,
-    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset }
+    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset }
   ): string {
     if (!this.popoverCell || !evaluatedReport) return '';
     const trace = evaluatedReport.tracesById.get(this.popoverCell.traceId);
@@ -1032,7 +1036,7 @@ export class KtxhOfflineApp {
 
   private renderLeftControlSidebar(
     activeSession: ReportSession | undefined,
-    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset },
+    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset },
     effectiveLocalities: Locality[]
   ): string {
     const collapsedCls = this.isSidebarCollapsed ? 'collapsed' : '';
@@ -1126,6 +1130,12 @@ export class KtxhOfflineApp {
           if(eligible.length)metaHtml+='<div class="session-source-picker-row"><select class="select-initial-plan-24" title="Chọn nguồn vốn đầu năm 22/11 riêng cho phiên"><option value="">-- Chọn mốc 22/11 --</option>'+
             eligible.map(d=>'<option value="'+escapeHtmlUi(d.id)+'" '+(d.id===baseline?.id?'selected':'')+'>'+escapeHtmlUi(d.sourceFilename)+'</option>').join('')+'</select></div>';
           metaHtml+='<label class="btn btn-xs btn-outline-primary btn-slot-upload">Nạp file mốc 22/11<input type="file" class="input-slot-xlsx" data-slot-type="DISB" data-initial-plan-24="true" accept=".xlsx,.csv" style="display:none"/></label>';
+        }
+        if(type==='REV'&&ds){
+          const annual=datasets.REV_ANNUAL_BUDGET;
+          const issues=compareRevAnnualBudgets(ds,annual);
+          metaHtml+=annual?'<div class="muted-xs">Dự toán năm cố định: '+escapeHtmlUi(annual.sourceFilename)+' ('+escapeHtmlUi(annual.asOfDate.slice(0,4))+'). Thu thực hiện và kế hoạch kỳ lấy nguồn hiện hành.</div>':'<div class="latest-source-warning">Chưa xác định nguồn mốc dự toán năm hợp lệ; hiện dùng dự toán của nguồn đang gắn.</div>';
+          if(issues.length)metaHtml+='<details class="latest-source-warning"><summary>'+issues.length+' chênh lệch/thiếu dự toán năm — giữ số mốc cũ</summary>'+issues.map(i=>'<div>'+escapeHtmlUi(i.explanation)+'</div>').join('')+'</details>';
         }
         const validation=ds?.sourceValidation;
         if(ds){
@@ -1408,7 +1418,7 @@ export class KtxhOfflineApp {
   private renderCenterCanvasArea(
     activeSession: ReportSession | undefined,
     evaluatedReport: EvaluatedSessionReport | null,
-    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset },
+    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset },
     effectiveLocalities: Locality[]
   ): string {
     if (!activeSession) {
@@ -1520,7 +1530,7 @@ export class KtxhOfflineApp {
   private renderRightContextPanel(
     activeSession: ReportSession | undefined,
     evaluatedReport: EvaluatedSessionReport | null,
-    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset }
+    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset }
   ): string {
     if (this.rightPanelMode === 'NONE') {
       return '';
@@ -1560,7 +1570,7 @@ export class KtxhOfflineApp {
   private renderQualityWarningsList(
     activeSession: ReportSession | undefined,
     evaluatedReport: EvaluatedSessionReport | null,
-    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset }
+    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset }
   ): string {
     const sessionWarnList = evaluatedReport
       ? filterWarningsForSession(
@@ -1644,7 +1654,7 @@ export class KtxhOfflineApp {
 
   private renderLocalityItemsHtml(
     activeSession: ReportSession,
-    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset },
+    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset },
     effectiveLocalities: Locality[]
   ): string {
     const filtered = searchLocalities(
@@ -1784,7 +1794,7 @@ export class KtxhOfflineApp {
     </div>`;
   }
 
-  private renderNewSessionModal(datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset }): string {
+  private renderNewSessionModal(datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset }): string {
     if (!this.showNewSessionModal) return '';
     const active = this.getActiveSession();
     const latestPlan = chooseLatestSources(this.workspace, active);
@@ -1890,7 +1900,7 @@ export class KtxhOfflineApp {
 
   private renderCoverageModal(
     activeSession: ReportSession | undefined,
-    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset },
+    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset },
     effectiveLocalities: Locality[]
   ): string {
     if (!this.showCoverageModal || !activeSession) return '';
@@ -1922,6 +1932,7 @@ export class KtxhOfflineApp {
           baselineLocalities: effectiveLocalities,
           numeratorField: 'actual_total_revenue',
           denominatorField: 'annual_total_budget',
+          annualBudgetDataset: datasets.REV_ANNUAL_BUDGET,
           scopeType: 'LOCALITIES_AVAILABLE_N',
           decimals: 2,
         }).displayedText
@@ -2012,7 +2023,7 @@ export class KtxhOfflineApp {
 
   private renderIndicatorsModal(
     activeSession: ReportSession | undefined,
-    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset }
+    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset }
   ): string {
     if (!this.showIndicatorsModal || !activeSession) return '';
 
@@ -2319,7 +2330,7 @@ export class KtxhOfflineApp {
 
   private bindCanvasInteractiveEvents(
     evaluatedReport: EvaluatedSessionReport | null,
-    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset }
+    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset }
   ): void {
     document.getElementById('btn-open-coverage-modal-top')?.addEventListener('click', () => {
       this.showCoverageModal = true;
@@ -2609,7 +2620,7 @@ export class KtxhOfflineApp {
 
   private bindDomEvents(
     evaluatedReport: EvaluatedSessionReport | null,
-    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset },
+    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset },
     effectiveLocalities: Locality[]
   ): void {
     this.bindCanvasInteractiveEvents(evaluatedReport, datasets);
@@ -3376,7 +3387,7 @@ export class KtxhOfflineApp {
 
   private updateLocalityListView(
     activeSession: ReportSession,
-    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset },
+    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset },
     effectiveLocalities: Locality[]
   ): void {
     const selBar = document.getElementById('unified-selection-bar');
@@ -3397,7 +3408,7 @@ export class KtxhOfflineApp {
 
   private bindLocalityReorderEvents(
     activeSession: ReportSession,
-    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset },
+    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset },
     effectiveLocalities: Locality[]
   ): void {
     const handleMove = (locId: string, dir: 'up' | 'down') => {
@@ -3458,7 +3469,7 @@ export class KtxhOfflineApp {
 
   private bindLocalityCheckboxes(
     activeSession: ReportSession,
-    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset },
+    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset },
     effectiveLocalities: Locality[]
   ): void {
     const itemsBox = document.getElementById('unified-locality-items-box');

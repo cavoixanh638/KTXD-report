@@ -3,14 +3,14 @@
   "repository": "cavoixanh638/KTXD-report",
   "specVersion": "2.2 CURRENT",
   "masterSpec": "docs/specs/KTXH_OFFLINE_MASTER_SPEC_V2_2_CURRENT.md",
-  "masterSha256": "10747f8be348d2d514afa8bffbe6381317e4b6836621536bce427cfdd9fc12af",
-  "masterLines": 902,
+  "masterSha256": "7c7ea1ccb3dae36d1eac05875f8e379bba9e64bb1b29ce3867b7d21d83abe7ce",
+  "masterLines": 909,
   "subplans": [
     {
       "phase": "PH1",
       "path": "docs/plans/PHASE_1_RESULT_TEMPLATE.md",
-      "sha256": "bf94f6ee19a106a82d2d072def2c41bcb89a3dea8089f11410dd37eed42b8a1e",
-      "status": "REV_BUDGET_SUMMARY_CI_PENDING"
+      "sha256": "fd5f14a6bf52e8bed737f0eac06bb047866f5dc21c2ae0fc260eef0272695003",
+      "status": "REV_FIXED_ANNUAL_BUDGET_CI_PENDING"
     },
     {
       "phase": "PH2",
@@ -88,7 +88,7 @@
     "T66"
   ],
   "testCount": 66,
-  "runtimeTestStatus": "REV_BUDGET_SUMMARY_CI_PENDING",
+  "runtimeTestStatus": "REV_FIXED_ANNUAL_BUDGET_CI_PENDING",
   "runtimeEvidence": "docs/data_checks/PH1_ACCEPTANCE_EVIDENCE_20261109.json",
   "originalWorkbooks": "data/reference/MANIFEST.json",
   "originalWorkbooksCommitted": true,
@@ -199,6 +199,20 @@
       "totalMillion": "25651713",
       "detailCoverage": "113/114"
     },
+    "status": "CI_PASS_47295220170_PUBLISHED",
+    "implementationSha": "46794175a79c380b6f4fb36971640c05af7a2026",
+    "distributionCommit": "574d0c7d887f9a75aeee7464d9d991f0079a522a"
+  },
+  "revFixedAnnualBudget": {
+    "date": "2026-12-04",
+    "baseline": "REV_10M_2026",
+    "fields": [
+      "annual_total_budget",
+      "annual_land_budget",
+      "annual_nonland_budget"
+    ],
+    "denominator": 114,
+    "test": "DEC04_REV_ANNUAL_FIXED",
     "status": "CI_PENDING"
   }
 }

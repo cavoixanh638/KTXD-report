@@ -10,6 +10,7 @@ import {
 import { createLocalityFromName } from './localities';
 import { chooseLatestSources, hasTrustedSourceDate, isValidSourceDate, SOURCE_TYPES, LatestSourcePlan, resolveInitialPlan24, requiresInitialPlan24, initialPlan24Problem, disbScope } from './latestSources';
 import { sourceMappingProblem, assessSourceHistory } from './sourceValidation';
+import { resolveRevAnnualBudget } from './revAnnualBudget';
 import {
   formatVnDateText,
   replaceDateInLabel,
@@ -240,6 +241,7 @@ export function sanitizeWorkspace(workspace: Workspace): void {
       }
       if (!s.dataBindings) s.dataBindings = {};
       {const current=workspace.datasets.find(d=>d.id===s.dataBindings.DISB);const pinned=workspace.datasets.find(d=>d.id===s.disbInitialPlan24DatasetId);if(requiresInitialPlan24(current)&&(!pinned||pinned.asOfDate==='2026-11-24'))s.disbInitialPlan24DatasetId=resolveInitialPlan24(workspace,current,s.disbInitialPlan24DatasetId)?.id;}
+      s.revAnnualBudgetDatasetId=resolveRevAnnualBudget(workspace,workspace.datasets.find(d=>d.id===s.dataBindings.REV),s.revAnnualBudgetDatasetId)?.id;
       if (!s.benchmarkBindings) s.benchmarkBindings = {};
       if (!Array.isArray(s.overrides)) s.overrides = [];
       const rawRules = (s.comparisonRules || {}) as Partial<ComparisonRuleConfig>;
@@ -441,6 +443,7 @@ export function createReportSession(
     templateRows,
     dataBindings: bindings,
     disbInitialPlan24DatasetId: resolveInitialPlan24(workspace,boundDisb)?.id,
+    revAnnualBudgetDatasetId: resolveRevAnnualBudget(workspace,boundRev)?.id,
     allowEmptySources: Boolean(
       params.inheritEmptySources ||
         (params.exactBindings && (!bindings.DISB || !bindings.REV || !bindings.GPMB))
@@ -690,6 +693,7 @@ export function rebindSessionDataset(
   }
 
   session.dataBindings[sourceType] = newDatasetId;
+  if(sourceType==='REV')session.revAnnualBudgetDatasetId=resolveRevAnnualBudget(workspace,ds,session.revAnnualBudgetDatasetId)?.id;
   if(sourceType==='DISB'&&requiresInitialPlan24(ds)){
     const pinned=workspace.datasets.find(d=>d.id===session.disbInitialPlan24DatasetId);
     // A scope change may require its own baseline, but never change a pinned
@@ -773,7 +777,7 @@ export function updateDatasetAsOfDateForSession(
       s.id !== sessionId &&
       (s.dataBindings.DISB === datasetId ||
         s.dataBindings.REV === datasetId ||
-        s.dataBindings.GPMB === datasetId || s.disbInitialPlan24DatasetId === datasetId)
+        s.dataBindings.GPMB === datasetId || s.disbInitialPlan24DatasetId === datasetId || s.revAnnualBudgetDatasetId === datasetId)
   );
 
   let targetDs = sourceDs;
@@ -798,6 +802,7 @@ export function updateDatasetAsOfDateForSession(
 
   updateConfirmedPeriodMetadata(targetDs);
   assessSourceHistory(targetDs,workspace);
+  if(targetDs.sourceType==='REV')session.revAnnualBudgetDatasetId=resolveRevAnnualBudget(workspace,targetDs,session.revAnnualBudgetDatasetId)?.id;
   if(targetDs.sourceType==='DISB'&&requiresInitialPlan24(targetDs)&&!session.disbInitialPlan24DatasetId)session.disbInitialPlan24DatasetId=resolveInitialPlan24(workspace,targetDs)?.id;
 
   syncSessionBenchmarkBindingForDataset(workspace, session, targetDs);
@@ -899,15 +904,15 @@ export function pinInitialPlan24(workspace:Workspace,sessionId:string,datasetId:
 export function resolveSessionDatasets(
   workspace: Workspace,
   session: ReportSession
-): { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset } {
+): { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset } {
   if (!session || !session.dataBindings) return {};
   const current=workspace.datasets.find(d=>d.id===session.dataBindings.DISB&&d.sourceType==='DISB');
   const initialPlan=resolveInitialPlan24(workspace,current,session.disbInitialPlan24DatasetId);
+  const rev=workspace.datasets.find(d=>d.id===session.dataBindings.REV&&d.sourceType==='REV');
   return {
     DISB_INITIAL_PLAN_24:initialPlan,
-    REV: session.dataBindings.REV
-      ? workspace.datasets.find((d) => d.id === session.dataBindings.REV)
-      : undefined,
+    REV: rev,
+    REV_ANNUAL_BUDGET: resolveRevAnnualBudget(workspace,rev,session.revAnnualBudgetDatasetId),
     DISB: current,
     GPMB: session.dataBindings.GPMB
       ? workspace.datasets.find((d) => d.id === session.dataBindings.GPMB)

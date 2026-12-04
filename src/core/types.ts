@@ -417,6 +417,8 @@ export interface ReportSession {
   };
   /** Fixed 22/11/2026 initial annual plan source; independent of current DISB. */
   disbInitialPlan24DatasetId?: string;
+  /** Stable annual REV budget source, independent of current period receipts. */
+  revAnnualBudgetDatasetId?: string;
   allowEmptySources?: boolean;
   benchmarkBindings: Record<string, BenchmarkConfig>;
   comparisonRules: ComparisonRuleConfig;

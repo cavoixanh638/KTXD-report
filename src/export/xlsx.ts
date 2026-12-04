@@ -708,7 +708,7 @@ function buildUncompletedProjectRichRuns(
 export function exportSessionReportToXlsxBytes(params: {
   evaluated: EvaluatedSessionReport;
   baselineLocalities: Locality[];
-  datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset };
+  datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset };
 }): Uint8Array {
   const { evaluated, baselineLocalities, datasets } = params;
   const { session, selectedLocalities, rows, tracesById } = evaluated;
@@ -1161,9 +1161,22 @@ export function exportSessionReportToXlsxBytes(params: {
     ]);
   }
 
+  for (const issue of evaluated.sessionIssues.filter(i=>i.ruleId==='REV_ANNUAL_BUDGET_MISMATCH')) {
+    sheet2Rows.push([
+      {type:'s',value:issue.localityName,styleIndex:ST.TEXT_LEFT_MID},
+      {type:'s',value:'REV',styleIndex:ST.PRIMARY_TEXT_CENTER},
+      {type:'s',value:issue.fieldId,styleIndex:ST.TEXT_LEFT_MID},
+      {type:'s',value:'WARNING',styleIndex:ST.PRIMARY_TEXT_CENTER},
+      {type:'s',value:(issue.sourceCells?.baseline||'')+' → '+(issue.sourceCells?.current||''),styleIndex:ST.TEXT_LEFT_MID},
+      {type:'s',value:issue.explanation,styleIndex:ST.TEXT_LEFT_MID},
+      {type:'s',value:datasets.REV?.asOfDate||'',styleIndex:ST.PRIMARY_TEXT_CENTER},
+      {type:'s',value:'Giữ dự toán năm nguồn mốc; không tự cập nhật.',styleIndex:ST.TEXT_LEFT_MID},
+    ]);
+  }
+
   // Preserve dynamic scope/date metadata independently of whether a source has missing rows.
   sheet2Rows.push([]);
-  for (const kind of ['REV', 'DISB', 'GPMB', 'DISB_INITIAL_PLAN_24'] as const) {
+  for (const kind of ['REV', 'DISB', 'GPMB', 'DISB_INITIAL_PLAN_24', 'REV_ANNUAL_BUDGET'] as const) {
     const ds = datasets[kind];
     if (!ds) continue;
     sheet2Rows.push([
@@ -1174,7 +1187,7 @@ export function exportSessionReportToXlsxBytes(params: {
       { type: 's', value: ds.sourceFilename, styleIndex: ST.TEXT_LEFT_MID },
       { type: 's', value: `Phạm vi ${ds.unitCount ?? 0}/${baselineLocalities.length} địa phương; ${ds.periodLabel || 'Kỳ theo nguồn'}`, styleIndex: ST.TEXT_LEFT_MID },
       { type: 's', value: ds.asOfDate || 'Chưa xác nhận', styleIndex: ST.PRIMARY_TEXT_CENTER },
-      { type: 's', value: kind === 'GPMB' ? 'SUM(I ghi nhận)/SUM(D); không bình quân tỷ lệ dự án' : kind==='DISB_INITIAL_PLAN_24'?'Chỉ lấy vốn giao đầu năm cố định; không thay kế hoạch hiện hành, giải ngân hoặc tỷ lệ của nguồn DISB': 'Phép tính theo trường nguồn đã xác minh; xem Nhật ký phép tính', styleIndex: ST.TEXT_LEFT_MID },
+      { type: 's', value: kind === 'GPMB' ? 'SUM(I ghi nhận)/SUM(D); không bình quân tỷ lệ dự án' : kind==='DISB_INITIAL_PLAN_24'?'Chỉ lấy vốn giao đầu năm cố định; không thay kế hoạch hiện hành, giải ngân hoặc tỷ lệ của nguồn DISB': kind==='REV_ANNUAL_BUDGET'?'Dự toán năm cố định; thu thực hiện và kế hoạch kỳ từ REV hiện hành': 'Phép tính theo trường nguồn đã xác minh; xem Nhật ký phép tính', styleIndex: ST.TEXT_LEFT_MID },
     ]);
   }
   const sheet2Xml = buildWorksheetXml({
