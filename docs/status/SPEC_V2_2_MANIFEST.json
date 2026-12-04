@@ -88,7 +88,7 @@
     "T66"
   ],
   "testCount": 66,
-  "runtimeTestStatus": "REAL_22_NOV_CORPUS_CI_PENDING",
+  "runtimeTestStatus": "REV_23_NOV_CORPUS_CI_PENDING",
   "runtimeEvidence": "docs/data_checks/PH1_ACCEPTANCE_EVIDENCE_20261109.json",
   "originalWorkbooks": "data/reference/MANIFEST.json",
   "originalWorkbooksCommitted": true,
@@ -118,7 +118,7 @@
       "NOV30_INITIAL22"
     ],
     "ciRun": null,
-    "status": "REAL_22_NOV_CORPUS_CI_PENDING",
+    "status": "REV_23_NOV_CORPUS_CI_PENDING",
     "results": {
       "status": "PENDING"
     },
@@ -130,12 +130,12 @@
     "sourceCorpus": {
       "manifest": "data/reference/SOURCE_CORPUS.json",
       "existingOriginalWorkbooks": 4,
-      "registeredSourceSamples": 4,
-      "additionalOriginals": 1,
+      "registeredSourceSamples": 5,
+      "additionalOriginals": 2,
       "repositoryVisibilityAtVerification": "public",
       "ownerPublicAuthorization": "2026-11-25",
-      "pendingOriginals": 5,
-      "additionalRealFiles": "22_NOV_ORIGINAL_GIT_BLOB_VERIFIED; OTHER_FILES_PENDING"
+      "pendingOriginals": 4,
+      "additionalRealFiles": "22_NOV_DISB_AND_23_NOV_REV_ORIGINAL_GIT_BLOBS_VERIFIED; OTHER_FILES_PENDING"
     },
     "initialPlanBaseline": {
       "date": "2026-11-22",
@@ -143,7 +143,7 @@
       "originalFile": "data/reference/corpus/DISB_20261122_5336851d_Báo cáo giải ngân 22.11 xã phường(1).xlsx",
       "extract": "docs/data_checks/DISB_INITIAL_PLAN_20261122.csv",
       "nov30Original": "READ_DENIED",
-      "runtimeTests": "REAL_CORPUS_CI_PENDING",
+      "runtimeTests": "REAL_CORPUS_CI_PASS_47073037132",
       "originalSha256": "5336851d0dadfaa32fab4316893095fc2183058f4858db7cd258d4b677d76ae2"
     },
     "previousVerified": {
@@ -175,6 +175,16 @@
       "implementationSha": "095a9ba92d1aebee86afb4776efd9170bcc3fddb",
       "ciRun": "https://github.com/cavoixanh638/KTXD-report/actions/runs/47055701279",
       "distributionCommit": "ad2f6078bffc825eb4b76abf2071de6aed0425d3"
+    },
+    "previousCorpus22Verified": {
+      "commit": "a066895cccb8f67d858a6df2081a21b3ad35af4d",
+      "ciRun": "https://github.com/cavoixanh638/KTXD-report/actions/runs/47073037132",
+      "status": "SUCCESS"
+    },
+    "revenue23Archive": {
+      "path": "data/reference/corpus/REV_20261123_abff05cf_Bc thu xa den 23.11-bc - (bỏ khách quan)(1).xlsx",
+      "sha256": "abff05cfe5042b0ffcceca76014f083a1c4f853d03c90bbdddedc22d1da3b75a",
+      "status": "GIT_BLOB_VERIFIED_CI_PENDING"
     }
   }
 }

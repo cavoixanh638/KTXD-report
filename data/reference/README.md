@@ -21,3 +21,7 @@
 ## Bổ sung 03/12/2026
 
 - `DISB_20261122`: [Báo cáo giải ngân 22.11 xã phường(1).xlsx](corpus/DISB_20261122_5336851d_B%C3%A1o%20c%C3%A1o%20gi%E1%BA%A3i%20ng%C3%A2n%2022.11%20x%C3%A3%20ph%C6%B0%E1%BB%9Dng(1).xlsx) — 984930 byte, 12 sheet (11 ẩn), SHA-256 `5336851d0dadfaa32fab4316893095fc2183058f4858db7cd258d4b677d76ae2`, Git blob `2aedd9fdcbca1d66543eb2ba5fbce298affcad41`. File gốc nguyên byte, lưu sau khi truyền Base64 và giải mã; không phải CSV chuyển đổi. Đăng ký hồi quy trong `SOURCE_CORPUS.json`, chỉ dùng kiểm thử; không tự nhúng dữ liệu mới vào HTML. Các nguồn chưa có byte vẫn ghi `pendingOriginals`.
+
+## Bổ sung 04/12/2026
+
+- `REV_20261123`: [Bc thu xa den 23.11-bc - (bỏ khách quan)(1).xlsx](corpus/REV_20261123_abff05cf_Bc%20thu%20xa%20den%2023.11-bc%20-%20(b%E1%BB%8F%20kh%C3%A1ch%20quan)(1).xlsx) — 150349 byte, 4 sheet (3 ẩn), SHA-256 `abff05cfe5042b0ffcceca76014f083a1c4f853d03c90bbdddedc22d1da3b75a`, Git blob `c5802f13288e1bb47906151dd16e0f98e10d38c8`. File Excel nguyên byte; sheet `LK den 23.11`, 113 địa phương, ĐVT triệu đồng, ngày chốt 23/11/2026. C/D/E dự toán năm, F/G/H kế hoạch 11 tháng, I thực hiện tổng thu, S thu tiền sử dụng đất, X thu trừ tiền sử dụng đất. Đã đăng ký kiểm thử hồi quy theo cột và golden values độc lập; không nhúng vào HTML. Giữ link ngoài có sẵn trong workbook, không truy cập/làm mới link đó.

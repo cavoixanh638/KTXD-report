@@ -123,16 +123,95 @@
       ],
       "initialPlanAudit": "docs/data_checks/DISB_INITIAL_PLAN_20261122.csv",
       "archiveMethod": "Original bytes; transient Base64 text transport, decoded before creating Git blob. Git blob SHA matches original."
+    },
+    {
+      "id": "REV_20261123",
+      "path": "data/reference/corpus/REV_20261123_abff05cf_Bc thu xa den 23.11-bc - (bỏ khách quan)(1).xlsx",
+      "originalName": "Bc thu xa den 23.11-bc - (bỏ khách quan)(1).xlsx",
+      "size_bytes": 150349,
+      "sha256": "abff05cfe5042b0ffcceca76014f083a1c4f853d03c90bbdddedc22d1da3b75a",
+      "git_blob_sha1": "c5802f13288e1bb47906151dd16e0f98e10d38c8",
+      "type": "REV",
+      "sheet": "LK den 23.11",
+      "asOfDate": "2026-11-23",
+      "dateEvidence": "LK den 23.11!A3, I8: Lũy kế thực hiện đến ngày 23/11/2026",
+      "unitCount": 113,
+      "sheetCount": 4,
+      "hiddenSheetCount": 3,
+      "unitEvidence": "AD5: Đơn vị: Triệu đồng",
+      "expectedColumns": {
+        "annual_total_budget": "C",
+        "annual_land_budget": "D",
+        "annual_nonland_budget": "E",
+        "period_total_plan": "F",
+        "period_land_plan": "G",
+        "period_nonland_plan": "H",
+        "actual_total_revenue": "I",
+        "actual_land_revenue": "S",
+        "actual_nonland_revenue": "X"
+      },
+      "goldenSums": [
+        {
+          "locality": "Xã Hồng Châu",
+          "field": "annual_total_budget",
+          "value": "32845"
+        },
+        {
+          "locality": "Xã Hồng Châu",
+          "field": "annual_land_budget",
+          "value": "12685"
+        },
+        {
+          "locality": "Xã Hồng Châu",
+          "field": "annual_nonland_budget",
+          "value": "20160"
+        },
+        {
+          "locality": "Xã Hồng Châu",
+          "field": "period_total_plan",
+          "value": "30554"
+        },
+        {
+          "locality": "Xã Hồng Châu",
+          "field": "period_land_plan",
+          "value": "12074"
+        },
+        {
+          "locality": "Xã Hồng Châu",
+          "field": "period_nonland_plan",
+          "value": "18480"
+        },
+        {
+          "locality": "Xã Hồng Châu",
+          "field": "actual_total_revenue",
+          "value": "137431.440673"
+        },
+        {
+          "locality": "Xã Hồng Châu",
+          "field": "actual_land_revenue",
+          "value": "116433"
+        },
+        {
+          "locality": "Xã Hồng Châu",
+          "field": "actual_nonland_revenue",
+          "value": "20998.440673000005"
+        },
+        {
+          "locality": "Xã Cẩm Giàng",
+          "field": "actual_land_revenue",
+          "value": "302639"
+        },
+        {
+          "locality": "Xã Cẩm Giàng",
+          "field": "actual_nonland_revenue",
+          "value": "142327.271642"
+        }
+      ],
+      "archiveMethod": "Original bytes; transient Base64 transport, decoded before creating Git blob. Original Git blob SHA verified.",
+      "sourceNotes": "One pre-existing external workbook link is preserved in the exact original; do not follow or refresh it. Source values read from existing cached cells. Source contains 113 locality rows, excluding aggregate row 10."
     }
   ],
   "pendingOriginals": [
-    {
-      "name": "Bc thu xa den 23.11-bc - (bỏ khách quan).xlsx",
-      "size_bytes": 150349,
-      "type": "REV",
-      "status": "ORIGINAL_BYTES_NOT_ACCESSIBLE",
-      "note": "Located Library metadata; read/materialize rejected. Not registered as tested."
-    },
     {
       "name": "PL01_Tổng hợp DA_26.12.26.xlsx",
       "size_bytes": 129944,
