@@ -202,7 +202,7 @@ function describeSourceLookupMethod(
 
     let step3Detail = `Đọc trực tiếp ô ${allRefsSummary.addrsPreview || 'nguồn'}.`;
     if (indId === 'REV_BUDGET_Y') {
-      step3Detail = `Lấy dự toán năm từ ô ${primaryRef?.address || 'chưa xác định'} của ${primaryRef?.fileName || 'nguồn mốc'}, quy đổi theo đơn vị hiển thị.`;
+      step3Detail = `Lấy dự toán năm từ cột ${primaryRef?.address.match(/^[A-Z]+/i)?.[0] || 'chưa xác định'} (ô ${primaryRef?.address || 'chưa xác định'}) của ${primaryRef?.fileName || 'nguồn mốc'}, quy đổi theo đơn vị hiển thị.`;
     } else if (['REV_RATE_Y','REV_LAND_RATE_Y','REV_NONLAND_RATE_Y'].includes(indId)) {
       const rateRef=trace.operands.find(o=>o.role==='source_rate')?.sources[0];
       step3Detail = rateRef ? 'Đọc trực tiếp tỷ lệ ghi sẵn tại '+rateRef.sheetName+'!'+rateRef.address+'; chỉ đối chiếu phép chia với số thu/dự toán, không thay số liệu nguồn.' : 'Chưa có ô tỷ lệ nguồn được xác minh; không tự tính bù.';

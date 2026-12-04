@@ -350,8 +350,24 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     expect(row.cellsByLocalityId[loc.id].numericValueForExcel).toBe(120);
     expect(row.cellsByLocalityId[loc.id].trace.sourceRefs.some(r=>r.address==='J11')).toBe(true);
     expect(on.rows.find(r=>r.indicator.id==='REV_RATE_Y')?.rowConfig.sttLabel).toBe('4');
-    expect(on.rows.find(r=>r.indicator.id==='REV_LAND_RATE_Y')?.cellsByLocalityId[loc.id].numericValueForExcel).toBeCloseTo(4/3,8);
-    expect(on.rows.find(r=>r.indicator.id==='REV_NONLAND_RATE_Y')?.cellsByLocalityId[loc.id].numericValueForExcel).toBeCloseTo(8/7,8);
+    // The ungrouped fixture has ambiguous annual/period rate headers. Do not
+    // guess their positions or fall back to a freshly calculated percentage.
+    const annualIds=['REV_RATE_Y','REV_LAND_RATE_Y','REV_NONLAND_RATE_Y'];
+    for(const id of annualIds){
+      const c=on.rows.find(r=>r.indicator.id===id)!.cellsByLocalityId[loc.id];
+      expect(c.numericValueForExcel).toBeNull();
+      expect(c.displayedText).toBe('Chưa có tỷ lệ nguồn');
+      expect(c.hasWarning).toBe(true);
+    }
+    // The explicitly grouped, moved-column fixture supplies all three official
+    // rates: AA/AB/AC on row 12. Confirm exact source references and values.
+    const shiftedReport=evaluateSessionReport({session,baselineLocalities,datasets:{...datasets,REV:revShift}});
+    for(const [id,value,address] of [['REV_RATE_Y',1.2,'AA12'],['REV_LAND_RATE_Y',4/3,'AB12'],['REV_NONLAND_RATE_Y',8/7,'AC12']] as const){
+      const c=shiftedReport.rows.find(r=>r.indicator.id===id)!.cellsByLocalityId[loc.id];
+      expect(c.numericValueForExcel).toBeCloseTo(value,8);
+      expect(c.trace.resultKind).toBe('SOURCE_VALUE');
+      expect(c.trace.sourceRefs[0].address).toBe(address);
+    }
     const html=renderA4DocumentStudioHtml({evaluated:on,baselineLocalities,datasets});
     expect((html.match(/data-page-number="/g)||[])).toHaveLength(1);
     expect((html.match(/class="doc-th doc-th-locality"/g)||[])).toHaveLength(11);

@@ -242,3 +242,5 @@ Yêu cầu mới: DISB_TOTAL_LOCALITY_V3 giữ F/G/H là kế hoạch cuối cù
 
 - Gói cố định dự toán năm trước đó đã SUCCESS CI [47306645756](https://github.com/cavoixanh638/KTXD-report/actions/runs/47306645756), HTML `bd33d3293a25a3d56894134975323f16ac7fb7a2`.
 - Theo quyết định chủ dự án, ba tỷ lệ cá thể năm đọc trực tiếp từ REV hiện hành, phép tính chỉ audit. Thêm test nguồn thật 23/11, giữ nguyên tỷ lệ nguồn khi khác phép chia, không tính bù khi trống/lỗi, giữ số 0 hợp lệ, kiểm tra nguồn thiếu tử số và benchmark không bị đổi. Cập nhật inspector, cảnh báo và XLSX audit. CI mới chưa xác nhận; không thay file nguồn.
+
+- CI đầu `47320070936`: typecheck/build/corpus/PH1 PASS; 58/60 test PASS. Hai kỳ vọng cũ được cập nhật: nhóm tỷ lệ không rõ nghĩa phải hiển thị thiếu và cảnh báo (thay vì tự tính bù), thêm đối chứng fixture đã xác minh nhóm và dịch cột AA/AB/AC; mô tả dự toán ghi tên cột động lấy từ địa chỉ ô thật. Chạy lại CI trước khi publish.
