@@ -7600,9 +7600,9 @@ code {
       if (pinned && !initialPlan24Problem(pinned, current)) return pinned;
       if (pinned && pinned.asOfDate !== "2026-11-24") return void 0;
     }
-    const eligible = workspace.datasets.filter((d) => !initialPlan24Problem(d, current));
-    const hashes = new Set(eligible.map((d) => d.workbookSha256));
-    return hashes.size === 1 ? eligible[0] : void 0;
+    const eligible2 = workspace.datasets.filter((d) => !initialPlan24Problem(d, current));
+    const hashes = new Set(eligible2.map((d) => d.workbookSha256));
+    return hashes.size === 1 ? eligible2[0] : void 0;
   }
   function timestamp(value) {
     const n = Date.parse(value || "");
@@ -7656,6 +7656,56 @@ code {
       return { type, dataset: selected, skipped, sameDateVersions: selected ? unique.filter((x) => x.ds.asOfDate === selected.asOfDate).length : 0, referenceFallback: !!selected && isReferenceSource(selected) };
     });
     return { choices, bindings, complete: SOURCE_TYPES.every((t) => !!bindings[t]) };
+  }
+
+  // src/core/revAnnualBudget.ts
+  var REV_ANNUAL_FIELDS = ["annual_total_budget", "annual_land_budget", "annual_nonland_budget"];
+  function isRevAnnualField(field) {
+    return REV_ANNUAL_FIELDS.some((f) => f === field);
+  }
+  function annualBudgetValue(cell) {
+    if (!cell || cell.state !== "VALUE" && cell.state !== "ZERO" || cell.unit !== "million_vnd" || cell.normalizedDecimal == null) return void 0;
+    try {
+      const n = new decimal_default(cell.normalizedDecimal);
+      return n.isFinite() && n.gte(0) ? n : void 0;
+    } catch {
+      return void 0;
+    }
+  }
+  function eligible(d, year) {
+    return d.sourceType === "REV" && hasTrustedSourceDate(d) && d.asOfDate.slice(0, 4) === year && !sourceMappingProblem(d) && d.records.length > 0 && d.records.some((r) => annualBudgetValue(r.metrics.annual_total_budget) !== void 0);
+  }
+  function resolveRevAnnualBudget(workspace, current, pinnedId) {
+    if (!current || current.sourceType !== "REV" || !hasTrustedSourceDate(current)) return void 0;
+    const year = current.asOfDate.slice(0, 4);
+    const eligibleSources = workspace.datasets.filter((d) => eligible(d, year));
+    if (year === "2026") {
+      const ref = eligibleSources.find((d) => d.workbookSha256 === REFERENCE_SHA.REV);
+      if (ref) return ref;
+    }
+    const pinned = eligibleSources.find((d) => d.id === pinnedId);
+    if (pinned) return pinned;
+    return eligibleSources.filter((d) => d.asOfDate <= current.asOfDate).sort((a, b) => a.asOfDate.localeCompare(b.asOfDate) || a.importedAt.localeCompare(b.importedAt) || a.id.localeCompare(b.id))[0];
+  }
+  var labels = { annual_total_budget: "T\u1ED5ng d\u1EF1 to\xE1n thu NSNN", annual_land_budget: "D\u1EF1 to\xE1n thu ti\u1EC1n s\u1EED d\u1EE5ng \u0111\u1EA5t", annual_nonland_budget: "D\u1EF1 to\xE1n thu tr\u1EEB ti\u1EC1n s\u1EED d\u1EE5ng \u0111\u1EA5t" };
+  function compareRevAnnualBudgets(current, baseline) {
+    if (!current || !baseline || current.workbookSha256 === baseline.workbookSha256 || current.asOfDate.slice(0, 4) !== baseline.asOfDate.slice(0, 4)) return [];
+    const out = [];
+    const old = new Map(baseline.records.map((r) => [r.localityId, r]));
+    const fresh = new Map(current.records.map((r) => [r.localityId, r]));
+    const pairs = Array.from(/* @__PURE__ */ new Set([...old.keys(), ...fresh.keys()])).map((id) => [old.get(id), fresh.get(id), false]);
+    pairs.push([baseline.summaryRecord, current.summaryRecord, true]);
+    for (const [before, after, summary] of pairs) for (const field of REV_ANNUAL_FIELDS) {
+      const a = before?.metrics[field], b = after?.metrics[field], x = annualBudgetValue(a), y = annualBudgetValue(b);
+      if (x === void 0 && y === void 0) continue;
+      if (x !== void 0 && y !== void 0 && x.eq(y)) continue;
+      const name = summary ? "T\u1ED5ng s\u1ED1 kh\u1ED1i \u0111\u1ECBa ph\u01B0\u01A1ng" : (after || before).localityName;
+      const localityId = summary ? "ALL" : (after || before).localityId;
+      const oldText = x?.toString() ?? "thi\u1EBFu", newText = y?.toString() ?? "thi\u1EBFu";
+      const delta = x !== void 0 && y !== void 0 ? y.minus(x).toString() : null;
+      out.push({ id: "REV_ANNUAL_BUDGET_" + current.id + "_" + baseline.id + "_" + localityId + "_" + field, ruleId: "REV_ANNUAL_BUDGET_MISMATCH", severity: "WARNING", status: "OPEN", datasetId: current.id, sourceType: "REV", rowId: after?.id ?? before?.id ?? "TOTAL", sourceRow: after?.sourceRow ?? 0, localityId, localityName: name, fieldId: field, sourceCell: b?.provenance.cell ?? "", sourceCells: { baseline: a?.provenance.cell ?? "", current: b?.provenance.cell ?? "" }, observed: y?.toString() ?? null, expected: x?.toString() ?? null, delta, explanation: name + " \u2013 " + labels[field] + ": m\u1ED1c " + baseline.sourceFilename + " (" + (a?.provenance.cell ?? "kh\xF4ng c\xF3 \xF4") + ") = " + oldText + "; ngu\u1ED3n m\u1EDBi " + current.sourceFilename + " (" + (b?.provenance.cell ?? "kh\xF4ng c\xF3 \xF4") + ") = " + newText + " tri\u1EC7u \u0111\u1ED3ng" + (delta !== null ? "; ch\xEAnh " + delta + " tri\u1EC7u \u0111\u1ED3ng" : "") + ". Gi\u1EEF m\u1ED1c d\u1EF1 to\xE1n n\u0103m; kh\xF4ng s\u1EEDa d\u1EEF li\u1EC7u g\u1ED1c." });
+    }
+    return out;
   }
 
   // src/core/indicators.ts
@@ -8444,6 +8494,7 @@ code {
           const pinned = workspace.datasets.find((d) => d.id === s.disbInitialPlan24DatasetId);
           if (requiresInitialPlan24(current) && (!pinned || pinned.asOfDate === "2026-11-24")) s.disbInitialPlan24DatasetId = resolveInitialPlan24(workspace, current, s.disbInitialPlan24DatasetId)?.id;
         }
+        s.revAnnualBudgetDatasetId = resolveRevAnnualBudget(workspace, workspace.datasets.find((d) => d.id === s.dataBindings.REV), s.revAnnualBudgetDatasetId)?.id;
         if (!s.benchmarkBindings) s.benchmarkBindings = {};
         if (!Array.isArray(s.overrides)) s.overrides = [];
         const rawRules = s.comparisonRules || {};
@@ -8593,6 +8644,7 @@ code {
       templateRows,
       dataBindings: bindings,
       disbInitialPlan24DatasetId: resolveInitialPlan24(workspace, boundDisb)?.id,
+      revAnnualBudgetDatasetId: resolveRevAnnualBudget(workspace, boundRev)?.id,
       allowEmptySources: Boolean(
         params.inheritEmptySources || params.exactBindings && (!bindings.DISB || !bindings.REV || !bindings.GPMB)
       ),
@@ -8796,6 +8848,7 @@ code {
       throw new Error(`Dataset ${newDatasetId} of type ${sourceType} not found`);
     }
     session.dataBindings[sourceType] = newDatasetId;
+    if (sourceType === "REV") session.revAnnualBudgetDatasetId = resolveRevAnnualBudget(workspace, ds, session.revAnnualBudgetDatasetId)?.id;
     if (sourceType === "DISB" && requiresInitialPlan24(ds)) {
       const pinned = workspace.datasets.find((d) => d.id === session.disbInitialPlan24DatasetId);
       if (!pinned || pinned.asOfDate === "2026-11-24" || disbScope(pinned) !== disbScope(ds)) delete session.disbInitialPlan24DatasetId;
@@ -8856,7 +8909,7 @@ code {
       throw new Error("Ng\xE0y ch\u1ED1t ph\u1EA3i c\xF3 \u0111\u1ECBnh d\u1EA1ng YYYY-MM-DD h\u1EE3p l\u1EC7.");
     }
     const sharedByOtherSession = workspace.sessions.some(
-      (s) => s.id !== sessionId && (s.dataBindings.DISB === datasetId || s.dataBindings.REV === datasetId || s.dataBindings.GPMB === datasetId || s.disbInitialPlan24DatasetId === datasetId)
+      (s) => s.id !== sessionId && (s.dataBindings.DISB === datasetId || s.dataBindings.REV === datasetId || s.dataBindings.GPMB === datasetId || s.disbInitialPlan24DatasetId === datasetId || s.revAnnualBudgetDatasetId === datasetId)
     );
     let targetDs = sourceDs;
     if (sharedByOtherSession && (sourceDs.sourceType === "DISB" || sourceDs.sourceType === "REV" || sourceDs.sourceType === "GPMB")) {
@@ -8878,6 +8931,7 @@ code {
     targetDs.issues = targetDs.issues.filter((i) => i.ruleId !== "MISSING_CONFIRMED_AS_OF_DATE");
     updateConfirmedPeriodMetadata(targetDs);
     assessSourceHistory(targetDs, workspace);
+    if (targetDs.sourceType === "REV") session.revAnnualBudgetDatasetId = resolveRevAnnualBudget(workspace, targetDs, session.revAnnualBudgetDatasetId)?.id;
     if (targetDs.sourceType === "DISB" && requiresInitialPlan24(targetDs) && !session.disbInitialPlan24DatasetId) session.disbInitialPlan24DatasetId = resolveInitialPlan24(workspace, targetDs)?.id;
     syncSessionBenchmarkBindingForDataset(workspace, session, targetDs);
     session.sessionRevision += 1;
@@ -8963,9 +9017,11 @@ code {
     if (!session || !session.dataBindings) return {};
     const current = workspace.datasets.find((d) => d.id === session.dataBindings.DISB && d.sourceType === "DISB");
     const initialPlan = resolveInitialPlan24(workspace, current, session.disbInitialPlan24DatasetId);
+    const rev2 = workspace.datasets.find((d) => d.id === session.dataBindings.REV && d.sourceType === "REV");
     return {
       DISB_INITIAL_PLAN_24: initialPlan,
-      REV: session.dataBindings.REV ? workspace.datasets.find((d) => d.id === session.dataBindings.REV) : void 0,
+      REV: rev2,
+      REV_ANNUAL_BUDGET: resolveRevAnnualBudget(workspace, rev2, session.revAnnualBudgetDatasetId),
       DISB: current,
       GPMB: session.dataBindings.GPMB ? workspace.datasets.find((d) => d.id === session.dataBindings.GPMB) : void 0
     };
@@ -11930,6 +11986,9 @@ code {
       excludeUnplanned251163 = false,
       naiveExcludeZeroDenominatorForTestOnly = false
     } = params;
+    const budget = dataset.sourceType === "REV" && isRevAnnualField(denominatorField) ? params.annualBudgetDataset : void 0;
+    const denDataset = budget ?? dataset;
+    const budgetRecords = budget ? new Map(budget.records.map((r) => [r.localityId, r])) : void 0;
     const expectedCount = baselineLocalities.length || 114;
     if (dataset.sourceType === "DISB" && scopeType === "CITY_TOTAL_OFFICIAL" && dataset.citySummaryRecord) {
       const cityRec = dataset.citySummaryRecord;
@@ -12131,8 +12190,13 @@ code {
     }
     for (const rec of candidateRecords) {
       const numCell = rec.metrics[numeratorField];
-      const denCell = rec.metrics[denominatorField];
-      if (!numCell || !denCell) continue;
+      const denCell = budgetRecords ? budgetRecords.get(rec.localityId)?.metrics[denominatorField] : rec.metrics[denominatorField];
+      if (!numCell || !denCell) {
+        excludedRecordIds.push(rec.id);
+        exclusions.push({ recordId: rec.id, affectedOperand: !numCell ? "numerator" : "denominator", reasonCode: "MISSING_INPUT", explanation: "Thi\u1EBFu to\xE1n h\u1EA1ng ngu\u1ED3n; kh\xF4ng t\xEDnh t\u1EF7 l\u1EC7, kh\xF4ng thay d\u1EF1 to\xE1n m\u1ED1c b\u1EB1ng s\u1ED1 ngu\u1ED3n m\u1EDBi." });
+        if (budget && !denCell) coverageDetails.push({ localityId: rec.localityId, localityName: rec.localityName, sourceDatasetId: budget.id, sourceType: "REV", fieldId: denominatorField, status: "FIELD_MISSING", reason: "Thi\u1EBFu d\u1EF1 to\xE1n n\u0103m \u1EDF ngu\u1ED3n m\u1ED1c." });
+        continue;
+      }
       if (dataset.sourceType === "GPMB" && numeratorField === "gpmb_recorded_area") {
         const dValid = denCell.state === "VALUE" || denCell.state === "ZERO";
         const iValid = numCell.state === "VALUE" || numCell.state === "ZERO";
@@ -12219,7 +12283,7 @@ code {
           numeratorExactDecimal: numDec.toString(),
           denominatorExactDecimal: "0",
           numeratorSource: makeSourceCellRef(dataset, numCell),
-          denominatorSource: makeSourceCellRef(dataset, denCell)
+          denominatorSource: makeSourceCellRef(denDataset, denCell)
         });
       }
       numSum = numSum.plus(numDec);
@@ -12227,7 +12291,7 @@ code {
       includedRecordIds.push(rec.id);
       sourceRefs.push(
         makeSourceCellRef(dataset, numCell),
-        makeSourceCellRef(dataset, denCell)
+        makeSourceCellRef(denDataset, denCell)
       );
     }
     let exactRatio = null;
@@ -12265,7 +12329,7 @@ code {
       formula: {
         formulaId: dataset.sourceType === "GPMB" ? "GPMB_RECORDED_AREA_RATIO_BENCHMARK" : "BENCHMARK_RATIO_OF_SUMS_R04",
         formulaVersion: "2.2",
-        readableExpression: `SUM(${numeratorField}) / SUM(${denominatorField}) * 100 (${scopeLabel})`,
+        readableExpression: `SUM(${numeratorField}) / SUM(${denominatorField}) * 100 (${scopeLabel})${budget && budget.id !== dataset.id ? " \u2014 thu k\u1EF3 hi\u1EC7n h\xE0nh / d\u1EF1 to\xE1n n\u0103m t\u1EEB ngu\u1ED3n m\u1ED1c " + budget.sourceFilename : ""}`,
         expressionTree: {
           op: "MUL",
           lhs: {
@@ -12281,11 +12345,11 @@ code {
       },
       scope: {
         type: scopeType,
-        sourceDatasetIds: [dataset.id],
+        sourceDatasetIds: [.../* @__PURE__ */ new Set([dataset.id, denDataset.id])],
         selectedLocalityIds: selectedLocalityIds ?? [],
         expectedCount,
         matchingPolicyId: "STRICT_NFC_DIACRITICS_V2_2",
-        asOfDates: [dataset.asOfDate || "UNCONFIRMED"]
+        asOfDates: [.../* @__PURE__ */ new Set([dataset.asOfDate || "UNCONFIRMED", denDataset.asOfDate || "UNCONFIRMED"])]
       },
       operands: [
         {
@@ -12351,7 +12415,7 @@ code {
         }
       ],
       quality: {
-        status: qualityStatus,
+        status: budget && excludedRecordIds.length && qualityStatus === "COMPLETE" ? "PARTIAL_AGGREGATE" : qualityStatus,
         warningIds: [],
         missingDeclaredAmount: missingDeclaredAreaSum.gt(0) ? missingDeclaredAreaSum.toString() : void 0,
         coverageRatio: `${presentUnitsCount}/${expectedCount}`
@@ -12359,7 +12423,7 @@ code {
       sourceRefs,
       createdAt: (/* @__PURE__ */ new Date()).toISOString(),
       engineVersion: "2.2.0",
-      datasetHashes: [dataset.workbookSha256]
+      datasetHashes: [.../* @__PURE__ */ new Set([dataset.workbookSha256, denDataset.workbookSha256])]
     };
     return {
       exactPercent,
@@ -12595,7 +12659,7 @@ code {
       (o) => o.indicatorId === indicator.id && o.localityId === locality2.id
     );
     if (indicator.id === "REV_BUDGET_SUMMARY") {
-      const trace = precomputedBenchmarks?.revBudgetSummary ?? computeRevBudgetSummary(datasets.REV, baselineLocalities, moneyUnit, decMoney);
+      const trace = precomputedBenchmarks?.revBudgetSummary ?? computeRevBudgetSummary(datasets.REV_ANNUAL_BUDGET ?? datasets.REV, baselineLocalities, moneyUnit, decMoney);
       return { traceId: trace.traceId, indicatorId: indicator.id, localityId: locality2.id, localityName: locality2.canonicalNameNFC, exactDecimal: trace.result.exactDecimal, numericValueForExcel: null, excelFormatType: "TEXT", displayedText: trace.result.displayedText, unitLabel: trace.result.displayUnit, state: trace.result.state, qualityStatus: trace.quality.status, hasWarning: trace.quality.status !== "COMPLETE", warningCount: trace.quality.status === "COMPLETE" ? 0 : 1, trace };
     }
     if (indicator.id === "DISB_BENCHMARK_RATE") {
@@ -12620,6 +12684,7 @@ code {
         baselineLocalities,
         numeratorField: "actual_total_revenue",
         denominatorField: "annual_total_budget",
+        annualBudgetDataset: datasets.REV_ANNUAL_BUDGET,
         scopeType: isFullCoverage ? "LOCALITIES_FULL_114" : "LOCALITIES_AVAILABLE_N",
         decimals: decPct
       });
@@ -12669,8 +12734,13 @@ code {
       };
     }
     if (indicator.sourceType === "REV") {
-      const rev2 = datasets.REV;
+      const revCurrent = datasets.REV;
+      const revBudget = datasets.REV_ANNUAL_BUDGET ?? revCurrent;
+      const rev2 = isRevAnnualField(indicator.numeratorField) ? revBudget : revCurrent;
       const rec = rev2.records.find((r) => r.localityId === locality2.id);
+      const denDataset = isRevAnnualField(indicator.denominatorField) ? revBudget : rev2;
+      const denRecord = denDataset.records.find((r) => r.localityId === locality2.id);
+      const metric = (field) => isRevAnnualField(field) ? revBudget.records.find((r) => r.localityId === locality2.id)?.metrics[field] : rec?.metrics[field];
       if (!rec) {
         const covDetail = {
           localityId: locality2.id,
@@ -12761,12 +12831,22 @@ code {
       }
       const requiredFields = [indicator.numeratorField, indicator.denominatorField].filter((x) => Boolean(x));
       const invalidField = requiredFields.find((field) => {
-        const m = rec.metrics[field];
+        const m = metric(field);
         return !m || m.state !== "VALUE" && m.state !== "ZERO" || m.normalizedDecimal === null;
       });
-      if (invalidField && rec.metrics[invalidField]) {
-        const bad = rec.metrics[invalidField];
-        const sourceTrace = buildSourceValueTrace(rev2, rec, invalidField);
+      if (invalidField && !metric(invalidField)) {
+        const trace2 = buildSourceValueTrace(rev2, rec, Object.keys(rec.metrics)[0]);
+        const traceId2 = "TRACE_" + indicator.id + "_" + locality2.id + "_MISSING_ANNUAL";
+        const text = "Ch\u01B0a c\xF3 s\u1ED1 li\u1EC7u";
+        const source = isRevAnnualField(invalidField) ? revBudget : rev2;
+        const missing = { ...trace2, traceId: traceId2, indicatorId: indicator.id, resultKind: "CALCULATED", result: { exactDecimal: null, displayedText: text, canonicalUnit: indicator.displayUnit, displayUnit: indicator.displayUnit, state: "MISSING" }, formula: { ...trace2.formula, formulaId: indicator.id, readableExpression: "Thi\u1EBFu tr\u01B0\u1EDDng " + invalidField + " trong ngu\u1ED3n " + source.sourceFilename, method: "INVALID_OR_MISSING_INPUT" }, scope: { ...trace2.scope, sourceDatasetIds: [source.id], asOfDates: [source.asOfDate] }, operands: [], population: { eligibleCount: 1, includedCount: 0, excludedCount: 1, missingCount: 1, includedRecordIds: [], excludedRecordIds: [rec.id] }, coverageDetails: [{ localityId: locality2.id, localityName: locality2.canonicalNameNFC, sourceDatasetId: source.id, sourceType: "REV", fieldId: invalidField, status: "FIELD_MISSING", reason: "Thi\u1EBFu s\u1ED1 li\u1EC7u ngu\u1ED3n; kh\xF4ng thay b\u1EB1ng 0." }], exclusions: [{ recordId: rec.id, affectedOperand: invalidField, reasonCode: "MISSING_INPUT", explanation: "Kh\xF4ng thay d\u1EF1 to\xE1n m\u1ED1c b\u1EB1ng d\u1EF1 to\xE1n m\u1EDBi." }], steps: [], quality: { status: "INSUFFICIENT_COMPONENTS", warningIds: [] }, sourceRefs: [], datasetHashes: [source.workbookSha256] };
+        return { traceId: traceId2, indicatorId: indicator.id, localityId: locality2.id, localityName: locality2.canonicalNameNFC, exactDecimal: null, numericValueForExcel: null, excelFormatType: "TEXT", displayedText: text, unitLabel: "", state: "MISSING", qualityStatus: "INSUFFICIENT_COMPONENTS", hasWarning: true, warningCount: 1, trace: missing };
+      }
+      if (invalidField && metric(invalidField)) {
+        const bad = metric(invalidField);
+        const badDataset = isRevAnnualField(invalidField) ? revBudget : rev2;
+        const badRecord = badDataset.records.find((r) => r.localityId === locality2.id);
+        const sourceTrace = buildSourceValueTrace(badDataset, badRecord, invalidField);
         const qualityStatus2 = bad.state === "FORMULA_ERROR" || bad.state === "INVALID" ? "SOURCE_ERROR" : "INSUFFICIENT_COMPONENTS";
         const displayedText2 = bad.state === "FORMULA_ERROR" ? "L\u1ED7i c\xF4ng th\u1EE9c ngu\u1ED3n" : "Ch\u01B0a c\xF3 s\u1ED1 li\u1EC7u";
         const traceId2 = "TRACE_" + indicator.id + "_" + locality2.id + "_" + rev2.id + "_INVALID_INPUT";
@@ -12893,9 +12973,9 @@ code {
         };
       }
       const numCell = rec.metrics[indicator.numeratorField];
-      const denCell = rec.metrics[indicator.denominatorField];
+      const denCell = denRecord.metrics[indicator.denominatorField];
       const numRef = makeSourceCellRef(rev2, numCell);
-      const denRef = makeSourceCellRef(rev2, denCell);
+      const denRef = makeSourceCellRef(denDataset, denCell);
       const numDec = new decimal_default(numCell.normalizedDecimal || "0");
       const denDec = new decimal_default(denCell.normalizedDecimal || "0");
       const traceId = `TRACE_${indicator.id}_${locality2.id}_${rev2.id}`;
@@ -12917,14 +12997,14 @@ code {
         coverageDetails.push({
           localityId: locality2.id,
           localityName: locality2.canonicalNameNFC,
-          sourceDatasetId: rev2.id,
+          sourceDatasetId: denDataset.id,
           sourceType: "REV",
           fieldId: indicator.denominatorField,
           status: "ZERO_VALID",
           reason: `M\u1EABu s\u1ED1 ${denRef.address}=0 h\u1EE3p l\u1EC7, t\u1EED s\u1ED1 ${numRef.address}=${numDec.toString()} tri\u1EC7u \u0111\u1ED3ng. C\u1EA5p \u0111\u1ECBa ph\u01B0\u01A1ng hi\u1EC3n th\u1ECB "${displayedText}", nh\u01B0ng khi t\xEDnh benchmark t\u1ED5ng/t\u1ED5ng v\u1EABn \u0111\xF3ng g\xF3p ${numDec.toString()} tri\u1EC7u v\xE0o t\u1EED s\u1ED1 (R04).`,
-          sourceSheet: rev2.sourceSheet,
+          sourceSheet: denDataset.sourceSheet,
           sourceCell: denRef.address,
-          asOfDate: rev2.asOfDate || "UNCONFIRMED",
+          asOfDate: denDataset.asOfDate || "UNCONFIRMED",
           impactOnComputation: "Kh\xF4ng chia cho 0 \u1EDF c\u1EA5p x\xE3; v\u1EABn c\u1ED9ng v\xE0o t\u1ED5ng t\u1EED s\u1ED1 c\u1EE7a m\u1ED1c chung."
         });
       } else {
@@ -12948,7 +13028,7 @@ code {
         formula: {
           formulaId: indicator.id,
           formulaVersion: "2.2",
-          readableExpression: `${numRef.address} / ${denRef.address} * 100`,
+          readableExpression: `${numRef.address} / ${denRef.address} * 100${denDataset.id !== rev2.id ? " \u2014 thu k\u1EF3 hi\u1EC7n h\xE0nh / d\u1EF1 to\xE1n n\u0103m ngu\u1ED3n m\u1ED1c " + denDataset.sourceFilename : ""}`,
           expressionTree: { op: "MUL", lhs: { op: "DIV", num: numRef.address, den: denRef.address }, rhs: 100 },
           method: "LOCALITY_RATIO",
           roundingPolicy: `ROUND_HALF_UP_${decPct}`,
@@ -12956,10 +13036,10 @@ code {
         },
         scope: {
           type: "SINGLE_LOCALITY",
-          sourceDatasetIds: [rev2.id],
+          sourceDatasetIds: [.../* @__PURE__ */ new Set([rev2.id, denDataset.id])],
           selectedLocalityIds: [locality2.id],
           matchingPolicyId: "STRICT_NFC_DIACRITICS_V2_2",
-          asOfDates: [rev2.asOfDate || "UNCONFIRMED"]
+          asOfDates: [.../* @__PURE__ */ new Set([rev2.asOfDate || "UNCONFIRMED", denDataset.asOfDate || "UNCONFIRMED"])]
         },
         operands: [
           {
@@ -13006,7 +13086,7 @@ code {
         sourceRefs: [numRef, denRef],
         createdAt: (/* @__PURE__ */ new Date()).toISOString(),
         engineVersion: "2.2.0",
-        datasetHashes: [rev2.workbookSha256]
+        datasetHashes: [.../* @__PURE__ */ new Set([rev2.workbookSha256, denDataset.workbookSha256])]
       };
       return {
         traceId,
@@ -14319,6 +14399,7 @@ code {
       baselineLocalities,
       numeratorField: "actual_total_revenue",
       denominatorField: "annual_total_budget",
+      annualBudgetDataset: datasets.REV_ANNUAL_BUDGET,
       scopeType: baselineLocalities.length > 0 && datasets.REV.unitCount >= baselineLocalities.length ? "LOCALITIES_FULL_114" : "LOCALITIES_AVAILABLE_N",
       decimals: decPct
     }) : void 0;
@@ -14330,6 +14411,7 @@ code {
       baselineLocalities,
       numeratorField: "actual_land_revenue",
       denominatorField: "annual_land_budget",
+      annualBudgetDataset: datasets.REV_ANNUAL_BUDGET,
       scopeType: "LOCALITIES_AVAILABLE_N",
       decimals: decPct
     }) : void 0;
@@ -14379,7 +14461,7 @@ code {
         selectedGroupGpmbRate.trace
       );
     const selectedLocalities = session.selectedLocalityIds.map((id) => baselineLocalities.find((l) => l.id === id)).filter((l) => Boolean(l));
-    const revBudgetSummary = computeRevBudgetSummary(datasets.REV, baselineLocalities, session.settings.moneyUnit, decMoney);
+    const revBudgetSummary = computeRevBudgetSummary(datasets.REV_ANNUAL_BUDGET ?? datasets.REV, baselineLocalities, session.settings.moneyUnit, decMoney);
     const sortedTemplateRows = [...session.templateRows].filter((r) => {
       if (!r.visible) return false;
       if (!session.settings.showBenchmarkRows && (r.indicatorId === "DISB_BENCHMARK_RATE" || r.indicatorId === "GPMB_BENCHMARK_AREA_RATE")) {
@@ -14455,6 +14537,7 @@ code {
     if (summaryIndex > 0) evalRowConfigs.unshift(...evalRowConfigs.splice(summaryIndex, 1));
     let stt2 = 0;
     evalRowConfigs = evalRowConfigs.map((r) => ({ ...r, sttLabel: /^\d+$/.test(r.sttLabel) ? String(++stt2) : r.sttLabel }));
+    const annualIssues = compareRevAnnualBudgets(datasets.REV, datasets.REV_ANNUAL_BUDGET);
     const rows = [];
     for (const rowCfg of evalRowConfigs) {
       const ind = DEFAULT_INDICATORS[rowCfg.indicatorId];
@@ -14475,6 +14558,16 @@ code {
             gpmbRateBenchmark
           }
         });
+        if (annualIssues.length && ind.sourceType === "REV") {
+          const field = ind.id === "REV_BUDGET_SUMMARY" || ind.id === "REV_BENCHMARK_RATE" ? "annual_total_budget" : isRevAnnualField(ind.numeratorField) ? ind.numeratorField : isRevAnnualField(ind.denominatorField) ? ind.denominatorField : void 0;
+          const common = ind.id === "REV_BUDGET_SUMMARY" || ind.id === "REV_BENCHMARK_RATE";
+          const warnings = field ? annualIssues.filter((x) => x.fieldId === field && (common || x.localityId === loc.id)) : [];
+          if (warnings.length) {
+            evaluated.hasWarning = true;
+            evaluated.warningCount += warnings.length;
+            evaluated.trace.quality.warningIds = [.../* @__PURE__ */ new Set([...evaluated.trace.quality.warningIds, ...warnings.map((x) => x.id)])];
+          }
+        }
         cellsByLocalityId[loc.id] = evaluated;
         tracesById.set(evaluated.trace.traceId, evaluated.trace);
       }
@@ -14485,7 +14578,7 @@ code {
       });
     }
     const selectedSet = new Set(session.selectedLocalityIds);
-    const sessionIssues = [];
+    const sessionIssues = annualIssues;
     for (const ds of [datasets.DISB, datasets.REV, datasets.GPMB]) {
       if (!ds || !Array.isArray(ds.issues)) continue;
       for (const iss of ds.issues) {
@@ -14734,7 +14827,7 @@ code {
   function filterWarningsForSession(allIssues, selectedLocalityIds, severityFilter = "ALL", ruleFilter = "ALL") {
     const selectedSet = new Set(selectedLocalityIds);
     return allIssues.filter((iss) => {
-      if (iss.localityId !== "ALL" && !selectedSet.has(iss.localityId)) {
+      if (iss.ruleId !== "REV_ANNUAL_BUDGET_MISMATCH" && iss.localityId !== "ALL" && !selectedSet.has(iss.localityId)) {
         return false;
       }
       if (severityFilter !== "ALL" && iss.severity !== severityFilter) {
@@ -16930,8 +17023,20 @@ ${session.settings.subtitle}`,
         }
       ]);
     }
+    for (const issue of evaluated.sessionIssues.filter((i) => i.ruleId === "REV_ANNUAL_BUDGET_MISMATCH")) {
+      sheet2Rows.push([
+        { type: "s", value: issue.localityName, styleIndex: ST.TEXT_LEFT_MID },
+        { type: "s", value: "REV", styleIndex: ST.PRIMARY_TEXT_CENTER },
+        { type: "s", value: issue.fieldId, styleIndex: ST.TEXT_LEFT_MID },
+        { type: "s", value: "WARNING", styleIndex: ST.PRIMARY_TEXT_CENTER },
+        { type: "s", value: (issue.sourceCells?.baseline || "") + " \u2192 " + (issue.sourceCells?.current || ""), styleIndex: ST.TEXT_LEFT_MID },
+        { type: "s", value: issue.explanation, styleIndex: ST.TEXT_LEFT_MID },
+        { type: "s", value: datasets.REV?.asOfDate || "", styleIndex: ST.PRIMARY_TEXT_CENTER },
+        { type: "s", value: "Gi\u1EEF d\u1EF1 to\xE1n n\u0103m ngu\u1ED3n m\u1ED1c; kh\xF4ng t\u1EF1 c\u1EADp nh\u1EADt.", styleIndex: ST.TEXT_LEFT_MID }
+      ]);
+    }
     sheet2Rows.push([]);
-    for (const kind of ["REV", "DISB", "GPMB", "DISB_INITIAL_PLAN_24"]) {
+    for (const kind of ["REV", "DISB", "GPMB", "DISB_INITIAL_PLAN_24", "REV_ANNUAL_BUDGET"]) {
       const ds = datasets[kind];
       if (!ds) continue;
       sheet2Rows.push([
@@ -16942,7 +17047,7 @@ ${session.settings.subtitle}`,
         { type: "s", value: ds.sourceFilename, styleIndex: ST.TEXT_LEFT_MID },
         { type: "s", value: `Ph\u1EA1m vi ${ds.unitCount ?? 0}/${baselineLocalities.length} \u0111\u1ECBa ph\u01B0\u01A1ng; ${ds.periodLabel || "K\u1EF3 theo ngu\u1ED3n"}`, styleIndex: ST.TEXT_LEFT_MID },
         { type: "s", value: ds.asOfDate || "Ch\u01B0a x\xE1c nh\u1EADn", styleIndex: ST.PRIMARY_TEXT_CENTER },
-        { type: "s", value: kind === "GPMB" ? "SUM(I ghi nh\u1EADn)/SUM(D); kh\xF4ng b\xECnh qu\xE2n t\u1EF7 l\u1EC7 d\u1EF1 \xE1n" : kind === "DISB_INITIAL_PLAN_24" ? "Ch\u1EC9 l\u1EA5y v\u1ED1n giao \u0111\u1EA7u n\u0103m c\u1ED1 \u0111\u1ECBnh; kh\xF4ng thay k\u1EBF ho\u1EA1ch hi\u1EC7n h\xE0nh, gi\u1EA3i ng\xE2n ho\u1EB7c t\u1EF7 l\u1EC7 c\u1EE7a ngu\u1ED3n DISB" : "Ph\xE9p t\xEDnh theo tr\u01B0\u1EDDng ngu\u1ED3n \u0111\xE3 x\xE1c minh; xem Nh\u1EADt k\xFD ph\xE9p t\xEDnh", styleIndex: ST.TEXT_LEFT_MID }
+        { type: "s", value: kind === "GPMB" ? "SUM(I ghi nh\u1EADn)/SUM(D); kh\xF4ng b\xECnh qu\xE2n t\u1EF7 l\u1EC7 d\u1EF1 \xE1n" : kind === "DISB_INITIAL_PLAN_24" ? "Ch\u1EC9 l\u1EA5y v\u1ED1n giao \u0111\u1EA7u n\u0103m c\u1ED1 \u0111\u1ECBnh; kh\xF4ng thay k\u1EBF ho\u1EA1ch hi\u1EC7n h\xE0nh, gi\u1EA3i ng\xE2n ho\u1EB7c t\u1EF7 l\u1EC7 c\u1EE7a ngu\u1ED3n DISB" : kind === "REV_ANNUAL_BUDGET" ? "D\u1EF1 to\xE1n n\u0103m c\u1ED1 \u0111\u1ECBnh; thu th\u1EF1c hi\u1EC7n v\xE0 k\u1EBF ho\u1EA1ch k\u1EF3 t\u1EEB REV hi\u1EC7n h\xE0nh" : "Ph\xE9p t\xEDnh theo tr\u01B0\u1EDDng ngu\u1ED3n \u0111\xE3 x\xE1c minh; xem Nh\u1EADt k\xFD ph\xE9p t\xEDnh", styleIndex: ST.TEXT_LEFT_MID }
       ]);
     }
     const sheet2Xml = buildWorksheetXml({
@@ -17897,9 +18002,10 @@ ${page2}`;
       sanitizeWorkspace(this.workspace);
       const hasDisb = this.workspace.datasets.some((d) => d.sourceType === "DISB");
       const hasRev = this.workspace.datasets.some((d) => d.sourceType === "REV");
+      const hasRevAnnualReference = this.workspace.datasets.some((d) => d.sourceType === "REV" && d.workbookSha256 === REFERENCE_SHA.REV && d.asOfDate?.slice(0, 4) === "2026" && hasTrustedSourceDate(d) && !sourceMappingProblem(d));
       const hasGpmb = this.workspace.datasets.some((d) => d.sourceType === "GPMB");
       const needsLocalities = this.workspace.localities.length === 0;
-      if ((!hasDisb || !hasRev || !hasGpmb || needsLocalities) && typeof window !== "undefined" && window.__EMBEDDED_REFERENCE_FIXTURES__) {
+      if ((!hasDisb || !hasRev || !hasRevAnnualReference || !hasGpmb || needsLocalities) && typeof window !== "undefined" && window.__EMBEDDED_REFERENCE_FIXTURES__) {
         const fixtures = window.__EMBEDDED_REFERENCE_FIXTURES__;
         if (!hasDisb || needsLocalities) {
           const disbBytes = base64ToUint8Array(fixtures.DISB_B64);
@@ -17913,7 +18019,7 @@ ${page2}`;
             this.workspace.localities = localities;
           }
         }
-        if (!hasRev) {
+        if (!hasRev || !hasRevAnnualReference) {
           const revBytes = base64ToUint8Array(fixtures.REV_B64);
           const { dataset: revDs } = importRevenueWorkbook(
             revBytes,
@@ -18144,9 +18250,10 @@ ${page2}`;
             const dataset = registerDatasetInWorkspace(this.workspace, parsed);
             rebindSessionDataset(this.workspace, activeSession.id, "REV", dataset.id);
             this.triggerAutosave();
+            const annualIssues = compareRevAnnualBudgets(dataset, resolveSessionDatasets(this.workspace, activeSession).REV_ANNUAL_BUDGET);
             this.setStatus(
-              `\u0110\xE3 c\u1EADp nh\u1EADt ngu\u1ED3n Thu NSNN "${filename}" cho ri\xEAng phi\xEAn "${activeSession.name}" (${dataset.unitCount} \u0110P, ch\u1ED1t ${formatVnDate(dataset.asOfDate) || "ch\u01B0a r\xF5"}).`,
-              dataset.asOfStatus === "REQUIRES_USER_CONFIRMATION" ? "warning" : "success"
+              `\u0110\xE3 c\u1EADp nh\u1EADt ngu\u1ED3n Thu NSNN "${filename}" cho ri\xEAng phi\xEAn "${activeSession.name}" (${dataset.unitCount} \u0110P, ch\u1ED1t ${formatVnDate(dataset.asOfDate) || "ch\u01B0a r\xF5"}).` + (annualIssues.length ? " C\u1EA3nh b\xE1o: " + annualIssues.length + " ch\xEAnh l\u1EC7ch/thi\u1EBFu d\u1EF1 to\xE1n n\u0103m; gi\u1EEF s\u1ED1 m\u1ED1c c\u0169. Xem Kh\u1ED1i 1 v\xE0 C\u1EA3nh b\xE1o." : ""),
+              dataset.asOfStatus === "REQUIRES_USER_CONFIRMATION" || annualIssues.length ? "warning" : "success"
             );
             return;
           }
@@ -18597,9 +18704,15 @@ ${page2}`;
           const baseline = datasets.DISB_INITIAL_PLAN_24;
           const available = baseline ? ds.records.filter((r) => initialPlan24Value(baseline, r.localityId)).length : 0;
           metaHtml += baseline ? '<div class="muted-xs">M\u1ED1c v\u1ED1n giao \u0111\u1EA7u n\u0103m c\u1ED1 \u0111\u1ECBnh 22/11: ' + escapeHtmlUi(baseline.sourceFilename) + " \xB7 " + available + "/" + ds.unitCount + " \u0111\u1ECBa ph\u01B0\u01A1ng c\xF3 s\u1ED1 li\u1EC7u \u0111\u1EA7u n\u0103m.</div>" + (available < ds.unitCount ? '<div class="latest-source-warning">Thi\u1EBFu m\u1ED1c \u0111\u1EA7u n\u0103m m\u1ED9t s\u1ED1 \u0111\u1ECBa ph\u01B0\u01A1ng; kh\xF4ng t\xEDnh t\u0103ng/gi\u1EA3m cho c\xE1c \u0111\u1ECBa ph\u01B0\u01A1ng \u0111\xF3.</div>' : "") : '<div class="latest-source-warning">Ch\u01B0a c\xF3 m\u1ED1c giao v\u1ED1n \u0111\u1EA7u n\u0103m 22/11/2026 h\u1EE3p l\u1EC7 v\xE0 c\xF9ng ph\u1EA1m vi (ho\u1EB7c c\xF3 nhi\u1EC1u phi\xEAn b\u1EA3n ch\u01B0a ch\u1ECDn). V\u1EABn hi\u1EC7n k\u1EBF ho\u1EA1ch cu\u1ED1i c\xF9ng; kh\xF4ng d\xF9ng C th\xE1ng 11 ho\u1EB7c file th\xE1ng 10 \u0111\u1EC3 suy di\u1EC5n ch\xEAnh l\u1EC7ch.</div>';
-          const eligible = this.workspace.datasets.filter((d) => !initialPlan24Problem(d, ds));
-          if (eligible.length) metaHtml += '<div class="session-source-picker-row"><select class="select-initial-plan-24" title="Ch\u1ECDn ngu\u1ED3n v\u1ED1n \u0111\u1EA7u n\u0103m 22/11 ri\xEAng cho phi\xEAn"><option value="">-- Ch\u1ECDn m\u1ED1c 22/11 --</option>' + eligible.map((d) => '<option value="' + escapeHtmlUi(d.id) + '" ' + (d.id === baseline?.id ? "selected" : "") + ">" + escapeHtmlUi(d.sourceFilename) + "</option>").join("") + "</select></div>";
+          const eligible2 = this.workspace.datasets.filter((d) => !initialPlan24Problem(d, ds));
+          if (eligible2.length) metaHtml += '<div class="session-source-picker-row"><select class="select-initial-plan-24" title="Ch\u1ECDn ngu\u1ED3n v\u1ED1n \u0111\u1EA7u n\u0103m 22/11 ri\xEAng cho phi\xEAn"><option value="">-- Ch\u1ECDn m\u1ED1c 22/11 --</option>' + eligible2.map((d) => '<option value="' + escapeHtmlUi(d.id) + '" ' + (d.id === baseline?.id ? "selected" : "") + ">" + escapeHtmlUi(d.sourceFilename) + "</option>").join("") + "</select></div>";
           metaHtml += '<label class="btn btn-xs btn-outline-primary btn-slot-upload">N\u1EA1p file m\u1ED1c 22/11<input type="file" class="input-slot-xlsx" data-slot-type="DISB" data-initial-plan-24="true" accept=".xlsx,.csv" style="display:none"/></label>';
+        }
+        if (type === "REV" && ds) {
+          const annual = datasets.REV_ANNUAL_BUDGET;
+          const issues = compareRevAnnualBudgets(ds, annual);
+          metaHtml += annual ? '<div class="muted-xs">D\u1EF1 to\xE1n n\u0103m c\u1ED1 \u0111\u1ECBnh: ' + escapeHtmlUi(annual.sourceFilename) + " (" + escapeHtmlUi(annual.asOfDate.slice(0, 4)) + "). Thu th\u1EF1c hi\u1EC7n v\xE0 k\u1EBF ho\u1EA1ch k\u1EF3 l\u1EA5y ngu\u1ED3n hi\u1EC7n h\xE0nh.</div>" : '<div class="latest-source-warning">Ch\u01B0a x\xE1c \u0111\u1ECBnh ngu\u1ED3n m\u1ED1c d\u1EF1 to\xE1n n\u0103m h\u1EE3p l\u1EC7; hi\u1EC7n d\xF9ng d\u1EF1 to\xE1n c\u1EE7a ngu\u1ED3n \u0111ang g\u1EAFn.</div>';
+          if (issues.length) metaHtml += '<details class="latest-source-warning"><summary>' + issues.length + " ch\xEAnh l\u1EC7ch/thi\u1EBFu d\u1EF1 to\xE1n n\u0103m \u2014 gi\u1EEF s\u1ED1 m\u1ED1c c\u0169</summary>" + issues.map((i) => "<div>" + escapeHtmlUi(i.explanation) + "</div>").join("") + "</details>";
         }
         const validation = ds?.sourceValidation;
         if (ds) {
@@ -19249,6 +19362,7 @@ ${page2}`;
         baselineLocalities: effectiveLocalities,
         numeratorField: "actual_total_revenue",
         denominatorField: "annual_total_budget",
+        annualBudgetDataset: datasets.REV_ANNUAL_BUDGET,
         scopeType: "LOCALITIES_AVAILABLE_N",
         decimals: 2
       }).displayedText : "\u2014";
