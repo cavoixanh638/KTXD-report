@@ -7660,6 +7660,20 @@ code {
 
   // src/core/indicators.ts
   var DEFAULT_INDICATORS = {
+    REV_BUDGET_SUMMARY: {
+      id: "REV_BUDGET_SUMMARY",
+      label: "T\u1ED5ng d\u1EF1 to\xE1n giao thu NSNN cho 114 \u0111\u1ECBa ph\u01B0\u01A1ng",
+      sourceType: "REV",
+      fieldOrFormula: "T\u1ED5ng d\u1EF1 to\xE1n giao thu NSNN c\u1EE7a kh\u1ED1i \u0111\u1ECBa ph\u01B0\u01A1ng; b\xECnh qu\xE2n = t\u1ED5ng / 114",
+      numeratorField: "annual_total_budget",
+      originalUnit: "million_vnd",
+      displayUnit: "text",
+      precision: 2,
+      aggregationPolicy: "MEAN_ABSOLUTE_PER_UNIT",
+      benchmarkPolicy: "Ngu\u1ED3n REV \u0111ang g\u1EAFn; t\u1ED5ng kh\u1ED1i \u0111\u1ECBa ph\u01B0\u01A1ng, kh\xF4ng ph\u1EE5 thu\u1ED9c l\u1EF1a ch\u1ECDn; m\u1EABu s\u1ED1 c\u1ED1 \u0111\u1ECBnh 114",
+      datePolicy: "STRICT_SAME_DATASET_AS_OF_DATE",
+      defaultStt: "1"
+    },
     REV_BUDGET_Y: {
       id: "REV_BUDGET_Y",
       label: "D\u1EF1 to\xE1n thu NSNN giao t\u1EEBng \u0111\u1ECBa ph\u01B0\u01A1ng t\u1EA1i Q\u0110 5055",
@@ -8060,6 +8074,15 @@ code {
   };
   var TEMPLATE_14_ROWS_DEFAULT = [
     {
+      rowNumber: 32,
+      indicatorId: "REV_BUDGET_SUMMARY",
+      sttLabel: "1",
+      customLabel: DEFAULT_INDICATORS.REV_BUDGET_SUMMARY.label,
+      groupName: "I. Thu ng\xE2n s\xE1ch nh\xE0 n\u01B0\u1EDBc",
+      visible: true,
+      order: 0
+    },
+    {
       rowNumber: 3,
       indicatorId: "REV_BUDGET_Y",
       sttLabel: "1",
@@ -8239,7 +8262,11 @@ code {
   function formatRevBenchmarkRowLabel(params) {
     return formatBenchmarkReportLabel({ ...params, indicatorId: "REV_BENCHMARK_RATE" });
   }
-  function reportMainStt(session, baseStt) {
+  function reportMainStt(session, baseStt, rows, hasUncompleted = true) {
+    if (rows && (baseStt === "8" || baseStt === "9")) {
+      const count = rows.filter((r) => r.rowConfig.visible !== false && r.indicator.id !== "DISB_PLAN_VS_AVG_COMMENT" && /^\d+$/.test(r.rowConfig.sttLabel)).length;
+      return String(count + 1 + (baseStt === "9" && hasUncompleted && session.settings.showUncompletedSummaryRow !== false ? 1 : 0));
+    }
     return session.settings.showRevRealizedRow && /^\d+$/.test(baseStt) && Number(baseStt) >= 2 ? String(Number(baseStt) + 1) : baseStt;
   }
   function formatRevRealizedRowLabel(params) {
@@ -8248,10 +8275,10 @@ code {
     return label + (date ? " (\u0111\u1EBFn ng\xE0y " + date + ")" : " (ch\u01B0a x\xE1c nh\u1EADn ng\xE0y ch\u1ED1t)");
   }
   function isSharedReportIndicator(indicatorId) {
-    return indicatorId === "REV_BENCHMARK_RATE" || indicatorId === "DISB_BENCHMARK_RATE" || indicatorId === "GPMB_BENCHMARK_AREA_RATE";
+    return indicatorId === "REV_BUDGET_SUMMARY" || indicatorId === "REV_BENCHMARK_RATE" || indicatorId === "DISB_BENCHMARK_RATE" || indicatorId === "GPMB_BENCHMARK_AREA_RATE";
   }
   function isReportBenchmarkRate(indicatorId) {
-    return isSharedReportIndicator(indicatorId);
+    return indicatorId !== "REV_BUDGET_SUMMARY" && isSharedReportIndicator(indicatorId);
   }
 
   // src/core/sessions.ts
@@ -8403,8 +8430,13 @@ code {
         if (!Array.isArray(s.templateRows) || s.templateRows.length === 0) {
           s.templateRows = TEMPLATE_14_ROWS_DEFAULT.map((r) => ({ ...r }));
         }
+        if (!s.templateRows.some((r) => r.indicatorId === "REV_BUDGET_SUMMARY")) {
+          s.templateRows.unshift({ ...TEMPLATE_14_ROWS_DEFAULT.find((r) => r.indicatorId === "REV_BUDGET_SUMMARY") });
+        }
         if (!Array.isArray(s.indicatorIds)) {
           s.indicatorIds = s.templateRows.map((r) => r.indicatorId);
+        } else if (!s.indicatorIds.includes("REV_BUDGET_SUMMARY")) {
+          s.indicatorIds.unshift("REV_BUDGET_SUMMARY");
         }
         if (!s.dataBindings) s.dataBindings = {};
         {
@@ -12450,6 +12482,82 @@ code {
       trace
     };
   }
+  function computeRevBudgetSummary(rev2, baseline, moneyUnit, decimals) {
+    const expected = 114;
+    const field = "annual_total_budget";
+    const records = rev2?.records ?? [];
+    const refs = [];
+    const ids = [];
+    const coverage = [];
+    const exclusions = [];
+    let sum2 = new decimal_default(0);
+    const valid = (m) => !!m && (m.state === "VALUE" || m.state === "ZERO") && m.unit === "million_vnd" && m.normalizedDecimal !== null && m.normalizedDecimal !== void 0 && Number.isFinite(Number(m.normalizedDecimal)) && Number(m.normalizedDecimal) >= 0;
+    const grouped = /* @__PURE__ */ new Map();
+    for (const rec of records) {
+      const group = grouped.get(rec.localityId) || [];
+      group.push(rec);
+      grouped.set(rec.localityId, group);
+    }
+    for (const [id, group] of grouped) {
+      const rec = group[0], cell = rec.metrics[field];
+      if (group.length === 1 && valid(cell) && rev2) {
+        sum2 = sum2.plus(cell.normalizedDecimal);
+        ids.push(rec.id);
+        refs.push(makeSourceCellRef(rev2, cell));
+      } else {
+        const reason = group.length !== 1 ? "Tr\xF9ng \u0111\u1ECBa ph\u01B0\u01A1ng; kh\xF4ng c\u1ED9ng hai l\u1EA7n." : "D\u1EF1 to\xE1n thi\u1EBFu ho\u1EB7c kh\xF4ng h\u1EE3p l\u1EC7; kh\xF4ng g\xE1n 0.";
+        coverage.push({ localityId: id, localityName: rec.localityName, sourceDatasetId: rev2?.id || "", sourceType: "REV", fieldId: field, status: group.length !== 1 ? "ERROR" : "FIELD_MISSING", reason });
+        exclusions.push({ recordId: rec.id, affectedOperand: field, reasonCode: group.length !== 1 ? "DUPLICATE_IDENTIFIER" : "MISSING_INPUT", explanation: reason });
+      }
+    }
+    for (const loc of baseline) if (!grouped.has(loc.id)) {
+      coverage.push({ localityId: loc.id, localityName: loc.canonicalNameNFC, sourceDatasetId: rev2?.id || "", sourceType: "REV", fieldId: field, status: "NO_LOCALITY_RECORD", reason: "Kh\xF4ng c\xF3 b\u1EA3n ghi d\u1EF1 to\xE1n trong ngu\u1ED3n REV; kh\xF4ng t\u1EF1 g\xE1n 0." });
+      exclusions.push({ recordId: loc.id, affectedOperand: field, reasonCode: "SOURCE_NOT_PRESENT", explanation: "Thi\u1EBFu b\u1EA3n ghi \u0111\u1ECBa ph\u01B0\u01A1ng." });
+    }
+    const official = rev2?.summaryRecord?.metrics[field];
+    const officialValue = valid(official) ? new decimal_default(official.normalizedDecimal) : null;
+    const officialRef = officialValue !== null && rev2 && official ? makeSourceCellRef(rev2, official) : void 0;
+    const total2 = officialValue ?? (ids.length ? sum2 : null);
+    const mismatch = officialValue !== null && ids.length > 0 && !officialValue.minus(sum2).abs().lte("0.000001");
+    const incomplete = ids.length !== expected || coverage.length > 0 || mismatch;
+    const avg = total2?.div(expected) ?? null;
+    const convert = (x) => moneyUnit === "billion" ? millionToBillion(x) : x;
+    const unit = moneyUnit === "billion" ? "t\u1EF7 \u0111\u1ED3ng" : "tri\u1EC7u \u0111\u1ED3ng";
+    const displayUnit = moneyUnit === "billion" ? "billion_vnd" : "million_vnd";
+    const avgDisplay = avg === null ? null : convert(avg);
+    const displayedText = total2 !== null && avgDisplay !== null ? formatVnNumber(convert(total2), decimals) + " " + unit + "; b\xECnh qu\xE2n " + formatVnNumber(avgDisplay, decimals) + " " + unit + "/\u0111\u1ECBa ph\u01B0\u01A1ng" : "Ch\u01B0a c\xF3 s\u1ED1 li\u1EC7u d\u1EF1 to\xE1n";
+    const warningIds = mismatch ? ["REV_BUDGET_TOTAL_MISMATCH"] : [];
+    const state = avgDisplay === null ? "MISSING" : avgDisplay.isZero() ? "ZERO" : "VALUE";
+    const quality = total2 === null ? "INSUFFICIENT_COMPONENTS" : incomplete ? "PARTIAL_AGGREGATE" : "COMPLETE";
+    const totalBasis = officialRef ? "T\u1ED5ng s\u1ED1 theo " + officialRef.sheetName + "!" + officialRef.address : "SUM(d\u1EF1 to\xE1n c\xE1c \u0111\u1ECBa ph\u01B0\u01A1ng c\xF3 s\u1ED1 h\u1EE3p l\u1EC7)";
+    return {
+      traceId: "TRACE_REV_BUDGET_SUMMARY_" + (rev2?.id || "NO_SOURCE"),
+      indicatorId: "REV_BUDGET_SUMMARY",
+      resultKind: "CALCULATED",
+      result: { exactDecimal: avgDisplay?.toString() ?? null, displayedText, canonicalUnit: displayUnit, displayUnit: unit, state },
+      formula: { formulaId: "REV_BUDGET_SUMMARY", formulaVersion: "2.2", readableExpression: totalBasis + "; b\xECnh qu\xE2n = t\u1ED5ng / 114" + (moneyUnit === "billion" ? " / 1000" : "") + (mismatch ? "; C\u1EA3nh b\xE1o: t\u1ED5ng ngu\u1ED3n kh\xE1c t\u1ED5ng c\xE1c d\xF2ng \u0111\u1ECBa ph\u01B0\u01A1ng." : ""), expressionTree: { op: "DIV", lhs: totalBasis, rhs: 114 }, method: "MEAN_ABSOLUTE_PER_UNIT", roundingPolicy: "ROUND_HALF_UP_" + decimals, tolerancePolicy: "EXACT_DECIMAL" },
+      scope: { type: "LOCALITIES_FULL_114", sourceDatasetIds: rev2 ? [rev2.id] : [], selectedLocalityIds: [], expectedCount: expected, matchingPolicyId: "STRICT_NFC_DIACRITICS_V2_2", asOfDates: rev2 ? [rev2.asOfDate] : [] },
+      operands: [
+        { role: "total_budget_million", fieldId: field, exactValue: total2?.toString() ?? null, unit: "million_vnd", state: total2 === null ? "MISSING" : total2.isZero() ? "ZERO" : "VALUE", sources: officialRef ? [officialRef] : refs },
+        { role: "locality_count_fixed", fieldId: "LOCALITY_COUNT_114", exactValue: "114", unit: "localities", state: "VALUE", sources: [] },
+        { role: "sum_available_rows", fieldId: field, exactValue: ids.length ? sum2.toString() : null, unit: "million_vnd", state: ids.length ? sum2.isZero() ? "ZERO" : "VALUE" : "MISSING", sources: refs }
+      ],
+      population: { eligibleCount: expected, includedCount: ids.length, excludedCount: Math.max(0, expected - ids.length), missingCount: Math.max(0, expected - ids.length), includedRecordIds: ids, excludedRecordIds: exclusions.map((e) => e.recordId) },
+      coverageDetails: coverage,
+      exclusions,
+      steps: [
+        { operation: "SUM", inputs: refs.map((r) => r.address), output: ids.length ? sum2.toString() : null, inputUnit: "million_vnd", outputUnit: "million_vnd", reason: "C\u1ED9ng m\u1ED7i \u0111\u1ECBa ph\u01B0\u01A1ng h\u1EE3p l\u1EC7 \u0111\xFAng m\u1ED9t l\u1EA7n, kh\xF4ng c\u1ED9ng d\xF2ng t\u1ED5ng v\xE0o c\xE1c d\xF2ng chi ti\u1EBFt." },
+        { operation: "RECONCILE_TOTAL", inputs: [officialValue?.toString() ?? "MISSING", sum2.toString()], output: total2?.toString() ?? null, inputUnit: "million_vnd", outputUnit: "million_vnd", reason: officialRef ? mismatch ? "T\u1ED5ng s\u1ED1 ch\xEDnh th\u1EE9c \u0111\u01B0\u1EE3c gi\u1EEF nguy\xEAn, kh\xE1c t\u1ED5ng chi ti\u1EBFt; c\u1EA7n ki\u1EC3m tra ngu\u1ED3n." : "D\xF9ng d\xF2ng t\u1ED5ng s\u1ED1 \u0111\xE3 nh\u1EADn di\u1EC7n c\u1EE7a kh\u1ED1i \u0111\u1ECBa ph\u01B0\u01A1ng; \u0111\u1ED1i chi\u1EBFu c\xE1c d\xF2ng chi ti\u1EBFt." : "Kh\xF4ng c\xF3 d\xF2ng t\u1ED5ng h\u1EE3p h\u1EE3p l\u1EC7; ch\u1EC9 c\u1ED9ng c\xE1c d\xF2ng hi\u1EC7n c\xF3, ghi r\xF5 \u0111\u1ED9 ph\u1EE7." },
+        { operation: "DIVIDE_BY_UNIT_COUNT", inputs: [total2?.toString() ?? "MISSING", "114"], output: avg?.toString() ?? null, inputUnit: "million_vnd", outputUnit: "million_vnd", reason: "Chia cho \u0111\xFAng 114, kh\xF4ng chia theo s\u1ED1 \u0111ang ch\u1ECDn hay s\u1ED1 b\u1EA3n ghi ngu\u1ED3n." },
+        { operation: "UNIT_CONVERSION", inputs: [total2?.toString() ?? "MISSING", avg?.toString() ?? "MISSING"], output: avgDisplay?.toString() ?? null, inputUnit: "million_vnd", outputUnit: displayUnit, reason: "Quy \u0111\u1ED5i c\u1EA3 t\u1ED5ng v\xE0 b\xECnh qu\xE2n theo \u0111\u01A1n v\u1ECB hi\u1EC3n th\u1ECB; l\xE0m tr\xF2n ch\u1EC9 khi tr\xECnh b\xE0y." }
+      ],
+      quality: { status: quality, warningIds, coverageRatio: ids.length + "/114" },
+      sourceRefs: officialRef ? [officialRef, ...refs] : refs,
+      createdAt: (/* @__PURE__ */ new Date()).toISOString(),
+      engineVersion: "2.2.0",
+      datasetHashes: rev2 ? [rev2.workbookSha256] : []
+    };
+  }
   function buildBenchmarkReportCell(params) {
     const { bm, indicatorId, locality: locality2, qualityStatus } = params;
     return {
@@ -12486,6 +12594,10 @@ code {
     const manualOverride = session.overrides.find(
       (o) => o.indicatorId === indicator.id && o.localityId === locality2.id
     );
+    if (indicator.id === "REV_BUDGET_SUMMARY") {
+      const trace = precomputedBenchmarks?.revBudgetSummary ?? computeRevBudgetSummary(datasets.REV, baselineLocalities, moneyUnit, decMoney);
+      return { traceId: trace.traceId, indicatorId: indicator.id, localityId: locality2.id, localityName: locality2.canonicalNameNFC, exactDecimal: trace.result.exactDecimal, numericValueForExcel: null, excelFormatType: "TEXT", displayedText: trace.result.displayedText, unitLabel: trace.result.displayUnit, state: trace.result.state, qualityStatus: trace.quality.status, hasWarning: trace.quality.status !== "COMPLETE", warningCount: trace.quality.status === "COMPLETE" ? 0 : 1, trace };
+    }
     if (indicator.id === "DISB_BENCHMARK_RATE") {
       const disb = datasets.DISB;
       const bm = precomputedBenchmarks?.disbRateBenchmark ?? computeBenchmarkRatio({
@@ -14267,6 +14379,7 @@ code {
         selectedGroupGpmbRate.trace
       );
     const selectedLocalities = session.selectedLocalityIds.map((id) => baselineLocalities.find((l) => l.id === id)).filter((l) => Boolean(l));
+    const revBudgetSummary = computeRevBudgetSummary(datasets.REV, baselineLocalities, session.settings.moneyUnit, decMoney);
     const sortedTemplateRows = [...session.templateRows].filter((r) => {
       if (!r.visible) return false;
       if (!session.settings.showBenchmarkRows && (r.indicatorId === "DISB_BENCHMARK_RATE" || r.indicatorId === "GPMB_BENCHMARK_AREA_RATE")) {
@@ -14317,11 +14430,13 @@ code {
       if (revRateIdx >= 0) {
         evalRowConfigs.splice(revRateIdx, 0, revBmConfig);
       } else {
-        evalRowConfigs.unshift(revBmConfig);
+        const budgetIdx = evalRowConfigs.findIndex((r) => r.indicatorId === "REV_BUDGET_Y");
+        const summaryIdx = evalRowConfigs.findIndex((r) => r.indicatorId === "REV_BUDGET_SUMMARY");
+        evalRowConfigs.splice(Math.max(budgetIdx, summaryIdx) + 1, 0, revBmConfig);
       }
     }
     if (session.settings.showRevRealizedRow) {
-      evalRowConfigs = evalRowConfigs.filter((r) => r.indicatorId !== "REV_REALIZED").map((r) => ({ ...r, sttLabel: reportMainStt(session, r.sttLabel) }));
+      evalRowConfigs = evalRowConfigs.filter((r) => r.indicatorId !== "REV_REALIZED");
       const realized = {
         rowNumber: 31,
         indicatorId: "REV_REALIZED",
@@ -14333,8 +14448,13 @@ code {
       };
       const budgetIndex = evalRowConfigs.findIndex((r) => r.indicatorId === "REV_BUDGET_Y");
       const rateIndex = evalRowConfigs.findIndex((r) => r.indicatorId === "REV_BENCHMARK_RATE" || r.indicatorId === "REV_RATE_Y");
-      evalRowConfigs.splice(budgetIndex >= 0 ? budgetIndex + 1 : Math.max(0, rateIndex), 0, realized);
+      const summaryIndex2 = evalRowConfigs.findIndex((r) => r.indicatorId === "REV_BUDGET_SUMMARY");
+      evalRowConfigs.splice(budgetIndex >= 0 ? budgetIndex + 1 : Math.max(summaryIndex2 + 1, rateIndex), 0, realized);
     }
+    const summaryIndex = evalRowConfigs.findIndex((r) => r.indicatorId === "REV_BUDGET_SUMMARY");
+    if (summaryIndex > 0) evalRowConfigs.unshift(...evalRowConfigs.splice(summaryIndex, 1));
+    let stt2 = 0;
+    evalRowConfigs = evalRowConfigs.map((r) => ({ ...r, sttLabel: /^\d+$/.test(r.sttLabel) ? String(++stt2) : r.sttLabel }));
     const rows = [];
     for (const rowCfg of evalRowConfigs) {
       const ind = DEFAULT_INDICATORS[rowCfg.indicatorId];
@@ -14348,6 +14468,7 @@ code {
           baselineLocalities,
           session,
           precomputedBenchmarks: {
+            revBudgetSummary,
             disbPlanAvg,
             disbRateBenchmark,
             revRateBenchmark,
@@ -15532,7 +15653,7 @@ code {
             </td>`;
         }).join("");
         const row8Html = `<tr class="doc-row doc-row-primary doc-row-uncompleted-count" data-row-type="uncompleted-count">
-          <td class="doc-td doc-td-stt" style="vertical-align: top;">${reportMainStt(session, "8")}</td>
+          <td class="doc-td doc-td-stt" style="vertical-align: top;">${reportMainStt(session, "8", displayRows, !!uncompletedRes)}</td>
           <td class="doc-td doc-td-indicator" style="width: ${indWidth}px; max-width: ${indWidth}px; vertical-align: top;">
             <div class="indicator-name-group">
               <span class="indicator-name-text" style="font-weight: 600;">${escapeHtmlUi(
@@ -15584,7 +15705,7 @@ ${subRowHtml}`;
             </td>`;
         }).join("");
         nq11RowHtml = `<tr class="doc-row doc-row-primary doc-row-nq11" data-row-type="nq11">
-          <td class="doc-td doc-td-stt" style="vertical-align: top;">${reportMainStt(session, "9")}</td>
+          <td class="doc-td doc-td-stt" style="vertical-align: top;">${reportMainStt(session, "9", displayRows, !!uncompletedRes)}</td>
           <td class="doc-td doc-td-indicator" style="width: ${indWidth}px; max-width: ${indWidth}px; vertical-align: top;">
             <div class="indicator-name-group">
               <span class="indicator-name-text" style="font-weight: 600;">${escapeHtmlUi(
@@ -15733,11 +15854,11 @@ ${page2}`;
       return `<th class="doc-th doc-th-ind-vert ${hasStt ? "doc-th-primary" : "doc-th-sub"}" title="${escapeHtmlUi(
         r.rowConfig.customLabel
       )}">
-        <div class="ind-vert-name">${renderIndicatorLabelHtml(r.rowConfig.customLabel)}${escapeHtmlUi(unitSuffix)}</div>
+        <div class="ind-vert-name">${hasStt ? escapeHtmlUi(r.rowConfig.sttLabel) + ". " : ""}${renderIndicatorLabelHtml(r.rowConfig.customLabel)}${escapeHtmlUi(unitSuffix)}</div>
       </th>`;
     }).join("");
     const uncompletedHeadersTh = session.settings.showUncompletedSummaryRow !== false && uncompletedRes ? `<th class="doc-th doc-th-ind-vert doc-th-primary" title="S\u1ED1 d\u1EF1 \xE1n ch\u01B0a ho\xE0n th\xE0nh GPMB">
-          <div class="ind-vert-name"><strong>8. ${escapeHtmlUi(
+          <div class="ind-vert-name"><strong>${reportMainStt(session, "8", displayRows, !!uncompletedRes)}. ${escapeHtmlUi(
       session.settings.uncompletedRowCustomLabel || "S\u1ED1 DA ch\u01B0a ho\xE0n th\xE0nh GPMB"
     )}</strong></div>
         </th>
@@ -16594,7 +16715,7 @@ ${session.settings.subtitle}`,
         baselineLocalities
       });
       const row8Cells = [
-        { type: "s", value: reportMainStt(session, "8"), styleIndex: ST.ROW8_STT_BOLD_TOP },
+        { type: "s", value: reportMainStt(session, "8", displayRows, !!datasets.GPMB), styleIndex: ST.ROW8_STT_BOLD_TOP },
         {
           type: "s",
           value: session.settings.uncompletedRowCustomLabel || "S\u1ED1 d\u1EF1 \xE1n ch\u01B0a ho\xE0n th\xE0nh GPMB",
@@ -16643,7 +16764,7 @@ ${session.settings.subtitle}`,
         selectedLocalities
       });
       const row9Cells = [
-        { type: "s", value: reportMainStt(session, "9"), styleIndex: ST.ROW9_STT_BOLD_TOP },
+        { type: "s", value: reportMainStt(session, "9", displayRows, !!datasets.GPMB), styleIndex: ST.ROW9_STT_BOLD_TOP },
         {
           type: "s",
           value: session.settings.nq11RowCustomLabel || "D\u1EF1 \xE1n theo NQ 11 tr\xEAn \u0111\u1ECBa b\xE0n x\xE3 c\xF3 kh\xF3 kh\u0103n, v\u01B0\u1EDBng m\u1EAFc",
@@ -17140,7 +17261,7 @@ ${session.settings.subtitle}`,
           )}</td>`;
         }).join("");
         const row8 = `<tr class="doc-row-primary doc-row-uncompleted-count">
-          <td class="stt-col" style="vertical-align: top;">${reportMainStt(session, "8")}</td>
+          <td class="stt-col" style="vertical-align: top;">${reportMainStt(session, "8", displayRows, !!uncompletedRes)}</td>
           <td class="label-col" style="width: ${indWidth}px; max-width: ${indWidth}px; font-weight: bold; vertical-align: top;">${escapeHtml(
           session.settings.uncompletedRowCustomLabel || "S\u1ED1 d\u1EF1 \xE1n ch\u01B0a ho\xE0n th\xE0nh GPMB"
         )}</td>
@@ -17173,7 +17294,7 @@ ${subRow}`;
           return `<td class="print-cell" style="text-align: left; vertical-align: top; padding: 2pt 3.5pt; font-size: ${projFontPt}pt; line-height: 1.15;">${listHtml}</td>`;
         }).join("");
         nq11PrintRow = `<tr class="doc-row-primary doc-row-nq11">
-          <td class="stt-col" style="vertical-align: top;">${reportMainStt(session, "9")}</td>
+          <td class="stt-col" style="vertical-align: top;">${reportMainStt(session, "9", displayRows, !!uncompletedRes)}</td>
           <td class="label-col" style="width: ${indWidth}px; max-width: ${indWidth}px; font-weight: 600; vertical-align: top;">${escapeHtml(
           session.settings.nq11RowCustomLabel || "D\u1EF1 \xE1n theo NQ 11 tr\xEAn \u0111\u1ECBa b\xE0n x\xE3 c\xF3 kh\xF3 kh\u0103n, v\u01B0\u1EDBng m\u1EAFc"
         )}</td>
@@ -18723,7 +18844,7 @@ ${page2}`;
 
               <div class="setting-footer-actions">
                 <button type="button" class="btn btn-sm btn-secondary" id="btn-open-indicators-modal" style="width:100%;">
-                  ${uiIcon("list", 13)} T\xF9y ch\u1EC9nh nh\xE3n &amp; \u1EA9n/hi\u1EC7n 14 d\xF2ng m\u1EABu
+                  ${uiIcon("list", 13)} T\xF9y ch\u1EC9nh nh\xE3n &amp; \u1EA9n/hi\u1EC7n 15 d\xF2ng m\u1EABu
                 </button>
               </div>
             </form>
@@ -19216,7 +19337,7 @@ ${page2}`;
       return `<div class="proj-modal-backdrop no-print" id="indicators-modal-backdrop">
       <div class="proj-modal-dialog proj-modal-lg" role="dialog" aria-modal="true" aria-labelledby="indicators-modal-title">
         <div class="proj-modal-header">
-          <h3 class="proj-modal-title" id="indicators-modal-title">T\xF9y ch\u1EC9nh nh\xE3n &amp; \u1EA9n/hi\u1EC7n 14 d\xF2ng ch\u1EC9 ti\xEAu m\u1EABu</h3>
+          <h3 class="proj-modal-title" id="indicators-modal-title">T\xF9y ch\u1EC9nh nh\xE3n &amp; \u1EA9n/hi\u1EC7n 15 d\xF2ng ch\u1EC9 ti\xEAu m\u1EABu</h3>
           <button type="button" class="proj-modal-close" id="btn-close-indicators-modal" aria-label="\u0110\xF3ng">&times;</button>
         </div>
         <div class="proj-modal-body indicators-modal-body">
