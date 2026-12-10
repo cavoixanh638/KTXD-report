@@ -271,5 +271,18 @@
     "distributionSha256": "fb4215a48118fc4ad6a74f09d8f02c7f0b637650580889ec8e3cc719dea9d08a",
     "windowsPrint": "NOT_RUN",
     "gpmbOriginalArchive": "NOT_ARCHIVED_AUDIT_ONLY"
+  },
+  "comparisonNoteUI": {
+    "date": "2026-12-10",
+    "status": "CI_PASS_PUBLISHED",
+    "implementationSha": "e87b156414d458d47c444f6cc6fb7f415d4b65b8",
+    "ciRun": "https://github.com/cavoixanh638/KTXD-report/actions/runs/48577497080",
+    "testsPassed": 65,
+    "testsTotal": 65,
+    "distributionCommit": "26cd61884dac5a981e7feabb7856b1a474ab3591",
+    "distributionBlob": "05350c1d2f61e832de20e178098fcd5046922e60",
+    "distributionSha256": "0992679d3d9040b7be5870e92c3ec9a229d2199dd1adb7bed3592ca25a919068",
+    "policy": "INFO_NOTE_OUTSIDE_A4; SEPARATE_MISSING_INVALID; COVERAGE_GATE_UNCHANGED",
+    "windowsVisualCheck": "NOT_RUN"
   }
 }
