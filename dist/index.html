@@ -7874,7 +7874,7 @@ code {
       displayUnit: "percent",
       precision: 2,
       aggregationPolicy: "BENCHMARK_RATIO_OF_SUMS",
-      benchmarkPolicy: "LOCALITIES_AVAILABLE_N (\u0111\u1ED9 ph\u1EE7 th\u1EF1c l\u01B0u \u1EDF trace; nh\xE3n b\xE1o c\xE1o c\u1ED1 \u0111\u1ECBnh 114 \u0111\u1ECBa ph\u01B0\u01A1ng)",
+      benchmarkPolicy: "Ch\u1EC9 t\xEDnh khi \u0111\u1EE7 danh m\u1EE5c REV chu\u1EA9n (113 \u0111\u1ECBa ph\u01B0\u01A1ng, ho\u1EB7c 114 n\u1EBFu c\xF3 \u0111\u1EE7 c\u1EA3 B\u1EA1ch Long V\u0129) v\xE0 \u0111\u1EE7 to\xE1n h\u1EA1ng.",
       datePolicy: "STRICT_SAME_DATASET_AS_OF_DATE",
       defaultStt: "2"
     },
@@ -8418,7 +8418,7 @@ code {
     const generated = !base || base.startsWith(prefix + " ") && scopePattern.test(base.slice(prefix.length + 1)) || legacyGpmb;
     const dateVn = formatVnDateText(params.asOfDate);
     if (!generated) return dateVn && oldDate ? replaceDateInLabel(custom, dateVn) : custom;
-    const scope2 = params.indicatorId === "DISB_BENCHMARK_RATE" && params.limitedSource ? String(params.unitCount ?? 0) + " \u0111\u1ECBa ph\u01B0\u01A1ng c\xF3 d\u1EEF li\u1EC7u" : "114 \u0111\u1ECBa ph\u01B0\u01A1ng";
+    const scope2 = params.indicatorId === "DISB_BENCHMARK_RATE" && params.limitedSource ? String(params.unitCount ?? 0) + " \u0111\u1ECBa ph\u01B0\u01A1ng c\xF3 d\u1EEF li\u1EC7u" : String(params.indicatorId === "REV_BENCHMARK_RATE" ? params.unitCount ?? 113 : params.indicatorId === "GPMB_BENCHMARK_AREA_RATE" ? params.unitCount ?? 114 : 114) + " \u0111\u1ECBa ph\u01B0\u01A1ng";
     return prefix + " trung b\xECnh c\u1EE7a " + scope2 + (dateVn ? " (\u0111\u1EBFn ng\xE0y " + dateVn + ")" : oldDate);
   }
   function formatRevBenchmarkRowLabel(params) {
@@ -12119,6 +12119,185 @@ code {
     };
   }
 
+  // src/core/benchmarkCoverage.ts
+  var CITY_LOCALITIES_2026 = [
+    "\u0110\u1EB7c khu B\u1EA1ch Long V\u0129",
+    "\u0110\u1EB7c khu C\xE1t H\u1EA3i",
+    "Ph\u01B0\u1EDDng \xC1i Qu\u1ED1c",
+    "Ph\u01B0\u1EDDng An Bi\xEAn",
+    "Ph\u01B0\u1EDDng An D\u01B0\u01A1ng",
+    "Ph\u01B0\u1EDDng An H\u1EA3i",
+    "Ph\u01B0\u1EDDng An Phong",
+    "Ph\u01B0\u1EDDng B\u1EAFc An Ph\u1EE5",
+    "Ph\u01B0\u1EDDng B\u1EA1ch \u0110\u1EB1ng",
+    "Ph\u01B0\u1EDDng Ch\xED Linh",
+    "Ph\u01B0\u1EDDng Chu V\u0103n An",
+    "Ph\u01B0\u1EDDng \u0110\u1ED3 S\u01A1n",
+    "Ph\u01B0\u1EDDng \u0110\xF4ng H\u1EA3i",
+    "Ph\u01B0\u1EDDng D\u01B0\u01A1ng Kinh",
+    "Ph\u01B0\u1EDDng Gia Vi\xEAn",
+    "Ph\u01B0\u1EDDng H\u1EA3i An",
+    "Ph\u01B0\u1EDDng H\u1EA3i D\u01B0\u01A1ng",
+    "Ph\u01B0\u1EDDng H\xF2a B\xECnh",
+    "Ph\u01B0\u1EDDng H\u1ED3ng An",
+    "Ph\u01B0\u1EDDng H\u1ED3ng B\xE0ng",
+    "Ph\u01B0\u1EDDng H\u01B0ng \u0110\u1EA1o",
+    "Ph\u01B0\u1EDDng Ki\u1EBFn An",
+    "Ph\u01B0\u1EDDng Kinh M\xF4n",
+    "Ph\u01B0\u1EDDng L\xEA Ch\xE2n",
+    "Ph\u01B0\u1EDDng L\xEA \u0110\u1EA1i H\xE0nh",
+    "Ph\u01B0\u1EDDng L\xEA \xCDch M\u1ED9c",
+    "Ph\u01B0\u1EDDng L\xEA Thanh Ngh\u1ECB",
+    "Ph\u01B0\u1EDDng L\u01B0u Ki\u1EBFm",
+    "Ph\u01B0\u1EDDng Nam \u0110\u1ED3 S\u01A1n",
+    "Ph\u01B0\u1EDDng Nam \u0110\u1ED3ng",
+    "Ph\u01B0\u1EDDng Nam Tri\u1EC7u",
+    "Ph\u01B0\u1EDDng Ng\xF4 Quy\u1EC1n",
+    "Ph\u01B0\u1EDDng Nguy\u1EC5n \u0110\u1EA1i N\u0103ng",
+    "Ph\u01B0\u1EDDng Nguy\u1EC5n Tr\xE3i",
+    "Ph\u01B0\u1EDDng Nh\u1ECB Chi\u1EC3u",
+    "Ph\u01B0\u1EDDng Ph\u1EA1m S\u01B0 M\u1EA1nh",
+    "Ph\u01B0\u1EDDng Ph\xF9 Li\u1EC5n",
+    "Ph\u01B0\u1EDDng T\xE2n H\u01B0ng",
+    "Ph\u01B0\u1EDDng Th\u1EA1ch Kh\xF4i",
+    "Ph\u01B0\u1EDDng Th\xE0nh \u0110\xF4ng",
+    "Ph\u01B0\u1EDDng Thi\xEAn H\u01B0\u01A1ng",
+    "Ph\u01B0\u1EDDng Th\u1EE7y Nguy\xEAn",
+    "Ph\u01B0\u1EDDng Tr\u1EA7n H\u01B0ng \u0110\u1EA1o",
+    "Ph\u01B0\u1EDDng Tr\u1EA7n Li\u1EC5u",
+    "Ph\u01B0\u1EDDng Tr\u1EA7n Nh\xE2n T\xF4ng",
+    "Ph\u01B0\u1EDDng T\u1EE9 Minh",
+    "Ph\u01B0\u1EDDng Vi\u1EC7t H\xF2a",
+    "X\xE3 An H\u01B0ng",
+    "X\xE3 An Kh\xE1nh",
+    "X\xE3 An L\xE3o",
+    "X\xE3 An Ph\xFA",
+    "X\xE3 An Quang",
+    "X\xE3 An Th\xE0nh",
+    "X\xE3 An Tr\u01B0\u1EDDng",
+    "X\xE3 B\u1EAFc Thanh Mi\u1EC7n",
+    "X\xE3 B\xECnh Giang",
+    "X\xE3 C\u1EA9m Giang",
+    "X\xE3 C\u1EA9m Gi\xE0ng",
+    "X\xE3 Ch\u1EA5n H\u01B0ng",
+    "X\xE3 Ch\xED Minh",
+    "X\xE3 \u0110\u1EA1i S\u01A1n",
+    "X\xE3 \u0110\u01B0\u1EDDng An",
+    "X\xE3 Gia L\u1ED9c",
+    "X\xE3 Gia Ph\xFAc",
+    "X\xE3 H\xE0 B\u1EAFc",
+    "X\xE3 H\xE0 \u0110\xF4ng",
+    "X\xE3 H\xE0 Nam",
+    "X\xE3 H\xE0 T\xE2y",
+    "X\xE3 H\u1EA3i H\u01B0ng",
+    "X\xE3 H\u1ED3ng Ch\xE2u",
+    "X\xE3 H\u1EE3p Ti\u1EBFn",
+    "X\xE3 H\xF9ng Th\u1EAFng",
+    "X\xE3 K\u1EBB S\u1EB7t",
+    "X\xE3 Kh\xFAc Th\u1EEBa D\u1EE5",
+    "X\xE3 Ki\u1EBFn H\u1EA3i",
+    "X\xE3 Ki\u1EBFn H\u01B0ng",
+    "X\xE3 Ki\u1EBFn Minh",
+    "X\xE3 Ki\u1EBFn Th\u1EE5y",
+    "X\xE3 Kim Th\xE0nh",
+    "X\xE3 L\u1EA1c Ph\u01B0\u1EE3ng",
+    "X\xE3 Lai Kh\xEA",
+    "X\xE3 Mao \u0110i\u1EC1n",
+    "X\xE3 Nam An Ph\u1EE5",
+    "X\xE3 Nam S\xE1ch",
+    "X\xE3 Nam Thanh Mi\u1EC7n",
+    "X\xE3 Nghi D\u01B0\u01A1ng",
+    "X\xE3 Nguy\u1EC5n B\u1EC9nh Khi\xEAm",
+    "X\xE3 Nguy\xEAn Gi\xE1p",
+    "X\xE3 Nguy\u1EC5n L\u01B0\u01A1ng B\u1EB1ng",
+    "X\xE3 Ninh Giang",
+    "X\xE3 Ph\xFA Th\xE1i",
+    "X\xE3 Quy\u1EBFt Th\u1EAFng",
+    "X\xE3 T\xE2n An",
+    "X\xE3 T\xE2n K\u1EF3",
+    "X\xE3 T\xE2n Minh",
+    "X\xE3 Th\xE1i T\xE2n",
+    "X\xE3 Thanh H\xE0",
+    "X\xE3 Thanh Mi\u1EC7n",
+    "X\xE3 Th\u01B0\u1EE3ng H\u1ED3ng",
+    "X\xE3 Ti\xEAn L\xE3ng",
+    "X\xE3 Ti\xEAn Minh",
+    "X\xE3 Tr\u1EA7n Ph\xFA",
+    "X\xE3 Tr\u01B0\u1EDDng T\xE2n",
+    "X\xE3 T\u1EE9 K\u1EF3",
+    "X\xE3 Tu\u1EC7 T\u0129nh",
+    "X\xE3 Vi\u1EC7t Kh\xEA",
+    "X\xE3 V\u0129nh Am",
+    "X\xE3 V\u0129nh B\u1EA3o",
+    "X\xE3 V\u0129nh H\u1EA3i",
+    "X\xE3 V\u0129nh H\xF2a",
+    "X\xE3 V\u0129nh L\u1EA1i",
+    "X\xE3 V\u0129nh Th\u1ECBnh",
+    "X\xE3 V\u0129nh Thu\u1EADn",
+    "X\xE3 Y\u1EBFt Ki\xEAu"
+  ];
+  var CITY_IDS = new Set(CITY_LOCALITIES_2026.map(makeLocalityId));
+  var BACH_LONG_VI = makeLocalityId("\u0110\u1EB7c khu B\u1EA1ch Long V\u0129");
+  var GPMB_ABSENT_CURRENT = new Set(["\u0110\u1EB7c khu B\u1EA1ch Long V\u0129", "Ph\u01B0\u1EDDng \xC1i Qu\u1ED1c", "X\xE3 H\xF9ng Th\u1EAFng", "X\xE3 Th\xE1i T\xE2n", "X\xE3 T\xE2n Minh", "X\xE3 T\xE2n An"].map(makeLocalityId));
+  var GPMB_ABSENT_OCT = new Set(["\u0110\u1EB7c khu B\u1EA1ch Long V\u0129", "Ph\u01B0\u1EDDng \xC1i Qu\u1ED1c", "X\xE3 H\xF9ng Th\u1EAFng", "X\xE3 Th\xE1i T\xE2n", "X\xE3 T\xE2n Minh", "Ph\u01B0\u1EDDng L\u01B0u Ki\u1EBFm"].map(makeLocalityId));
+  var OCT_GPMB_SHA = "d393c3c1f3f9c99c95cc3d0035eab3386ff3cab8e63e623eaa9c925103ef9e0f";
+  var REPORT_BENCHMARK_COVERAGE_RULE = "REPORT_BENCHMARK_COVERAGE";
+  function isNumeric(cell) {
+    return !!cell && (cell.state === "VALUE" || cell.state === "ZERO") && cell.normalizedDecimal != null && String(cell.normalizedDecimal).trim() !== "" && Number.isFinite(Number(cell.normalizedDecimal));
+  }
+  function reportBenchmarkCoverage(ds, fields) {
+    const ids = new Set(ds.records.map((r) => r.localityId));
+    const required = new Set(CITY_IDS);
+    if (ds.sourceType === "REV" && !ids.has(BACH_LONG_VI)) required.delete(BACH_LONG_VI);
+    if (ds.sourceType === "GPMB") {
+      const absent = ds.workbookSha256 === OCT_GPMB_SHA ? GPMB_ABSENT_OCT : GPMB_ABSENT_CURRENT;
+      for (const id of absent) if (!ids.has(id)) required.delete(id);
+    }
+    const missing = [...required].filter((id) => !ids.has(id));
+    const outside = [...ids].filter((id) => !CITY_IDS.has(id));
+    const duplicate = ds.sourceType !== "GPMB" ? ds.records.length !== ids.size : ds.records.length !== new Set(ds.records.map((r) => r.id)).size;
+    const groupsMismatch = ds.sourceType === "GPMB" && !!ds.localityGroupSummaries && Object.keys(ds.localityGroupSummaries).some((id) => !ids.has(id));
+    const bad = ds.records.filter((r) => fields.some((field) => !isNumeric(r.metrics[field])));
+    const ok = ds.sourceType !== "MANUAL" && required.size === ids.size && missing.length === 0 && outside.length === 0 && !duplicate && !groupsMismatch && bad.length === 0;
+    const name = ds.sourceType === "REV" ? "Thu NSNN" : ds.sourceType === "DISB" ? "Gi\u1EA3i ng\xE2n \u0110TC" : "GPMB";
+    const details = [
+      missing.length ? "thi\u1EBFu " + missing.length + " \u0111\u1ECBa ph\u01B0\u01A1ng thu\u1ED9c danh m\u1EE5c chu\u1EA9n" : "",
+      outside.length ? "c\xF3 " + outside.length + " \u0111\u1ECBa ph\u01B0\u01A1ng ngo\xE0i danh m\u1EE5c chu\u1EA9n" : "",
+      duplicate ? "c\xF3 b\u1EA3n ghi tr\xF9ng" : "",
+      groupsMismatch ? "c\xF3 \u0111\u1ECBa b\xE0n GPMB kh\xF4ng c\xF3 d\xF2ng d\u1EF1 \xE1n \u0111\u1EC3 ki\u1EC3m ch\u1EE9ng s\u1ED1 li\u1EC7u" : "",
+      bad.length ? "c\xF3 " + bad.length + " b\u1EA3n ghi thi\u1EBFu ho\u1EB7c l\u1ED7i s\u1ED1 li\u1EC7u t\xEDnh trung b\xECnh" : "",
+      ds.sourceType === "GPMB" && missing.length ? "c\u1EA7n x\xE1c minh thay \u0111\u1ED5i danh m\u1EE5c \u0111\u1ECBa ph\u01B0\u01A1ng GPMB tr\u01B0\u1EDBc khi d\xF9ng trung b\xECnh" : ""
+    ].filter(Boolean);
+    const scope2 = name + ": ngu\u1ED3n c\xF3 " + ids.size + "/" + required.size + " \u0111\u1ECBa ph\u01B0\u01A1ng";
+    return {
+      ok,
+      expectedCount: required.size,
+      presentCount: ids.size,
+      missingCount: missing.length,
+      message: scope2 + (ok ? ", \u0111\u1EE7 ph\u1EA1m vi v\xE0 s\u1ED1 li\u1EC7u t\xEDnh trung b\xECnh." : (details.length ? " (" + details.join("; ") + ")" : "") + "; kh\xF4ng th\u1EF1c hi\u1EC7n so s\xE1nh v\u1EDBi trung b\xECnh chung.")
+    };
+  }
+  function benchmarkCoverageIssue(ds, fieldId, coverage) {
+    if (ds.sourceType === "MANUAL") throw new Error("Ngu\u1ED3n nh\u1EADp tay kh\xF4ng c\xF3 ph\u1EA1m vi benchmark");
+    return {
+      id: REPORT_BENCHMARK_COVERAGE_RULE + "_" + ds.id + "_" + fieldId,
+      ruleId: REPORT_BENCHMARK_COVERAGE_RULE,
+      severity: "WARNING",
+      status: "OPEN",
+      datasetId: ds.id,
+      sourceType: ds.sourceType,
+      rowId: "ALL",
+      sourceRow: 0,
+      localityId: "ALL",
+      localityName: "To\xE0n b\u1ED9 ph\u1EA1m vi b\xE1o c\xE1o",
+      fieldId,
+      sourceCell: "",
+      observed: coverage.presentCount,
+      expected: coverage.expectedCount,
+      explanation: coverage.message
+    };
+  }
+
   // src/core/calculationTrace.ts
   function makeSourceCellRef(dataset, cell) {
     return {
@@ -12226,7 +12405,12 @@ code {
     const denDataset = budget ?? dataset;
     const budgetRecords = budget ? new Map(budget.records.map((r) => [r.localityId, r])) : void 0;
     const limitedDisb = isDisbLimitedSource(dataset);
-    const expectedCount = limitedDisb ? 114 : baselineLocalities.length || 114;
+    const strict = params.requireCompleteCoverage && scopeType !== "SELECTED_UNITS" && scopeType !== "CITY_TOTAL_OFFICIAL";
+    const gate = strict ? reportBenchmarkCoverage(dataset, budget ? [numeratorField] : [numeratorField, denominatorField]) : void 0;
+    const budgetGate = strict && budget ? reportBenchmarkCoverage(budget, [denominatorField]) : void 0;
+    const invalidCoverage = gate && (!gate.ok || budgetGate && (!budgetGate.ok || dataset.records.some((r) => !budgetRecords?.has(r.localityId))));
+    const expectedCount = gate?.expectedCount ?? (limitedDisb ? 114 : baselineLocalities.length || 114);
+    const blockedMessage = gate && invalidCoverage ? !gate.ok ? gate.message : (budgetGate?.message || "Ngu\u1ED3n d\u1EF1 to\xE1n kh\xF4ng kh\u1EDBp danh m\u1EE5c") + " Kh\xF4ng d\xF9ng m\u1EABu s\u1ED1 kh\xF4ng c\xF9ng ph\u1EA1m vi." : void 0;
     if (dataset.sourceType === "DISB" && scopeType === "CITY_TOTAL_OFFICIAL" && dataset.citySummaryRecord) {
       const cityRec = dataset.citySummaryRecord;
       const fCell = cityRec.metrics["adjusted_total_plan"];
@@ -12536,7 +12720,11 @@ code {
     let displayedText = "Kh\xF4ng c\xF3 c\u01A1 s\u1EDF t\xEDnh t\u1EF7 l\u1EC7";
     let qualityStatus = "COMPLETE";
     let resultState = "VALUE";
-    if (denSum.isZero()) {
+    if (invalidCoverage) {
+      qualityStatus = "INCOMPARABLE_SCOPE";
+      resultState = "NOT_APPLICABLE";
+      displayedText = blockedMessage;
+    } else if (denSum.isZero()) {
       qualityStatus = "DENOMINATOR_ZERO";
       resultState = "NOT_APPLICABLE";
       displayedText = numSum.gt(0) ? "Ph\xE1t sinh ngo\xE0i d\u1EF1 to\xE1n/k\u1EBF ho\u1EA1ch (T\u1ED5ng m\u1EABu s\u1ED1 = 0)" : "Kh\xF4ng c\xF3 c\u01A1 s\u1EDF t\xEDnh t\u1EF7 l\u1EC7";
@@ -12550,8 +12738,8 @@ code {
         qualityStatus = "SOURCE_ERROR";
       }
     }
-    const presentUnitsCount = dataset.sourceType === "GPMB" ? dataset.unitCount : includedRecordIds.length;
-    const scopeLabel = limitedDisb ? `${presentUnitsCount}/114 \u0111\u1ECBa ph\u01B0\u01A1ng c\xF3 s\u1ED1 li\u1EC7u trong ph\u1EE5 l\u1EE5c; kh\xF4ng \u0111\u1EA1i di\u1EC7n to\xE0n th\xE0nh ph\u1ED1` : scopeType === "LOCALITIES_FULL_114" ? `114/${expectedCount} \u0111\u1ECBa ph\u01B0\u01A1ng` : scopeType === "LOCALITIES_AVAILABLE_N" || scopeType === "PROJECT_PORTFOLIO_CITY" ? dataset.sourceType === "GPMB" ? `Danh m\u1EE5c d\u1EF1 \xE1n t\u1EA1i ${presentUnitsCount}/${expectedCount} \u0111\u1ECBa b\xE0n c\xF3 d\u1EEF li\u1EC7u (${includedRecordIds.length} d\u1EF1 \xE1n, PARTIAL_AGGREGATE)` : `${presentUnitsCount}/${expectedCount} \u0111\u1ECBa ph\u01B0\u01A1ng c\xF3 d\u1EEF li\u1EC7u (tham kh\u1EA3o, thi\u1EBFu ${expectedCount - presentUnitsCount} \u0111\u1ECBa ph\u01B0\u01A1ng)` : `Nh\xF3m ${selectedLocalityIds?.length ?? 0} \u0111\u1ECBa ph\u01B0\u01A1ng \u0111ang ch\u1ECDn`;
+    const presentUnitsCount = gate?.presentCount ?? (dataset.sourceType === "GPMB" ? dataset.unitCount : includedRecordIds.length);
+    const scopeLabel = gate ? blockedMessage || gate.message : limitedDisb ? `${presentUnitsCount}/114 \u0111\u1ECBa ph\u01B0\u01A1ng c\xF3 s\u1ED1 li\u1EC7u trong ph\u1EE5 l\u1EE5c; kh\xF4ng \u0111\u1EA1i di\u1EC7n to\xE0n th\xE0nh ph\u1ED1` : scopeType === "LOCALITIES_FULL_114" ? `114/${expectedCount} \u0111\u1ECBa ph\u01B0\u01A1ng` : scopeType === "LOCALITIES_AVAILABLE_N" || scopeType === "PROJECT_PORTFOLIO_CITY" ? dataset.sourceType === "GPMB" ? `Danh m\u1EE5c d\u1EF1 \xE1n t\u1EA1i ${presentUnitsCount}/${expectedCount} \u0111\u1ECBa b\xE0n c\xF3 d\u1EEF li\u1EC7u (${includedRecordIds.length} d\u1EF1 \xE1n, PARTIAL_AGGREGATE)` : `${presentUnitsCount}/${expectedCount} \u0111\u1ECBa ph\u01B0\u01A1ng c\xF3 d\u1EEF li\u1EC7u (tham kh\u1EA3o, thi\u1EBFu ${expectedCount - presentUnitsCount} \u0111\u1ECBa ph\u01B0\u01A1ng)` : `Nh\xF3m ${selectedLocalityIds?.length ?? 0} \u0111\u1ECBa ph\u01B0\u01A1ng \u0111ang ch\u1ECDn`;
     const trace = {
       traceId: `TRACE_BM_${indicatorId}_${scopeType}_${dataset.id}`,
       indicatorId,
@@ -12610,7 +12798,7 @@ code {
         eligibleCount: dataset.sourceType === "GPMB" ? candidateRecords.length : expectedCount,
         includedCount: includedRecordIds.length,
         excludedCount: excludedRecordIds.length,
-        missingCount: limitedDisb ? Math.max(coverageDetails.length, 114 - presentUnitsCount) : coverageDetails.length,
+        missingCount: gate?.missingCount ?? (limitedDisb ? Math.max(coverageDetails.length, 114 - presentUnitsCount) : coverageDetails.length),
         includedRecordIds,
         excludedRecordIds
       },
@@ -12640,7 +12828,7 @@ code {
           output: exactPercent ? exactPercent.toString() : null,
           inputUnit: "ratio",
           outputUnit: "percent",
-          reason: "Chia t\u1ED5ng t\u1EED s\u1ED1 cho t\u1ED5ng m\u1EABu s\u1ED1 v\xE0 nh\xE2n 100 (kh\xF4ng l\u1EA5y AVERAGE t\u1EF7 l\u1EC7)"
+          reason: blockedMessage || "Chia t\u1ED5ng t\u1EED s\u1ED1 cho t\u1ED5ng m\u1EABu s\u1ED1 v\xE0 nh\xE2n 100 (kh\xF4ng l\u1EA5y AVERAGE t\u1EF7 l\u1EC7)"
         },
         {
           operation: "ROUND",
@@ -12653,7 +12841,7 @@ code {
       ],
       quality: {
         status: budget && excludedRecordIds.length && qualityStatus === "COMPLETE" ? "PARTIAL_AGGREGATE" : qualityStatus,
-        warningIds: [],
+        warningIds: invalidCoverage ? [REPORT_BENCHMARK_COVERAGE_RULE] : [],
         missingDeclaredAmount: missingDeclaredAreaSum.gt(0) ? missingDeclaredAreaSum.toString() : void 0,
         coverageRatio: `${presentUnitsCount}/${expectedCount}`
       },
@@ -12844,19 +13032,20 @@ code {
     const official = rev2?.summaryRecord?.metrics[field];
     const officialValue = valid(official) ? new decimal_default(official.normalizedDecimal) : null;
     const officialRef = officialValue !== null && rev2 && official ? makeSourceCellRef(rev2, official) : void 0;
-    const total2 = officialValue ?? (ids.length ? sum2 : null);
+    const gate = rev2 ? reportBenchmarkCoverage(rev2, [field]) : void 0;
+    const total2 = gate?.ok ? officialValue ?? (ids.length ? sum2 : null) : null;
     const mismatch = officialValue !== null && ids.length > 0 && !officialValue.minus(sum2).abs().lte("0.000001");
     const incomplete = ids.length !== expected || coverage.length > 0 || mismatch;
-    const avg = total2?.div(expected) ?? null;
+    const avg = total2 !== null && !mismatch ? total2.div(expected) : null;
     const convert = (x) => moneyUnit === "billion" ? millionToBillion(x) : x;
     const unit = moneyUnit === "billion" ? "t\u1EF7 \u0111\u1ED3ng" : "tri\u1EC7u \u0111\u1ED3ng";
     const displayUnit = moneyUnit === "billion" ? "billion_vnd" : "million_vnd";
     const avgDisplay = avg === null ? null : convert(avg);
-    const displayedText = total2 !== null && avgDisplay !== null ? formatVnNumber(convert(total2), decimals) + " " + unit + "; b\xECnh qu\xE2n " + formatVnNumber(avgDisplay, decimals) + " " + unit + "/\u0111\u1ECBa ph\u01B0\u01A1ng" : "Ch\u01B0a c\xF3 s\u1ED1 li\u1EC7u d\u1EF1 to\xE1n";
-    const warningIds = mismatch ? ["REV_BUDGET_TOTAL_MISMATCH"] : [];
+    const displayedText = total2 !== null && avgDisplay !== null ? formatVnNumber(convert(total2), decimals) + " " + unit + "; b\xECnh qu\xE2n " + formatVnNumber(avgDisplay, decimals) + " " + unit + "/\u0111\u1ECBa ph\u01B0\u01A1ng" : gate && !gate.ok ? gate.message : total2 !== null && mismatch ? formatVnNumber(convert(total2), decimals) + " " + unit + "; t\u1ED5ng ngu\u1ED3n kh\xE1c t\u1ED5ng chi ti\u1EBFt, kh\xF4ng t\xEDnh b\xECnh qu\xE2n" : "Ch\u01B0a c\xF3 s\u1ED1 li\u1EC7u d\u1EF1 to\xE1n";
+    const warningIds = [...mismatch ? ["REV_BUDGET_TOTAL_MISMATCH"] : [], ...gate && !gate.ok ? [REPORT_BENCHMARK_COVERAGE_RULE] : []];
     const state = avgDisplay === null ? "MISSING" : avgDisplay.isZero() ? "ZERO" : "VALUE";
     const quality = total2 === null ? "INSUFFICIENT_COMPONENTS" : incomplete ? "PARTIAL_AGGREGATE" : "COMPLETE";
-    const totalBasis = officialRef ? "T\u1ED5ng s\u1ED1 theo " + officialRef.sheetName + "!" + officialRef.address : "SUM(d\u1EF1 to\xE1n c\xE1c \u0111\u1ECBa ph\u01B0\u01A1ng c\xF3 s\u1ED1 h\u1EE3p l\u1EC7)";
+    const totalBasis = gate && !gate.ok ? gate.message : officialRef ? "T\u1ED5ng s\u1ED1 theo " + officialRef.sheetName + "!" + officialRef.address : "SUM(d\u1EF1 to\xE1n c\xE1c \u0111\u1ECBa ph\u01B0\u01A1ng c\xF3 s\u1ED1 h\u1EE3p l\u1EC7)";
     const trace = {
       traceId: "TRACE_REV_BUDGET_SUMMARY_" + (rev2?.id || "NO_SOURCE") + "_" + (comparison?.id || "NO_COMPARE"),
       indicatorId: "REV_BUDGET_SUMMARY",
@@ -12955,8 +13144,8 @@ code {
       unitLabel: "%",
       state: bm.trace.result.state,
       qualityStatus: qualityStatus ?? bm.trace.quality.status,
-      hasWarning: bm.trace.quality.status === "PARTIAL_AGGREGATE",
-      warningCount: bm.trace.quality.status === "PARTIAL_AGGREGATE" ? 1 : 0,
+      hasWarning: bm.trace.quality.status !== "COMPLETE",
+      warningCount: bm.trace.quality.status !== "COMPLETE" ? 1 : 0,
       trace: bm.trace
     };
   }
@@ -13014,6 +13203,7 @@ code {
     if (indicator.id === "DISB_BENCHMARK_RATE") {
       const disb = datasets.DISB;
       const bm = precomputedBenchmarks?.disbRateBenchmark ?? computeBenchmarkRatio({
+        requireCompleteCoverage: true,
         indicatorId: "DISB_BENCHMARK_RATE",
         dataset: disb,
         baselineLocalities,
@@ -13028,6 +13218,7 @@ code {
       const rev2 = datasets.REV;
       const isFullCoverage = baselineLocalities.length > 0 && rev2.unitCount >= baselineLocalities.length;
       const bm = precomputedBenchmarks?.revRateBenchmark ?? computeBenchmarkRatio({
+        requireCompleteCoverage: true,
         indicatorId: "REV_RATE_Y",
         dataset: rev2,
         baselineLocalities,
@@ -13040,12 +13231,13 @@ code {
         bm,
         indicatorId: indicator.id,
         locality: locality2,
-        qualityStatus: isFullCoverage ? bm.trace.quality.status : "PARTIAL_AGGREGATE"
+        qualityStatus: bm.trace.quality.status
       });
     }
     if (indicator.id === "GPMB_BENCHMARK_AREA_RATE") {
       const gpmb = datasets.GPMB;
       const bm = precomputedBenchmarks?.gpmbRateBenchmark ?? computeBenchmarkRatio({
+        requireCompleteCoverage: true,
         indicatorId: "GPMB_BENCHMARK_AREA_RATE",
         dataset: gpmb,
         baselineLocalities,
@@ -13058,11 +13250,13 @@ code {
         bm,
         indicatorId: indicator.id,
         locality: locality2,
-        qualityStatus: "PARTIAL_AGGREGATE"
+        qualityStatus: bm.trace.quality.status
       });
     }
     if (indicator.id === "DISB_PLAN_PER_UNIT") {
       const disb = datasets.DISB;
+      const gate = reportBenchmarkCoverage(disb, ["adjusted_total_plan"]);
+      if (!gate.ok) return unavailableDisbCell(indicator, locality2, disb, void 0, ["adjusted_total_plan"], "NOT_APPLICABLE", "INCOMPARABLE_SCOPE", gate.message);
       const avg = precomputedBenchmarks?.disbPlanAvg ?? computeDisbPlanPerUnitBenchmark(disb, moneyUnit, decMoney);
       return {
         traceId: avg.trace.traceId,
@@ -13700,6 +13894,8 @@ code {
         };
       }
       if (indicator.id === "DISB_PLAN_VS_AVG_COMMENT") {
+        const gate = reportBenchmarkCoverage(disb, ["adjusted_total_plan"]);
+        if (!gate.ok) return unavailableDisbCell(indicator, locality2, disb, rec, ["adjusted_total_plan"], "NOT_APPLICABLE", "INCOMPARABLE_SCOPE", gate.message);
         const fCell = rec.metrics["adjusted_total_plan"];
         const fRef = makeSourceCellRef(disb, fCell);
         const fMillion = new decimal_default(fCell.normalizedDecimal || "0");
@@ -13941,6 +14137,7 @@ code {
           precomputedBenchmarks
         });
         const bm = precomputedBenchmarks?.disbRateBenchmark ?? computeBenchmarkRatio({
+          requireCompleteCoverage: true,
           indicatorId: "DISB_BENCHMARK_RATE",
           dataset: disb,
           baselineLocalities,
@@ -14065,6 +14262,8 @@ code {
       const projRecords = gpmb.records.filter((r) => r.localityId === locality2.id);
       const hasLocalityInGpmb = Boolean(gpmb.localityGroupSummaries?.[locality2.id]) || projRecords.length > 0;
       if (!hasLocalityInGpmb) {
+        const completeRoster = reportBenchmarkCoverage(gpmb, []).ok;
+        const noRecordText = completeRoster ? "Kh\xF4ng c\xF3 nhi\u1EC7m v\u1EE5 GPMB" : "Ch\u01B0a c\xF3 b\u1EA3n ghi GPMB";
         const covDetail = {
           localityId: locality2.id,
           localityName: locality2.canonicalNameNFC,
@@ -14072,10 +14271,10 @@ code {
           sourceType: "GPMB",
           fieldId: indicator.id,
           status: "NO_LOCALITY_RECORD",
-          reason: `\u0110\u1ECBa b\xE0n "${locality2.canonicalNameNFC}" ghi nh\u1EADn m\u1EB7c \u0111\u1ECBnh kh\xF4ng c\xF3 s\u1ED1 li\u1EC7u (Kh\xF4ng c\xF3 nhi\u1EC7m v\u1EE5 GPMB).`,
+          reason: `\u0110\u1ECBa b\xE0n "${locality2.canonicalNameNFC}" kh\xF4ng c\xF3 b\u1EA3n ghi trong ngu\u1ED3n GPMB; ${completeRoster ? "ngo\xE0i danh m\u1EE5c \u0111\xE3 ki\u1EC3m ch\u1EE9ng" : "ngu\u1ED3n kh\xF4ng \u0111\u1EE7 danh m\u1EE5c, kh\xF4ng suy di\u1EC5n l\xE0 kh\xF4ng c\xF3 nhi\u1EC7m v\u1EE5"}.`,
           sourceSheet: gpmb.sourceSheet,
           asOfDate: gpmb.asOfDate,
-          impactOnComputation: 'Hi\u1EC3n th\u1ECB "Kh\xF4ng c\xF3 nhi\u1EC7m v\u1EE5 GPMB" trong B\u1EA3ng t\u1ED5ng h\u1EE3p.'
+          impactOnComputation: "Hi\u1EC3n th\u1ECB " + noRecordText + " trong B\u1EA3ng t\u1ED5ng h\u1EE3p."
         };
         const traceId = `TRACE_${indicator.id}_${locality2.id}_NO_RECORD`;
         const trace = {
@@ -14086,7 +14285,7 @@ code {
           resultKind: "CALCULATED",
           result: {
             exactDecimal: null,
-            displayedText: "Kh\xF4ng c\xF3 nhi\u1EC7m v\u1EE5 GPMB",
+            displayedText: noRecordText,
             canonicalUnit: indicator.displayUnit,
             displayUnit: indicator.displayUnit,
             state: "OUT_OF_SCOPE"
@@ -14140,7 +14339,7 @@ code {
           exactDecimal: null,
           numericValueForExcel: null,
           excelFormatType: "TEXT",
-          displayedText: "Kh\xF4ng c\xF3 nhi\u1EC7m v\u1EE5 GPMB",
+          displayedText: noRecordText,
           unitLabel: "",
           state: "OUT_OF_SCOPE",
           qualityStatus: "INSUFFICIENT_COMPONENTS",
@@ -14481,6 +14680,7 @@ code {
           precomputedBenchmarks
         });
         const bm = precomputedBenchmarks?.gpmbRateBenchmark ?? computeBenchmarkRatio({
+          requireCompleteCoverage: true,
           indicatorId: "GPMB_BENCHMARK_AREA_RATE",
           dataset: gpmb,
           baselineLocalities,
@@ -14510,6 +14710,7 @@ code {
           };
         }
         const locPct = new decimal_default(locAreaRate.exactDecimal || "0");
+        if (bm.exactPercent === null) return { ...buildBenchmarkReportCell({ bm, indicatorId: indicator.id, locality: locality2 }), excelFormatType: "TEXT" };
         const bmPct = bm.exactPercent;
         const diffPp = locPct.minus(bmPct);
         const diffFormatted = formatVnNumber(diffPp.abs(), decPct);
@@ -14738,13 +14939,15 @@ code {
     const tracesById = /* @__PURE__ */ new Map();
     const decMoney = session.settings.decimalsMoney ?? session.settings.decimals ?? 2;
     const decPct = session.settings.decimalsPercent ?? session.settings.decimals ?? 2;
-    const disbPlanAvg = datasets.DISB ? computeDisbPlanPerUnitBenchmark(
+    const disbPlanCoverage = datasets.DISB ? reportBenchmarkCoverage(datasets.DISB, ["adjusted_total_plan"]) : void 0;
+    const disbPlanAvg = datasets.DISB && disbPlanCoverage?.ok ? computeDisbPlanPerUnitBenchmark(
       datasets.DISB,
       session.settings.moneyUnit,
       decMoney
     ) : void 0;
     if (disbPlanAvg) tracesById.set(disbPlanAvg.trace.traceId, disbPlanAvg.trace);
     const disbRateBenchmark = datasets.DISB ? computeBenchmarkRatio({
+      requireCompleteCoverage: true,
       indicatorId: "DISB_BENCHMARK_RATE",
       dataset: datasets.DISB,
       baselineLocalities,
@@ -14756,6 +14959,7 @@ code {
     if (disbRateBenchmark)
       tracesById.set(disbRateBenchmark.trace.traceId, disbRateBenchmark.trace);
     const revRateBenchmark = datasets.REV ? computeBenchmarkRatio({
+      requireCompleteCoverage: true,
       indicatorId: "REV_RATE_Y",
       dataset: datasets.REV,
       baselineLocalities,
@@ -14767,6 +14971,7 @@ code {
     if (revRateBenchmark)
       tracesById.set(revRateBenchmark.trace.traceId, revRateBenchmark.trace);
     const revLandRateYBenchmark = datasets.REV ? computeBenchmarkRatio({
+      requireCompleteCoverage: true,
       indicatorId: "REV_LAND_RATE_Y",
       dataset: datasets.REV,
       baselineLocalities,
@@ -14781,6 +14986,7 @@ code {
         revLandRateYBenchmark.trace
       );
     const revLandRatePBenchmark = datasets.REV ? computeBenchmarkRatio({
+      requireCompleteCoverage: true,
       indicatorId: "REV_LAND_RATE_P",
       dataset: datasets.REV,
       baselineLocalities,
@@ -14795,6 +15001,7 @@ code {
         revLandRatePBenchmark.trace
       );
     const gpmbRateBenchmark = datasets.GPMB ? computeBenchmarkRatio({
+      requireCompleteCoverage: true,
       indicatorId: "GPMB_BENCHMARK_AREA_RATE",
       dataset: datasets.GPMB,
       baselineLocalities,
@@ -14806,6 +15013,7 @@ code {
     if (gpmbRateBenchmark)
       tracesById.set(gpmbRateBenchmark.trace.traceId, gpmbRateBenchmark.trace);
     const selectedGroupGpmbRate = datasets.GPMB && session.selectedLocalityIds.length > 0 ? computeBenchmarkRatio({
+      requireCompleteCoverage: true,
       indicatorId: "GPMB_AREA_RATE_SELECTED_GROUP",
       dataset: datasets.GPMB,
       baselineLocalities,
@@ -14824,6 +15032,10 @@ code {
     const revBudgetSummary = computeRevBudgetSummary(datasets.REV, baselineLocalities, session.settings.moneyUnit, decMoney, datasets.REV_ANNUAL_BUDGET);
     const sortedTemplateRows = [...session.templateRows].filter((r) => {
       if (!r.visible) return false;
+      if ((r.indicatorId === "DISB_BENCHMARK_RATE" || r.indicatorId === "DISB_COMPARISON_LABEL") && disbRateBenchmark?.exactPercent == null) return false;
+      if ((r.indicatorId === "DISB_PLAN_PER_UNIT" || r.indicatorId === "DISB_PLAN_VS_AVG_COMMENT") && !disbPlanAvg) return false;
+      if ((r.indicatorId === "GPMB_BENCHMARK_AREA_RATE" || r.indicatorId === "GPMB_COMPARISON_LABEL") && gpmbRateBenchmark?.exactPercent == null) return false;
+      if (r.indicatorId === "REV_BENCHMARK_RATE" && revRateBenchmark?.exactPercent == null) return false;
       if (!session.settings.showBenchmarkRows && (r.indicatorId === "DISB_BENCHMARK_RATE" || r.indicatorId === "GPMB_BENCHMARK_AREA_RATE")) {
         return false;
       }
@@ -14839,7 +15051,7 @@ code {
         customLabel = formatBenchmarkReportLabel({
           indicatorId: r.indicatorId,
           customLabel,
-          unitCount: r.indicatorId === "DISB_BENCHMARK_RATE" && isDisbLimitedSource(ds) ? disbRateBenchmark?.trace.population.includedCount ?? ds?.unitCount : ds?.unitCount,
+          unitCount: ds ? new Set(ds.records.map((rec) => rec.localityId)).size : void 0,
           expectedCount: baselineLocalities.length || 114,
           asOfDate: ds?.asOfDate,
           limitedSource: r.indicatorId === "DISB_BENCHMARK_RATE" && isDisbLimitedSource(ds)
@@ -14847,7 +15059,7 @@ code {
       }
       return { ...r, customLabel };
     });
-    if (session.settings.showRevBenchmarkRow && datasets.REV && session.settings.showBenchmarkRows !== false) {
+    if (session.settings.showRevBenchmarkRow && datasets.REV && revRateBenchmark?.exactPercent != null && session.settings.showBenchmarkRows !== false) {
       evalRowConfigs = evalRowConfigs.map(
         (r) => r.indicatorId === "REV_RATE_Y" ? {
           ...r,
@@ -14861,7 +15073,7 @@ code {
         sttLabel: "2",
         customLabel: formatRevBenchmarkRowLabel({
           customLabel: session.settings.revBenchmarkRowCustomLabel,
-          unitCount: datasets.REV.unitCount,
+          unitCount: new Set(datasets.REV.records.map((rec) => rec.localityId)).size,
           expectedCount: baselineLocalities.length || 114,
           asOfDate: datasets.REV.asOfDate
         }),
@@ -14893,6 +15105,11 @@ code {
       const rateIndex = evalRowConfigs.findIndex((r) => r.indicatorId === "REV_BENCHMARK_RATE" || r.indicatorId === "REV_RATE_Y");
       const summaryIndex2 = evalRowConfigs.findIndex((r) => r.indicatorId === "REV_BUDGET_SUMMARY");
       evalRowConfigs.splice(budgetIndex >= 0 ? budgetIndex + 1 : Math.max(summaryIndex2 + 1, rateIndex), 0, realized);
+    }
+    for (const [rateId, bmId, ds] of [["DISB_RATE", "DISB_BENCHMARK_RATE", datasets.DISB], ["GPMB_AREA_RATE", "GPMB_BENCHMARK_AREA_RATE", datasets.GPMB]]) {
+      if (evalRowConfigs.some((r) => r.indicatorId === bmId)) continue;
+      const date = formatVnDateText(ds?.asOfDate);
+      evalRowConfigs = evalRowConfigs.map((r) => r.indicatorId === rateId ? { ...r, sttLabel: r.sttLabel || "1", customLabel: date ? r.customLabel.replace(/\s*\(đến ngày[^)]*\)\s*$/i, "") + " (\u0111\u1EBFn ng\xE0y " + date + ")" : r.customLabel } : r);
     }
     const summaryIndex = evalRowConfigs.findIndex((r) => r.indicatorId === "REV_BUDGET_SUMMARY");
     if (summaryIndex > 0) evalRowConfigs.unshift(...evalRowConfigs.splice(summaryIndex, 1));
@@ -14941,6 +15158,12 @@ code {
     }
     const selectedSet = new Set(session.selectedLocalityIds);
     const sessionIssues = [...annualIssues, ...collectRevSourceRateIssues(datasets.REV)];
+    for (const [ds, field, fields] of [[datasets.REV, "REV_BENCHMARK_RATE", ["annual_total_budget", "actual_total_revenue"]], [datasets.DISB, "DISB_BENCHMARK_RATE", ["adjusted_total_plan", "disbursed_total"]], [datasets.GPMB, "GPMB_BENCHMARK_AREA_RATE", ["gpmb_declared_area", "gpmb_recorded_area"]]]) {
+      if (!ds || ds.sourceType === "MANUAL") continue;
+      const gate = reportBenchmarkCoverage(ds, [...fields]);
+      if (!gate.ok) sessionIssues.push(benchmarkCoverageIssue(ds, field, gate));
+    }
+    if (datasets.DISB && disbPlanCoverage && !disbPlanCoverage.ok && datasets.DISB.sourceType !== "MANUAL") sessionIssues.push(benchmarkCoverageIssue(datasets.DISB, "DISB_PLAN_PER_UNIT", disbPlanCoverage));
     for (const ds of [datasets.DISB, datasets.REV, datasets.GPMB]) {
       if (!ds || !Array.isArray(ds.issues)) continue;
       for (const iss of ds.issues) {
@@ -16011,7 +16234,9 @@ code {
       });
     }
     const scaleStyle = zoomScale !== 1 ? `transform: scale(${zoomScale}); transform-origin: top center;` : "";
+    const coverageNotices = [...new Set(evaluated.sessionIssues.filter((i) => i.ruleId === "REPORT_BENCHMARK_COVERAGE").map((i) => i.explanation))];
     return `<div class="a4-canvas-viewport">
+    ${coverageNotices.length ? `<div class="coverage-summary-pills no-print" role="status">${coverageNotices.map((message) => `<div class="cov-pill">${escapeHtmlUi(message)}</div>`).join("")}</div>` : ""}
     <div class="a4-canvas-canvas" style="${scaleStyle}">
       ${sheetsHtml}
     </div>
@@ -17382,16 +17607,16 @@ ${session.settings.subtitle}`,
         }
       ]);
     }
-    for (const issue of evaluated.sessionIssues.filter((i) => i.ruleId === "REV_ANNUAL_BUDGET_MISMATCH" || i.ruleId.startsWith("REV_SOURCE_RATE_"))) {
+    for (const issue of evaluated.sessionIssues.filter((i) => i.ruleId === "REPORT_BENCHMARK_COVERAGE" || i.ruleId === "REV_ANNUAL_BUDGET_MISMATCH" || i.ruleId.startsWith("REV_SOURCE_RATE_"))) {
       sheet2Rows.push([
         { type: "s", value: issue.localityName, styleIndex: ST.TEXT_LEFT_MID },
-        { type: "s", value: "REV", styleIndex: ST.PRIMARY_TEXT_CENTER },
+        { type: "s", value: issue.sourceType, styleIndex: ST.PRIMARY_TEXT_CENTER },
         { type: "s", value: issue.fieldId, styleIndex: ST.TEXT_LEFT_MID },
         { type: "s", value: "WARNING", styleIndex: ST.PRIMARY_TEXT_CENTER },
         { type: "s", value: issue.ruleId === "REV_ANNUAL_BUDGET_MISMATCH" ? (issue.sourceCells?.baseline || "") + " \u2192 " + (issue.sourceCells?.current || "") : Object.entries(issue.sourceCells || {}).map(([role, addr]) => role + ": " + addr).join("; "), styleIndex: ST.TEXT_LEFT_MID },
         { type: "s", value: issue.explanation, styleIndex: ST.TEXT_LEFT_MID },
-        { type: "s", value: datasets.REV?.asOfDate || "", styleIndex: ST.PRIMARY_TEXT_CENTER },
-        { type: "s", value: issue.ruleId === "REV_ANNUAL_BUDGET_MISMATCH" ? "D\xF9ng d\u1EF1 to\xE1n m\u1EDBi; m\u1ED1c 30/11 ch\u1EC9 \u0111\u1EC3 so s\xE1nh." : "Gi\u1EEF t\u1EF7 l\u1EC7 ghi trong ngu\u1ED3n hi\u1EC7n h\xE0nh; kh\xF4ng t\u1EF1 t\xEDnh thay.", styleIndex: ST.TEXT_LEFT_MID }
+        { type: "s", value: datasets[issue.sourceType]?.asOfDate || "", styleIndex: ST.PRIMARY_TEXT_CENTER },
+        { type: "s", value: issue.ruleId === "REPORT_BENCHMARK_COVERAGE" ? "\u1EA8n s\u1ED1 trung b\xECnh v\xE0 nh\u1EADn x\xE9t so s\xE1nh khi ngu\u1ED3n kh\xF4ng \u0111\u1EE7." : issue.ruleId === "REV_ANNUAL_BUDGET_MISMATCH" ? "D\xF9ng d\u1EF1 to\xE1n m\u1EDBi; m\u1ED1c 30/11 ch\u1EC9 \u0111\u1EC3 so s\xE1nh." : "Gi\u1EEF t\u1EF7 l\u1EC7 ghi trong ngu\u1ED3n hi\u1EC7n h\xE0nh; kh\xF4ng t\u1EF1 t\xEDnh thay.", styleIndex: ST.TEXT_LEFT_MID }
       ]);
     }
     sheet2Rows.push([]);
@@ -19727,6 +19952,7 @@ ${page2}`;
         (c) => c.status === "NO_LOCALITY_RECORD" || c.status === "PARTIAL_AGGREGATE" || c.status === "FIELD_MISSING" || c.status === "ERROR"
       );
       const revBmText = datasets.REV ? computeBenchmarkRatio({
+        requireCompleteCoverage: true,
         indicatorId: "REV_RATE_Y",
         dataset: datasets.REV,
         baselineLocalities: effectiveLocalities,
@@ -19755,7 +19981,7 @@ ${page2}`;
             </div>
             <div class="cov-pill cov-pill-gpmb">
               <strong>GPMB (${bySource.GPMB?.presentLocalityCount ?? 0}/${totalExpected} \xB7 ${datasets.GPMB?.projectRowCount ?? 0} d\u1EF1 \xE1n):</strong>
-              ${!datasets.GPMB ? "Ch\u01B0a g\u1EAFn ngu\u1ED3n GPMB cho phi\xEAn n\xE0y." : gpmbMissingNames.length === 0 ? `\u0110\u1EE7 ${totalExpected}/${totalExpected} \u0111\u1ECBa b\xE0n c\xF3 d\u1EF1 \xE1n.` : `Ghi nh\u1EADn kh\xF4ng c\xF3 nhi\u1EC7m v\u1EE5 GPMB t\u1EA1i ${gpmbMissingNames.length} \u0111\u01A1n v\u1ECB: <em>${escapeHtmlUi(gpmbMissingNames.join(", "))}</em>.`}
+              ${!datasets.GPMB ? "Ch\u01B0a g\u1EAFn ngu\u1ED3n GPMB cho phi\xEAn n\xE0y." : gpmbMissingNames.length === 0 ? `\u0110\u1EE7 ${totalExpected}/${totalExpected} \u0111\u1ECBa b\xE0n c\xF3 d\u1EF1 \xE1n.` : `Kh\xF4ng c\xF3 b\u1EA3n ghi GPMB t\u1EA1i ${gpmbMissingNames.length} \u0111\u01A1n v\u1ECB: <em>${escapeHtmlUi(gpmbMissingNames.join(", "))}</em>.`}
             </div>
           </div>
 
