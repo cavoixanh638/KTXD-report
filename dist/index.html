@@ -7868,7 +7868,7 @@ code {
       numeratorField: "annual_total_budget",
       originalUnit: "million_vnd",
       displayUnit: "text",
-      precision: 2,
+      precision: 0,
       aggregationPolicy: "MEAN_ABSOLUTE_PER_UNIT",
       benchmarkPolicy: "Ngu\u1ED3n REV \u0111ang g\u1EAFn; t\u1ED5ng kh\u1ED1i \u0111\u1ECBa ph\u01B0\u01A1ng, kh\xF4ng ph\u1EE5 thu\u1ED9c l\u1EF1a ch\u1ECDn; m\u1EABu s\u1ED1 c\u1ED1 \u0111\u1ECBnh 114",
       datePolicy: "STRICT_SAME_DATASET_AS_OF_DATE",
@@ -13055,7 +13055,8 @@ code {
     trace.formula.readableExpression += "; ch\xEAnh l\u1EC7ch so 30/11 = " + diff.toString() + " tri\u1EC7u \u0111\u1ED3ng (" + ref.sheetName + "!" + ref.address + ")";
     return budgetAdjustment(diff, moneyUnit, decimals);
   }
-  function computeRevBudgetSummary(rev2, baseline, moneyUnit, decimals) {
+  function computeRevBudgetSummary(rev2, baseline, moneyUnit) {
+    const decimals = 0;
     const expected = 114;
     const field = "annual_total_budget";
     const records = rev2?.records ?? [];
@@ -13251,7 +13252,7 @@ code {
       (o) => o.indicatorId === indicator.id && o.localityId === locality2.id
     );
     if (indicator.id === "REV_BUDGET_SUMMARY") {
-      const trace = precomputedBenchmarks?.revBudgetSummary ?? computeRevBudgetSummary(datasets.REV, baselineLocalities, moneyUnit, decMoney);
+      const trace = precomputedBenchmarks?.revBudgetSummary ?? computeRevBudgetSummary(datasets.REV, baselineLocalities, moneyUnit);
       return { traceId: trace.traceId, indicatorId: indicator.id, localityId: locality2.id, localityName: locality2.canonicalNameNFC, exactDecimal: trace.result.exactDecimal, numericValueForExcel: null, excelFormatType: "TEXT", displayedText: trace.result.displayedText, unitLabel: trace.result.displayUnit, state: trace.result.state, qualityStatus: trace.quality.status, hasWarning: trace.quality.status !== "COMPLETE", warningCount: trace.quality.status === "COMPLETE" ? 0 : 1, trace };
     }
     if (indicator.id === "DISB_BENCHMARK_RATE") {
@@ -15083,7 +15084,7 @@ code {
         selectedGroupGpmbRate.trace
       );
     const selectedLocalities = session.selectedLocalityIds.map((id) => baselineLocalities.find((l) => l.id === id)).filter((l) => Boolean(l));
-    const revBudgetSummary = computeRevBudgetSummary(datasets.REV, baselineLocalities, session.settings.moneyUnit, decMoney);
+    const revBudgetSummary = computeRevBudgetSummary(datasets.REV, baselineLocalities, session.settings.moneyUnit);
     const sortedTemplateRows = [...session.templateRows].filter((r) => {
       if (!r.visible) return false;
       if ((r.indicatorId === "DISB_BENCHMARK_RATE" || r.indicatorId === "DISB_COMPARISON_LABEL") && disbRateBenchmark?.exactPercent == null) return false;
