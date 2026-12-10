@@ -7844,14 +7844,13 @@ code {
     const out = [];
     const old = new Map(baseline.records.map((r) => [r.localityId, r]));
     const fresh = new Map(current.records.map((r) => [r.localityId, r]));
-    const pairs = Array.from(/* @__PURE__ */ new Set([...old.keys(), ...fresh.keys()])).map((id) => [old.get(id), fresh.get(id), false]);
-    pairs.push([baseline.summaryRecord, current.summaryRecord, true]);
-    for (const [before, after, summary] of pairs) for (const field of REV_ANNUAL_FIELDS) {
+    const pairs = Array.from(/* @__PURE__ */ new Set([...old.keys(), ...fresh.keys()])).map((id) => [old.get(id), fresh.get(id)]);
+    for (const [before, after] of pairs) for (const field of REV_ANNUAL_FIELDS) {
       const a = before?.metrics[field], b = after?.metrics[field], x = annualBudgetValue(a), y = annualBudgetValue(b);
       if (x === void 0 && y === void 0) continue;
       if (x !== void 0 && y !== void 0 && x.eq(y)) continue;
-      const name = summary ? "T\u1ED5ng s\u1ED1 kh\u1ED1i \u0111\u1ECBa ph\u01B0\u01A1ng" : (after || before).localityName;
-      const localityId = summary ? "ALL" : (after || before).localityId;
+      const name = (after || before).localityName;
+      const localityId = (after || before).localityId;
       const oldText = x?.toString() ?? "thi\u1EBFu", newText = y?.toString() ?? "thi\u1EBFu";
       const delta = x !== void 0 && y !== void 0 ? y.minus(x).toString() : null;
       out.push({ id: "REV_ANNUAL_BUDGET_" + current.id + "_" + baseline.id + "_" + localityId + "_" + field, ruleId: "REV_ANNUAL_BUDGET_MISMATCH", severity: "WARNING", status: "OPEN", datasetId: current.id, sourceType: "REV", rowId: after?.id ?? before?.id ?? "TOTAL", sourceRow: after?.sourceRow ?? 0, localityId, localityName: name, fieldId: field, sourceCell: b?.provenance.cell ?? "", sourceCells: { baseline: a?.provenance.cell ?? "", current: b?.provenance.cell ?? "" }, observed: y?.toString() ?? null, expected: x?.toString() ?? null, delta, explanation: name + " \u2013 " + labels[field] + ": m\u1ED1c " + baseline.sourceFilename + " (" + (a?.provenance.cell ?? "kh\xF4ng c\xF3 \xF4") + ") = " + oldText + "; ngu\u1ED3n m\u1EDBi " + current.sourceFilename + " (" + (b?.provenance.cell ?? "kh\xF4ng c\xF3 \xF4") + ") = " + newText + " tri\u1EC7u \u0111\u1ED3ng" + (delta !== null ? "; ch\xEAnh " + delta + " tri\u1EC7u \u0111\u1ED3ng" : "") + ". D\xF9ng d\u1EF1 to\xE1n m\u1EDBi; m\u1ED1c 30/11 ch\u1EC9 \u0111\u1EC3 so s\xE1nh. Kh\xF4ng s\u1EEDa d\u1EEF li\u1EC7u g\u1ED1c." });
@@ -13056,7 +13055,7 @@ code {
     trace.formula.readableExpression += "; ch\xEAnh l\u1EC7ch so 30/11 = " + diff.toString() + " tri\u1EC7u \u0111\u1ED3ng (" + ref.sheetName + "!" + ref.address + ")";
     return budgetAdjustment(diff, moneyUnit, decimals);
   }
-  function computeRevBudgetSummary(rev2, baseline, moneyUnit, decimals, comparison) {
+  function computeRevBudgetSummary(rev2, baseline, moneyUnit, decimals) {
     const expected = 114;
     const field = "annual_total_budget";
     const records = rev2?.records ?? [];
@@ -13106,7 +13105,7 @@ code {
     const quality = total2 === null ? "INSUFFICIENT_COMPONENTS" : incomplete ? "PARTIAL_AGGREGATE" : "COMPLETE";
     const totalBasis = gate && !gate.ok ? gate.message : officialRef ? "T\u1ED5ng s\u1ED1 theo " + officialRef.sheetName + "!" + officialRef.address : "SUM(d\u1EF1 to\xE1n c\xE1c \u0111\u1ECBa ph\u01B0\u01A1ng c\xF3 s\u1ED1 h\u1EE3p l\u1EC7)";
     const trace = {
-      traceId: "TRACE_REV_BUDGET_SUMMARY_" + (rev2?.id || "NO_SOURCE") + "_" + (comparison?.id || "NO_COMPARE"),
+      traceId: "TRACE_REV_BUDGET_SUMMARY_" + (rev2?.id || "NO_SOURCE"),
       indicatorId: "REV_BUDGET_SUMMARY",
       resultKind: "CALCULATED",
       result: { exactDecimal: avgDisplay?.toString() ?? null, displayedText, canonicalUnit: displayUnit, displayUnit: unit, state },
@@ -13132,10 +13131,6 @@ code {
       engineVersion: "2.2.0",
       datasetHashes: rev2 ? [rev2.workbookSha256] : []
     };
-    if (rev2 && total2 !== null) {
-      const note2 = appendRevComparison(trace, rev2, comparison, total2, comparison?.summaryRecord?.metrics[field], moneyUnit, decimals);
-      if (note2 && note2 !== "gi\u1EEF nguy\xEAn") trace.result.displayedText = trace.result.displayedText.replace("; b\xECnh qu\xE2n", " (" + note2 + "); b\xECnh qu\xE2n");
-    }
     return trace;
   }
   function evaluateOfficialRevRate(indicator, locality2, current, record, fields, decimals, budget) {
@@ -13256,7 +13251,7 @@ code {
       (o) => o.indicatorId === indicator.id && o.localityId === locality2.id
     );
     if (indicator.id === "REV_BUDGET_SUMMARY") {
-      const trace = precomputedBenchmarks?.revBudgetSummary ?? computeRevBudgetSummary(datasets.REV, baselineLocalities, moneyUnit, decMoney, datasets.REV_ANNUAL_BUDGET);
+      const trace = precomputedBenchmarks?.revBudgetSummary ?? computeRevBudgetSummary(datasets.REV, baselineLocalities, moneyUnit, decMoney);
       return { traceId: trace.traceId, indicatorId: indicator.id, localityId: locality2.id, localityName: locality2.canonicalNameNFC, exactDecimal: trace.result.exactDecimal, numericValueForExcel: null, excelFormatType: "TEXT", displayedText: trace.result.displayedText, unitLabel: trace.result.displayUnit, state: trace.result.state, qualityStatus: trace.quality.status, hasWarning: trace.quality.status !== "COMPLETE", warningCount: trace.quality.status === "COMPLETE" ? 0 : 1, trace };
     }
     if (indicator.id === "DISB_BENCHMARK_RATE") {
@@ -15088,7 +15083,7 @@ code {
         selectedGroupGpmbRate.trace
       );
     const selectedLocalities = session.selectedLocalityIds.map((id) => baselineLocalities.find((l) => l.id === id)).filter((l) => Boolean(l));
-    const revBudgetSummary = computeRevBudgetSummary(datasets.REV, baselineLocalities, session.settings.moneyUnit, decMoney, datasets.REV_ANNUAL_BUDGET);
+    const revBudgetSummary = computeRevBudgetSummary(datasets.REV, baselineLocalities, session.settings.moneyUnit, decMoney);
     const sortedTemplateRows = [...session.templateRows].filter((r) => {
       if (!r.visible) return false;
       if ((r.indicatorId === "DISB_BENCHMARK_RATE" || r.indicatorId === "DISB_COMPARISON_LABEL") && disbRateBenchmark?.exactPercent == null) return false;
@@ -15196,9 +15191,9 @@ code {
             gpmbRateBenchmark
           }
         });
-        if (annualIssues.length && ind.sourceType === "REV") {
-          const field = ind.id === "REV_BUDGET_SUMMARY" || ind.id === "REV_BENCHMARK_RATE" ? "annual_total_budget" : isRevAnnualField(ind.numeratorField) ? ind.numeratorField : isRevAnnualField(ind.denominatorField) ? ind.denominatorField : void 0;
-          const common = ind.id === "REV_BUDGET_SUMMARY" || ind.id === "REV_BENCHMARK_RATE";
+        if (annualIssues.length && ind.sourceType === "REV" && ind.id !== "REV_BUDGET_SUMMARY") {
+          const field = ind.id === "REV_BENCHMARK_RATE" ? "annual_total_budget" : isRevAnnualField(ind.numeratorField) ? ind.numeratorField : isRevAnnualField(ind.denominatorField) ? ind.denominatorField : void 0;
+          const common = ind.id === "REV_BENCHMARK_RATE";
           const warnings = field ? annualIssues.filter((x) => x.fieldId === field && (common || x.localityId === loc.id)) : [];
           if (warnings.length) {
             evaluated.hasWarning = true;
