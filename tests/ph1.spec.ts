@@ -696,9 +696,9 @@ describe('KTXH Offline Report — MASTER SPEC V2.2 Phase 1 Runtime Suite (T01–
     });
 
     // 14 rows matching RESULT_REFERENCE rows 3..16
-    expect(eval5.rows).toHaveLength(15);
+    expect(eval5.rows).toHaveLength(13);
     expect(eval5.rows.map((r) => r.rowConfig.rowNumber)).toEqual([
-      32, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+      32, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15,
     ]);
 
     // T42: Scan 100% of calculated cells in the 14x5 report -> every cell has a valid trace in tracesById

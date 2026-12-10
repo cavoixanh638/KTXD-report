@@ -30,6 +30,7 @@ import {
   formatIsoDate,
 } from '../src/core/sessions';
 import { evaluateSessionReport } from '../src/core/calculationTrace';
+import { reportBenchmarkCoverage } from '../src/core/benchmarkCoverage';
 import { Decimal } from '../src/core/decimal';
 import { compareRevAnnualBudgets, resolveRevAnnualBudget } from '../src/core/revAnnualBudget';
 import { filterWarningsForSession } from '../src/core/warnings';
@@ -112,6 +113,14 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
   let revDataset: Dataset;
   let gpmbDataset: Dataset;
   let baselineLocalities: Locality[];
+
+  // Synthetic complete current GPMB roster: no source workbook is altered.
+  const completeGpmbForTest = (): Dataset => {
+    const missing = new Set(["Đặc khu Bạch Long Vĩ","Phường Ái Quốc","Xã Hùng Thắng","Xã Thái Tân","Xã Tân Minh","Xã Tân An"]);
+    const example=gpmbDataset.records.find(r=>r.metrics.gpmb_recorded_area.state==='VALUE'&&r.metrics.gpmb_declared_area.state==='VALUE')!;
+    const records=baselineLocalities.filter(l=>!missing.has(l.canonicalNameNFC)).map((l,i)=>({...example,id:'GPMB_COMPLETE_TEST_'+i,localityId:l.id,localityName:l.canonicalNameNFC,projectStt:i+1,projectRowId:'GPMB_COMPLETE_TEST_'+i,projectName:'Dự án kiểm thử '+(i+1)}));
+    return {...gpmbDataset,id:'GPMB_COMPLETE_TEST',workbookSha256:'synthetic-coverage-test',sourceHash:'synthetic-coverage-test',unitCount:records.length,projectRowCount:records.length,records,localityGroupSummaries:undefined,issues:[]};
+  };
 
   beforeAll(() => {
     const disbBytes = new Uint8Array(fs.readFileSync(filePaths['DISB_20261015']));
@@ -384,10 +393,10 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     session.settings.showRevBenchmarkRow=true;
     const both=evaluate();
     expect(both.rows.find(r=>r.indicator.id==='REV_REALIZED')?.rowConfig.sttLabel).toBe('3');
-    expect(both.rows.find(r=>r.indicator.id==='REV_BENCHMARK_RATE')?.rowConfig.sttLabel).toBe('4');
-    expect(both.rows.find(r=>r.indicator.id==='REV_RATE_Y')?.rowConfig.sttLabel).toBe('');
+    expect(both.rows.some(r=>r.indicator.id==='REV_BENCHMARK_RATE')).toBe(false);
+    expect(both.rows.find(r=>r.indicator.id==='REV_RATE_Y')?.rowConfig.sttLabel).toBe('4');
     session.settings.showRevRealizedRow=false;
-    expect(evaluate().rows.find(r=>r.indicator.id==='REV_BENCHMARK_RATE')?.rowConfig.sttLabel).toBe('3');
+    expect(evaluate().rows.find(r=>r.indicator.id==='REV_RATE_Y')?.rowConfig.sttLabel).toBe('3');
     headers.push(['AF','Lũy kế thực hiện đến ngày 23/11/2026']);
     expect(()=>importRevenueWorkbook(buildSingleSheetXlsx('Sheet đổi tên',rows),'ambiguous.xlsx')).toThrow();
   });
@@ -398,7 +407,7 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     registerDatasetInWorkspace(ws, revDataset);
     registerDatasetInWorkspace(ws, gpmbDataset);
     const session = createReportSession(ws, { name: 'Shared benchmark rows' });
-    const datasets = { REV: revDataset, DISB: disbDataset, GPMB: gpmbDataset };
+    const datasets = { REV: revDataset, DISB: disbDataset, GPMB: completeGpmbForTest() };
     session.settings.showRevBenchmarkRow = true;
     session.settings.showBenchmarkRows = true;
     session.settings.tableLayoutMode = 'HORIZONTAL';
@@ -509,14 +518,17 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     expect(row('DISB_RATE').cellsByLocalityId[loc.id].numericValueForExcel).toBeCloseTo(.999885387278365,12);
     expect(row('DISB_RATE').cellsByLocalityId[outside.id].numericValueForExcel).toBeNull();
     expect(row('DISB_RATE').cellsByLocalityId[outside.id].state).toBe('OUT_OF_SCOPE');
-    expect(row('DISB_BENCHMARK_RATE').rowConfig.customLabel).toContain('12 địa phương có dữ liệu');
-    expect(evaluated.benchmarks.disbRateBenchmark?.exactPercent?.toNumber()).toBeCloseTo(91.95654356614635,10);
+    expect(evaluated.rows.some(r=>['DISB_BENCHMARK_RATE','DISB_COMPARISON_LABEL','DISB_PLAN_VS_AVG_COMMENT'].includes(r.indicator.id))).toBe(false);
+    expect(evaluated.benchmarks.disbRateBenchmark?.exactPercent).toBeNull();
+    expect(evaluated.benchmarks.disbPlanAvg).toBeUndefined();
     expect(evaluated.benchmarks.disbRateBenchmark?.trace.quality.coverageRatio).toBe('12/114');
-    expect(evaluated.benchmarks.disbRateBenchmark?.trace.quality.status).toBe('PARTIAL_AGGREGATE');
+    expect(evaluated.benchmarks.disbRateBenchmark?.trace.quality.status).toBe('INCOMPARABLE_SCOPE');
     const args={evaluated,baselineLocalities:effective,datasets:resolveSessionDatasets(ws,session)};
-    expect(renderA4DocumentStudioHtml(args)).toContain('12 địa phương có dữ liệu');
-    expect(generatePrintableReportHtml({...args,includeAppendix:false})).toContain('12 địa phương có dữ liệu');
-    expect(strFromU8(unzipSync(exportSessionReportToXlsxBytes(args))['xl/worksheets/sheet1.xml'])).toContain('12 địa phương có dữ liệu');
+    expect(renderA4DocumentStudioHtml(args)).toContain('12/114 địa phương');
+    expect(generatePrintableReportHtml({...args,includeAppendix:false})).not.toContain('Tỷ lệ giải ngân trung bình');
+    const output=unzipSync(exportSessionReportToXlsxBytes(args));
+    expect(strFromU8(output['xl/worksheets/sheet1.xml'])).not.toContain('Tỷ lệ giải ngân trung bình');
+    expect(strFromU8(output['xl/worksheets/sheet2.xml'])).toContain('12/114 địa phương');
     // Explicit total scope via the two plan components; no rate/note,
     // shifted identifier, row/columns, missing payment components.
     const simple:Array<[number,Array<[string,string|number]>]>=[
@@ -616,10 +628,10 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
 
   it('NOV_FIX_04: migrates seven titles, keeps source dates, fixed report scope and custom labels', () => {
     const ws = createEmptyWorkspace();
-    // Coverage metadata is simulated solely to test labels, not numeric correctness.
-    const fullRev: Dataset = { ...revDataset, id: revDataset.id + '_TITLE_TEST', unitCount: 114, asOfDate: '2026-11-23' };
+    // Full verified REV roster and synthetic complete GPMB for label tests.
+    const fullRev: Dataset = { ...revDataset, id: revDataset.id + '_TITLE_TEST', unitCount: 113, asOfDate: '2026-11-23' };
     const fullDisb: Dataset = { ...disbDataset, id: disbDataset.id + '_TITLE_TEST', asOfDate: '2026-11-22' };
-    const fullGpmb: Dataset = { ...gpmbDataset, id: gpmbDataset.id + '_TITLE_TEST', unitCount: 114, asOfDate: '2026-11-24' };
+    const fullGpmb: Dataset = { ...completeGpmbForTest(), id: gpmbDataset.id + '_TITLE_TEST', asOfDate: '2026-11-24' };
     registerDatasetInWorkspace(ws, fullDisb, baselineLocalities);
     registerDatasetInWorkspace(ws, fullRev);
     registerDatasetInWorkspace(ws, fullGpmb);
@@ -641,13 +653,13 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     const datasets = { REV: fullRev, DISB: fullDisb, GPMB: fullGpmb };
     const evaluate = () => evaluateSessionReport({ session, baselineLocalities, datasets });
     const labels: Record<string, string> = {
-      REV_BENCHMARK_RATE: 'Tỷ lệ thu NSNN trung bình của 114 địa phương (đến ngày 23/11/2026)',
+      REV_BENCHMARK_RATE: 'Tỷ lệ thu NSNN trung bình của 113 địa phương (đến ngày 23/11/2026)',
       REV_RATE_Y: 'Tỷ lệ thu NSNN của từng địa phương so với dự toán',
       DISB_PLAN: 'Kế hoạch vốn đầu tư công của từng địa phương sau điều chỉnh, bổ sung',
       DISB_BENCHMARK_RATE: 'Tỷ lệ giải ngân trung bình của 114 địa phương (đến ngày 22/11/2026)',
       GPMB_BUDGET: 'Kinh phí phân bổ GPMB cho từng địa phương',
       GPMB_AREA_PLAN: 'Diện tích phải GPMB của từng địa phương',
-      GPMB_BENCHMARK_AREA_RATE: 'Tỷ lệ GPMB trung bình của 114 địa phương (đến ngày 24/11/2026)',
+      GPMB_BENCHMARK_AREA_RATE: 'Tỷ lệ GPMB trung bình của 108 địa phương (đến ngày 24/11/2026)',
     };
     migrateLegacySessionLabels(ws);
     const evaluated = evaluate();
@@ -687,15 +699,14 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     // Saved partial-coverage labels from the previous release must migrate too.
     session.settings.revBenchmarkRowCustomLabel = 'Tỷ lệ thu NSNN trung bình của 113/114 địa phương có dữ liệu (đến ngày 23/11/2026)';
     session.templateRows.find(r => r.indicatorId === 'GPMB_BENCHMARK_AREA_RATE')!.customLabel = 'Tỷ lệ GPMB trung bình của 108/114 địa phương có dữ liệu (đến ngày 24/11/2026)';
-    fullRev.unitCount = 113;
-    fullGpmb.unitCount = 108;
+    fullRev.records=fullRev.records.slice(1);
+    fullRev.unitCount = 112;
+    fullGpmb.records=fullGpmb.records.slice(1);
+    fullGpmb.unitCount = 107;
     fullGpmb.asOfDate = '2026-11-25';
     syncReportLabelsWithDatasetDates(ws);
     const partial = evaluate();
-    expect(partial.rows.find(r => r.indicator.id === 'REV_BENCHMARK_RATE')?.rowConfig.customLabel)
-      .toBe('Tỷ lệ thu NSNN trung bình của 114 địa phương (đến ngày 23/11/2026)');
-    expect(partial.rows.find(r => r.indicator.id === 'GPMB_BENCHMARK_AREA_RATE')?.rowConfig.customLabel)
-      .toBe('Tỷ lệ GPMB trung bình của 114 địa phương (đến ngày 25/11/2026)');
+    expect(partial.rows.some(r=>r.indicator.id==='REV_BENCHMARK_RATE'||r.indicator.id==='GPMB_BENCHMARK_AREA_RATE'||r.indicator.id==='GPMB_COMPARISON_LABEL')).toBe(false);
     const partialArgs = { evaluated: partial, baselineLocalities, datasets };
     const partialStudio = renderA4DocumentStudioHtml(partialArgs);
     const partialPrint = generatePrintableReportHtml({ ...partialArgs, includeAppendix: false });
@@ -704,20 +715,66 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     const auditSheet = strFromU8(partialArchive['xl/worksheets/sheet2.xml']);
     const styles = strFromU8(partialArchive['xl/styles.xml']);
     for (const html of [partialStudio, partialPrint]) {
-      // All three shared benchmark rows show exactly one numeric cell.
-      expect((html.match(/report-benchmark-value/g) || []).length).toBe(3);
+      // Only the complete DISB benchmark remains.
+      expect((html.match(/report-benchmark-value/g) || []).length).toBe(1);
       expect(html).not.toContain('địa phương có dữ liệu (đến ngày');
     }
     expect(partialSheet).not.toContain('địa phương có dữ liệu (đến ngày');
-    expect(auditSheet).toContain('Phạm vi 113/114 địa phương');
-    expect(auditSheet).toContain('Phạm vi 108/114 địa phương');
-    expect((partialSheet.match(/s="34"><v>/g) || []).length).toBe(3);
+    expect(auditSheet).toContain('112/113 địa phương');
+    expect(auditSheet).toContain('107/108 địa phương');
+    expect((partialSheet.match(/s="34"><v>/g) || []).length).toBe(1);
     expect(styles).toContain('<font><sz val="11"/>');
     expect(styles).toContain('numFmtId="166" fontId="7"');
     const plan = session.templateRows.find(r => r.indicatorId === 'DISB_PLAN')!;
     plan.customLabel = 'Kế hoạch riêng do người dùng đặt';
     migrateLegacySessionLabels(ws);
     expect(evaluate().rows.find(r => r.indicator.id === 'DISB_PLAN')?.rowConfig.customLabel).toBe('Kế hoạch riêng do người dùng đặt');
+  });
+
+
+  it('DEC10_BENCHMARK_COVERAGE: exact population, required fields, duplicate and zero handling; no partial approval bypass',()=>{
+    const complete=completeGpmbForTest();
+    const ws=createEmptyWorkspace();registerDatasetInWorkspace(ws,disbDataset,baselineLocalities);registerDatasetInWorkspace(ws,revDataset);registerDatasetInWorkspace(ws,gpmbDataset);
+    const session=createReportSession(ws,{name:'Coverage guard'});
+    session.settings.showRevBenchmarkRow=true;session.settings.showBenchmarkRows=true;session.settings.showCommentRows=true;session.comparisonRules.allowPartialBenchmarkEvaluation=true;
+    session.selectedLocalityIds=[baselineLocalities[0].id];
+    const evaluate=(DISB:Dataset,REV:Dataset,GPMB:Dataset)=>evaluateSessionReport({session,baselineLocalities,datasets:{DISB,REV,GPMB}});
+    const good=evaluate(disbDataset,revDataset,complete);
+    expect(good.rows.some(r=>r.indicator.id==='REV_BENCHMARK_RATE')).toBe(true);
+    expect(good.rows.some(r=>r.indicator.id==='DISB_BENCHMARK_RATE')).toBe(true);
+    expect(good.rows.some(r=>r.indicator.id==='GPMB_BENCHMARK_AREA_RATE')).toBe(true);
+    expect(reportBenchmarkCoverage(complete,['gpmb_declared_area','gpmb_recorded_area']).ok).toBe(true);
+    const partialD:Dataset={...disbDataset,records:disbDataset.records.slice(1),unitCount:114};
+    const partialR:Dataset={...revDataset,records:revDataset.records.slice(1),unitCount:113};
+    const partialG:Dataset={...complete,records:complete.records.slice(1),unitCount:108};
+    const invalid=evaluate(partialD,partialR,partialG);
+    const forbidden=['REV_BENCHMARK_RATE','DISB_BENCHMARK_RATE','DISB_PLAN_PER_UNIT','DISB_PLAN_VS_AVG_COMMENT','DISB_COMPARISON_LABEL','GPMB_BENCHMARK_AREA_RATE','GPMB_COMPARISON_LABEL'];
+    expect(invalid.rows.some(r=>forbidden.includes(r.indicator.id))).toBe(false);
+    expect(invalid.rows.some(r=>r.indicator.id==='REV_RATE_Y')).toBe(true);
+    expect(invalid.rows.some(r=>r.indicator.id==='DISB_RATE')).toBe(true);
+    expect(invalid.rows.some(r=>r.indicator.id==='GPMB_AREA_RATE')).toBe(true);
+    expect(invalid.sessionIssues.some(i=>i.ruleId==='REPORT_BENCHMARK_COVERAGE')).toBe(true);
+    const duplicate={...disbDataset,records:[...disbDataset.records.slice(1),disbDataset.records[1]],unitCount:114};
+    expect(reportBenchmarkCoverage(duplicate,['adjusted_total_plan']).ok).toBe(false);
+    const bad:Dataset=JSON.parse(JSON.stringify(complete));
+    bad.records[0].metrics.gpmb_recorded_area.state='MISSING';bad.records[0].metrics.gpmb_recorded_area.normalizedDecimal=null;
+    expect(reportBenchmarkCoverage(bad,['gpmb_declared_area','gpmb_recorded_area']).ok).toBe(false);
+    expect(evaluate(disbDataset,revDataset,bad).benchmarks.gpmbRateBenchmark?.exactPercent).toBeNull();
+    bad.records[0].metrics.gpmb_recorded_area.state='ZERO';bad.records[0].metrics.gpmb_recorded_area.normalizedDecimal='0';
+    expect(reportBenchmarkCoverage(bad,['gpmb_declared_area','gpmb_recorded_area']).ok).toBe(true);
+    expect(evaluate(disbDataset,revDataset,complete).benchmarks.gpmbRateBenchmark?.exactPercent).not.toBeNull();
+    const historic=evaluate(disbDataset,revDataset,gpmbDataset);
+    expect(historic.benchmarks.gpmbRateBenchmark?.exactPercent).toBeNull();
+    expect(historic.sessionIssues.some(i=>i.ruleId==='REPORT_BENCHMARK_COVERAGE'&&i.sourceType==='GPMB')).toBe(true);
+    const args={evaluated:invalid,baselineLocalities,datasets:{DISB:partialD,REV:partialR,GPMB:partialG}};
+    for(const html of [renderA4DocumentStudioHtml(args),generatePrintableReportHtml({...args,includeAppendix:false})]){
+      expect(html).not.toContain('Tỷ lệ giải ngân trung bình');
+      expect(html).not.toContain('Kết quả GPMB so với tỷ lệ trung bình');
+      expect(html).not.toContain('Tỷ lệ thu NSNN trung bình');
+    }
+    const files=unzipSync(exportSessionReportToXlsxBytes(args));
+    expect(strFromU8(files['xl/worksheets/sheet1.xml'])).not.toContain('Tỷ lệ giải ngân trung bình');
+    expect(strFromU8(files['xl/worksheets/sheet2.xml'])).toContain('không thực hiện so sánh với trung bình chung');
   });
 
   it('NOV_FIX_05: selects latest confirmed cutoff per source, preserves scope, deduplicates and updates only target session', () => {
@@ -1096,7 +1153,7 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
       datasets: { DISB: disbDataset, REV: revDataset, GPMB: gpmbDataset },
     });
 
-    expect(eval11.rows).toHaveLength(15);
+    expect(eval11.rows).toHaveLength(13);
     expect(eval11.selectedLocalities).toHaveLength(11);
 
     // 100% of cells have valid CalculationTrace
@@ -1112,7 +1169,7 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     // Verify GPMB row 15 is strictly area-weighted ratio (SUM(I)/SUM(D))
     const row15 = eval11.rows.find((r) => r.rowConfig.rowNumber === 15);
     expect(row15).toBeDefined();
-    expect(row15!.rowConfig.customLabel).toBe('Tỷ lệ GPMB của từng địa phương');
+    expect(row15!.rowConfig.customLabel).toContain('Tỷ lệ GPMB của từng địa phương');
   });
 
   it('5. Cell Trace Popover Rendering & Fraction Operands Breakdown', () => {
@@ -1189,12 +1246,9 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
       datasets: { DISB: disbDataset, REV: revDataset, GPMB: gpmbDataset },
     });
 
-    const row14 = evalReport.rows.find((r) => r.rowConfig.rowNumber === 14)!;
-    expect(row14.rowConfig.sttLabel).toBe('8');
-    const cellRow14 = row14.cellsByLocalityId[firstLocId];
-    expect(cellRow14.displayedText).toBe('72,13%');
-    expect(cellRow14.displayedText).not.toContain('108/114');
-    expect(cellRow14.displayedText).not.toContain('còn 3 DA thiếu I');
+    expect(evalReport.rows.some(r=>r.rowConfig.rowNumber===14)).toBe(false);
+    expect(evalReport.benchmarks.gpmbRateBenchmark?.exactPercent).toBeNull();
+    expect(evalReport.rows.find(r=>r.rowConfig.rowNumber===15)?.rowConfig.sttLabel).toBe('8');
 
     // 3. Check "tỷ" suffix in formatReportCellValue for billion_vnd
     const row3 = evalReport.rows.find((r) => r.rowConfig.rowNumber === 3)!; // REV_BUDGET_Y
@@ -1209,12 +1263,9 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     expect(row9.rowConfig.customLabel).toContain('Tỷ lệ giải ngân trung bình của 114 địa phương (đến ngày');
     const row11 = evalReport.rows.find((r) => r.rowConfig.rowNumber === 11)!;
     expect(row11.rowConfig.customLabel).toBe('Kết quả giải ngân so với tỷ lệ trung bình');
-    const row14Renamed = evalReport.rows.find((r) => r.rowConfig.rowNumber === 14)!;
-    expect(row14Renamed.rowConfig.customLabel).toContain('Tỷ lệ GPMB trung bình của 114 địa phương (đến ngày');
     const row15 = evalReport.rows.find((r) => r.rowConfig.rowNumber === 15)!;
-    expect(row15.rowConfig.customLabel).toBe('Tỷ lệ GPMB của từng địa phương');
-    const row16 = evalReport.rows.find((r) => r.rowConfig.rowNumber === 16)!;
-    expect(row16.rowConfig.customLabel).toBe('Kết quả GPMB so với tỷ lệ trung bình');
+    expect(row15.rowConfig.customLabel).toContain('Tỷ lệ GPMB của từng địa phương');
+    expect(evalReport.rows.some(r=>r.rowConfig.rowNumber===16)).toBe(false);
 
     // 5. Check DISB_PLAN adjustment note (tăng/giảm/giữ nguyên)
     const kienThuyLoc = baselineLocalities.find((l) => l.displayName.includes('Kiến Thụy'));
@@ -1252,10 +1303,7 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     expect(row7.rowConfig.customLabel).toBe('Kế hoạch vốn đầu tư công của từng địa phương sau điều chỉnh, bổ sung');
 
     // 8. Check GPMB comparison format (>X,XX%) or (<X,XX%)
-    const row16Comp = evalReport.rows.find((r) => r.rowConfig.rowNumber === 16)!;
-    const cellRow16 = row16Comp.cellsByLocalityId[firstLocId];
-    expect(cellRow16.displayedText).toMatch(/(cao hơn \(\>[0-9,]+%\)|thấp hơn \(\<[0-9,]+%\)|tương đương \(0,00%\))/i);
-    expect(cellRow16.displayedText).not.toContain('Chưa đủ cơ sở đánh giá');
+    expect(evalReport.rows.some(r=>r.rowConfig.rowNumber===16)).toBe(false);
 
     // 9. Verify Locality classification removed from header and sub-row styling applied
     expect(studioHtml).not.toContain('<span class="doc-loc-type">');
@@ -1417,7 +1465,7 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
 
     expect(rowDisb.customLabel).toBe('Tỷ lệ giải ngân trung bình của 114 địa phương (đến ngày 25/10/2026)');
     expect(rowRev.customLabel).toBe('Tỷ lệ thu NSNN của từng địa phương so với dự toán (đến ngày 31/10/2026)');
-    expect(rowGpmb.customLabel).toBe('Tỷ lệ GPMB trung bình của 114 địa phương (đến ngày 05/11/2026)');
+    expect(rowGpmb.customLabel).toBe('Tỷ lệ GPMB trung bình của 108 địa phương (đến ngày 05/11/2026)');
 
     // Verify rendered HTML on Document Studio bolds the new date
     setSessionLocalities(ws, session.id, [baselineLocalities[0].id]);
@@ -1463,13 +1511,12 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     const budgetRow = evalReport.rows.find((r) => r.indicator.id === 'GPMB_BUDGET')!;
     const areaPlanRow = evalReport.rows.find((r) => r.indicator.id === 'GPMB_AREA_PLAN')!;
     const areaRateRow = evalReport.rows.find((r) => r.indicator.id === 'GPMB_AREA_RATE')!;
-    const compRow = evalReport.rows.find((r) => r.indicator.id === 'GPMB_COMPARISON_LABEL')!;
+    expect(evalReport.rows.some(r=>r.indicator.id==='GPMB_COMPARISON_LABEL')).toBe(false);
 
     for (const loc of [luuKiem, bachLongVi, hungThang]) {
       expect(budgetRow.cellsByLocalityId[loc.id]?.displayedText).toBe('Không có nhiệm vụ GPMB');
       expect(areaPlanRow.cellsByLocalityId[loc.id]?.displayedText).toBe('Không có nhiệm vụ GPMB');
       expect(areaRateRow.cellsByLocalityId[loc.id]?.displayedText).toBe('Không có nhiệm vụ GPMB');
-      expect(compRow.cellsByLocalityId[loc.id]?.displayedText).toBe('Không có nhiệm vụ GPMB');
       expect(budgetRow.cellsByLocalityId[loc.id]?.hasWarning).toBe(false);
       expect(areaRateRow.cellsByLocalityId[loc.id]?.hasWarning).toBe(false);
     }
@@ -1741,7 +1788,7 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
       datasets: { DISB: disbDataset, REV: revDataset, GPMB: gpmbDataset },
     });
     // Master spec rule: 14 core rows remain untouched!
-    expect(evalReport.rows).toHaveLength(15);
+    expect(evalReport.rows).toHaveLength(13);
 
     const studioHtml = renderA4DocumentStudioHtml({
       evaluated: evalReport,
@@ -2054,7 +2101,8 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     const namSachPlan = row3.cellsByLocalityId[namSachId];
     expect(namSachPlan.adjustmentNote).toBeNull();
     expect(formatReportCellValue(namSachPlan, row3.indicator.displayUnit, 'billion')).toBe('88,75 tỷ');
-    expect(evaluated.benchmarks?.disbRateBenchmark?.displayedText).toBe('75,37%');
+    expect(evaluated.benchmarks?.disbRateBenchmark?.exactPercent).toBeNull();
+    expect(evaluated.rows.some(r=>r.indicator.id==='DISB_BENCHMARK_RATE'||r.indicator.id==='DISB_COMPARISON_LABEL')).toBe(false);
 
     const studioHtml = renderA4DocumentStudioHtml({
       evaluated,
@@ -2336,11 +2384,8 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     });
 
     // Indicator row title dynamically synchronized to 08/11/2026
-    const row4Benchmark = evaluated.rows.find((r) => r.indicator.id === 'DISB_BENCHMARK_RATE')!;
-    expect(row4Benchmark.rowConfig.customLabel).toBe(
-      'Tỷ lệ giải ngân trung bình của 114 địa phương (đến ngày 08/11/2026)'
-    );
-    expect(evaluated.benchmarks?.disbRateBenchmark?.displayedText).toBe('90,13%');
+    expect(evaluated.rows.some(r=>r.indicator.id==='DISB_BENCHMARK_RATE')).toBe(false);
+    expect(evaluated.benchmarks?.disbRateBenchmark?.exactPercent).toBeNull();
 
     // Row 3 DISB_PLAN shows post-adjustment values AND restored comparison vs KHV đầu năm
     const row3 = evaluated.rows.find((r) => r.indicator.id === 'DISB_PLAN')!;
@@ -2398,7 +2443,7 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
       baselineLocalities,
       datasets: { DISB: disbDataset, REV: revDsLocal, GPMB: gpmbDataset },
     });
-    expect(evalDefault.rows).toHaveLength(15);
+    expect(evalDefault.rows).toHaveLength(13);
     expect(evalDefault.rows.some((r) => r.indicator.id === 'REV_BENCHMARK_RATE')).toBe(false);
     const defaultRevRateRow = evalDefault.rows.find((r) => r.indicator.id === 'REV_RATE_Y')!;
     expect(defaultRevRateRow.rowConfig.sttLabel).toBe('3');
@@ -2413,7 +2458,7 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
       baselineLocalities,
       datasets: { DISB: disbDataset, REV: revDsLocal, GPMB: gpmbDataset },
     });
-    expect(evalWithRevBm.rows).toHaveLength(16);
+    expect(evalWithRevBm.rows).toHaveLength(14);
 
     const bmIdx = evalWithRevBm.rows.findIndex((r) => r.indicator.id === 'REV_BENCHMARK_RATE');
     const rateYIdx = evalWithRevBm.rows.findIndex((r) => r.indicator.id === 'REV_RATE_Y');
@@ -2424,7 +2469,7 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     const revRateRowWithBm = evalWithRevBm.rows[rateYIdx];
     expect(revBmRow.rowConfig.sttLabel).toBe('3');
     expect(revBmRow.rowConfig.customLabel).toBe(
-      'Tỷ lệ thu NSNN trung bình của 114 địa phương (đến ngày 19/10/2026)'
+      'Tỷ lệ thu NSNN trung bình của 113 địa phương (đến ngày 19/10/2026)'
     );
     expect(revRateRowWithBm.rowConfig.sttLabel).toBe('');
     expect(revRateRowWithBm.rowConfig.customLabel).toBe(
@@ -2439,7 +2484,7 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
 
     const cell = revBmRow.cellsByLocalityId[baselineLocalities[0].id];
     expect(cell.displayedText).toBe('111,30%');
-    expect(cell.qualityStatus).toBe('PARTIAL_AGGREGATE');
+    expect(cell.qualityStatus).toBe('COMPLETE');
     expect(cell.trace.coverageDetails.some((c) => c.localityName === 'Đặc khu Bạch Long Vĩ')).toBe(true);
 
     // Renders in Studio (primary bold STT 2 for REV_BENCHMARK_RATE, italic sub-row without STT or duplicate date for REV_RATE_Y), Print, and XLSX
@@ -2448,7 +2493,7 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
       baselineLocalities,
       datasets: { DISB: disbDataset, REV: revDsLocal, GPMB: gpmbDataset },
     });
-    expect(studioHtml).toContain('Tỷ lệ thu NSNN trung bình của 114 địa phương');
+    expect(studioHtml).toContain('Tỷ lệ thu NSNN trung bình của 113 địa phương');
     expect(studioHtml).toContain('Tỷ lệ thu NSNN của từng địa phương so với dự toán');
     expect(studioHtml).not.toContain('Tỷ lệ thu NSNN của từng địa phương so với dự toán (đến ngày');
     expect(studioHtml).toContain(
@@ -2465,7 +2510,7 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
       datasets: { DISB: disbDataset, REV: revDsLocal, GPMB: gpmbDataset },
       includeAppendix: false,
     });
-    expect(printHtml).toContain('Tỷ lệ thu NSNN trung bình của 114 địa phương');
+    expect(printHtml).toContain('Tỷ lệ thu NSNN trung bình của 113 địa phương');
     expect(printHtml).not.toContain('Tỷ lệ thu NSNN của từng địa phương so với dự toán (đến ngày');
     expect(printHtml).toContain('111,30%');
 
@@ -2476,7 +2521,7 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     });
     const sheet1Xml = strFromU8(unzipSync(xlsxBytes)['xl/worksheets/sheet1.xml']);
     const sheet3Xml = strFromU8(unzipSync(xlsxBytes)['xl/worksheets/sheet3.xml']);
-    expect(sheet1Xml).toContain('Tỷ lệ thu NSNN trung bình của 114 địa phương');
+    expect(sheet1Xml).toContain('Tỷ lệ thu NSNN trung bình của 113 địa phương');
     expect(sheet1Xml).not.toContain('Tỷ lệ thu NSNN của từng địa phương so với dự toán (đến ngày');
     expect(sheet1Xml).toContain('s="34"><v>1.113022333245347</v>');
     expect(sheet3Xml).toContain('REV_BENCHMARK_RATE');
@@ -2488,7 +2533,7 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
       baselineLocalities,
       datasets: { DISB: disbDataset, REV: revDsLocal, GPMB: gpmbDataset },
     });
-    expect(evalRestored.rows).toHaveLength(15);
+    expect(evalRestored.rows).toHaveLength(13);
     const restoredRevRateRow = evalRestored.rows.find((r) => r.indicator.id === 'REV_RATE_Y')!;
     expect(restoredRevRateRow.rowConfig.sttLabel).toBe('3');
     expect(restoredRevRateRow.rowConfig.customLabel).toBe(
