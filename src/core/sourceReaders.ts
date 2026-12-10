@@ -531,7 +531,7 @@ export function resolveRevenueHeader(sheet: ParsedWorkbookSheet): RevenueHeaderM
     const actualNonland = pick(x=>x.index>actual.index && /luy ke|thuc hien/.test(x.key) && isNonland(x.key)&&!/khach quan|dieu chinh|loai tru yeu to/.test(x.key));
     const firstRateAnchor=Math.min(...[r-1,r-2,r-3].filter(n=>n>0).flatMap(n=>headersAt(n).filter(x=>x.index>actual.index&&/^ty le/.test(x.key)).map(x=>x.index)),16385);
     const actualEnd=actualNonland?.index??firstRateAnchor;
-    const actualLand=pick(x=>x.index>actual.index&&x.index<actualEnd&&isLand(x.key));
+    const actualLand=(actualNonland||firstRateAnchor<16385)?pick(x=>x.index>actual.index&&x.index<actualEnd&&isLand(x.key)):undefined;
     const result:Record<string,string> = {[annual.col]:'annual_total_budget',[actual.col]:'actual_total_revenue'};
     for(const [item,field] of [[annualLand,'annual_land_budget'],[annualNonland,'annual_nonland_budget'],[period,'period_total_plan'],[periodLand,'period_land_plan'],[periodNonland,'period_nonland_plan'],[actualLand,'actual_land_revenue'],[actualNonland,'actual_nonland_revenue']] as const)if(item)result[item.col]=field;
     const components:Record<string,RegExp> = {

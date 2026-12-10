@@ -88,7 +88,7 @@ export function generatePrintableReportHtml(params: {
                 session.settings.moneyUnit,
                 session.settings.areaUnit
               );
-              return `<td class="print-cell${isReportBenchmarkRate(r.indicator.id) ? ' report-benchmark-value' : ''}"${span}>${renderReportCellValueHtml(formattedVal)}</td>`;
+              return `<td class="print-cell${isReportBenchmarkRate(r.indicator.id) ? ' report-benchmark-value' : ''}"${span}>${renderReportCellValueHtml(formattedVal,r.indicator.id==='REV_BUDGET_Y')}</td>`;
             })
             .join('');
           return `<tr class="${hasStt ? 'doc-row-primary' : 'doc-row-sub'}">

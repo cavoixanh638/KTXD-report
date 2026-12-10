@@ -26,6 +26,8 @@ export function revBudgetComparisonRequired(current?:Dataset):boolean{
   return !!current&&current.sourceType==='REV'&&current.asOfDate?.startsWith('2026-')&&current.asOfDate>=REV_COMPARE_DATE;
 }
 export function revBudgetReportLabel(label:string,current?:Dataset):string{
+  // Do not erase migrated labels in a session whose REV source is not yet bound.
+  if(!current)return label;
   const known=['Dự toán thu NSNN năm','Dự toán thu NSNN giao từng địa phương tại QĐ 5055','Dự toán thu NSNN sau điều chỉnh theo QĐ 5203 ngày 04/12/2026','Dự toán thu NSNN giao từng địa phương'];
   if(!known.includes(label)&&!/^Dự toán thu NSNN giao từng địa phương tại QĐ \d+$/.test(label))return label;
   const decision=current?.revBudgetDecision??current?.sourceValidation?.columns.find(c=>c.field==='annual_total_budget')?.header.match(/QĐ\s*(\d+)/i)?.[1];

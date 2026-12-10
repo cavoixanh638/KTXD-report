@@ -49,14 +49,14 @@ export function formatReportCellValue(
   return result;
 }
 
-export function renderReportCellValueHtml(formattedVal: string): string {
+export function renderReportCellValueHtml(formattedVal: string, revBudget=false): string {
   if (!formattedVal) return '';
   const escaped = escapeHtmlUi(formattedVal);
   const match = escaped.match(/^([\s\S]+?)\s*(\([^)]+\))$/);
   if (match) {
     const mainVal = match[1].trim();
     const subNote = match[2].trim();
-    return `<span class="val-primary">${mainVal}</span> <span class="val-note"${/^\(tăng\s/.test(subNote)?' style="color:#166534"':/^\(giảm\s/.test(subNote)?' style="color:#b91c1c"':''}>${subNote}</span>`;
+    return `<span class="val-primary">${mainVal}</span> <span class="val-note"${revBudget&&/^\(tăng\s/.test(subNote)?' style="color:#166534"':revBudget&&/^\(giảm\s/.test(subNote)?' style="color:#b91c1c"':revBudget&&/^\(giữ nguyên\)/.test(subNote)?' style="color:#000"':''}>${subNote}</span>`;
   }
   return `<span class="val-primary">${escaped}</span>`;
 }
@@ -440,7 +440,7 @@ function renderHorizontalPages(params: {
                 r.indicator.id
               )}" title="Nhấn để xem cách tính chi tiết và nguồn số liệu">
                 <div class="cell-content">
-                  <span class="cell-val${isReportBenchmarkRate(r.indicator.id) ? ' report-benchmark-value' : ''}">${renderReportCellValueHtml(formattedVal)}</span>
+                  <span class="cell-val${isReportBenchmarkRate(r.indicator.id) ? ' report-benchmark-value' : ''}">${renderReportCellValueHtml(formattedVal,r.indicator.id==='REV_BUDGET_Y')}</span>
                 </div>
               </td>`;
             })
@@ -795,7 +795,7 @@ function renderVerticalPages(params: {
                 r.rowConfig.customLabel
               )}: ${escapeHtmlUi(formattedVal)}">
                 <div class="cell-content">
-                  <span class="cell-val${isReportBenchmarkRate(r.indicator.id) ? ' report-benchmark-value' : ''}">${renderReportCellValueHtml(formattedVal)}</span>
+                  <span class="cell-val${isReportBenchmarkRate(r.indicator.id) ? ' report-benchmark-value' : ''}">${renderReportCellValueHtml(formattedVal,r.indicator.id==='REV_BUDGET_Y')}</span>
                 </div>
               </td>`;
             })

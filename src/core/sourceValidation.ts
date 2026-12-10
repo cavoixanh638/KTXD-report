@@ -360,7 +360,7 @@ export function attachSourceValidation(ds:Dataset,sheet:ParsedWorkbookSheet,head
     }
     const annualRateCount=cols.filter(c=>/^source_rate_.*_y$/.test(c.field)).length;
     if(annualRateCount!==3)checks.push({code:'REV_RATE_MAPPING',label:'Nhóm tỷ lệ nguồn',checked:3,failed:3-annualRateCount,severity:'WARNING',detail:'Thiếu tỷ lệ năm đã xác minh; chỉ chỉ tiêu thiếu không hiển thị. Nhập lại Excel nếu dữ liệu cũ; không tự tính bù. Kế hoạch kỳ là tùy chọn.'});
-    checks.push(checkTotals(ds,core));
+    checks.push(checkTotals(ds,cols.filter(c=>/^(annual_.*_budget|period_.*_plan|actual_(total|land|nonland)_revenue)$/.test(c.field)).map(c=>c.field)));
   }else if(ds.sourceType==='DISB'){
     for(const eq of new Set((ds.identityChecks||[]).map(i=>i.equation))){
       const rows=(ds.identityChecks||[]).filter(i=>i.equation===eq),bad=rows.filter(i=>i.status==='FAIL');

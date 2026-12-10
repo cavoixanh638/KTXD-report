@@ -627,7 +627,8 @@ function buildIndicatorRichRuns(
 function buildCellValueRichRuns(
   formattedVal: string,
   italic: boolean,
-  tableFontPt: number
+  tableFontPt: number,
+  revBudget=false
 ): RichTextRun[] | undefined {
   const m = formattedVal.match(/^([\s\S]+?)\s*(\([^)]+\))$/);
   if (!m) return undefined;
@@ -645,7 +646,7 @@ function buildCellValueRichRuns(
       text: subNote,
       italic,
       sizePt: noteSizePt,
-      colorHex: /^\(tăng\s/.test(subNote)?'FF166534':/^\(giảm\s/.test(subNote)?'FFB91C1C':/^\(giữ nguyên\)/.test(subNote)?'FF000000':'FF334155',
+      colorHex: revBudget&&/^\(tăng\s/.test(subNote)?'FF166534':revBudget&&/^\(giảm\s/.test(subNote)?'FFB91C1C':revBudget&&/^\(giữ nguyên\)/.test(subNote)?'FF000000':'FF334155',
     },
   ];
 }
@@ -846,7 +847,7 @@ export function exportSessionReportToXlsxBytes(params: {
           type: 's',
           value: formattedVal,
           styleIndex: hasStt ? ST.PRIMARY_TEXT_CENTER : ST.SUB_TEXT_ITALIC_CENTER,
-          richRuns: buildCellValueRichRuns(formattedVal, !hasStt, tableFontPt),
+          richRuns: buildCellValueRichRuns(formattedVal, !hasStt, tableFontPt,r.indicator.id==='REV_BUDGET_Y'),
         });
       } else if (
         cellEval.numericValueForExcel !== null &&

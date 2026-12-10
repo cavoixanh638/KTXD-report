@@ -32,7 +32,7 @@ import {
   formatRevRealizedRowLabel,
   IndicatorDefinition,
 } from './indicators';
-import { isRevAnnualField, compareRevAnnualBudgets, annualBudgetValue, revBudgetComparisonRequired, revBudgetReportLabel } from './revAnnualBudget';
+import { isRevAnnualField, compareRevAnnualBudgets, annualBudgetValue, revBudgetComparisonRequired, revBudgetReportLabel, REV_COMPARE_SHA, REV_COMPARE_DATE } from './revAnnualBudget';
 import { directRevRate, auditRevRate, collectRevSourceRateIssues, RevDirectRate, REV_RATE_AUDIT_TOLERANCE } from './revSourceRates';
 import { getUncompletedProjectsForSession } from './uncompletedProjects';
 import { requiresInitialPlan24, initialPlan24Problem, initialPlan24Value } from './latestSources';
@@ -880,7 +880,7 @@ function budgetAdjustment(diff:Decimal,unit:'billion'|'million',decimals:number)
 function appendRevComparison(trace:CalculationTrace,current:Dataset,comparison:Dataset|undefined,currentValue:Decimal,oldCell:MetricCellValue|undefined,moneyUnit:'billion'|'million',decimals:number):string|undefined{
   if(!revBudgetComparisonRequired(current))return undefined;
   const old=annualBudgetValue(oldCell);
-  if(!comparison||old===undefined){
+  if(!comparison||comparison.workbookSha256!==REV_COMPARE_SHA||comparison.asOfDate!==REV_COMPARE_DATE||old===undefined){
     trace.quality.warningIds.push('REV_COMPARE_30_NOV_MISSING');
     trace.steps.push({operation:'COMPARE_30_NOV',inputs:[currentValue.toString()],output:null,reason:'Thiếu mốc 30/11 hợp lệ; không tự suy diễn chênh lệch.'});
     return 'chưa có số liệu so sánh';
@@ -947,7 +947,7 @@ export function computeRevBudgetSummary(rev: Dataset | undefined, baseline: Loca
   const quality: CalculationQuality = total === null ? 'INSUFFICIENT_COMPONENTS' : incomplete ? 'PARTIAL_AGGREGATE' : 'COMPLETE';
   const totalBasis = officialRef ? 'Tổng số theo ' + officialRef.sheetName + '!' + officialRef.address : 'SUM(dự toán các địa phương có số hợp lệ)';
   const trace:CalculationTrace = {
-    traceId:'TRACE_REV_BUDGET_SUMMARY_'+(rev?.id || 'NO_SOURCE'),indicatorId:'REV_BUDGET_SUMMARY',resultKind:'CALCULATED',
+    traceId:'TRACE_REV_BUDGET_SUMMARY_'+(rev?.id || 'NO_SOURCE')+'_'+(comparison?.id||'NO_COMPARE'),indicatorId:'REV_BUDGET_SUMMARY',resultKind:'CALCULATED',
     result:{exactDecimal:avgDisplay?.toString() ?? null,displayedText,canonicalUnit:displayUnit,displayUnit:unit,state},
     formula:{formulaId:'REV_BUDGET_SUMMARY',formulaVersion:'2.2',readableExpression:totalBasis+'; bình quân = tổng / 114'+(moneyUnit==='billion'?' / 1000':'')+(mismatch?'; Cảnh báo: tổng nguồn khác tổng các dòng địa phương.':''),expressionTree:{op:'DIV',lhs:totalBasis,rhs:114},method:'MEAN_ABSOLUTE_PER_UNIT',roundingPolicy:'ROUND_HALF_UP_'+decimals,tolerancePolicy:'EXACT_DECIMAL'},
     scope:{type:'LOCALITIES_FULL_114',sourceDatasetIds:rev?[rev.id]:[],selectedLocalityIds:[],expectedCount:expected,matchingPolicyId:'STRICT_NFC_DIACRITICS_V2_2',asOfDates:rev?[rev.asOfDate]:[]},
@@ -1431,6 +1431,7 @@ export function evaluateLocalityIndicator(params: {
       };
 
       const adjustmentNote=indicator.id==='REV_BUDGET_Y'?appendRevComparison(trace,rev,datasets.REV_ANNUAL_BUDGET,rawMillion,datasets.REV_ANNUAL_BUDGET?.records.find(r=>r.localityId===locality.id)?.metrics.annual_total_budget,moneyUnit,decMoney):undefined;
+      if(adjustmentNote)trace.result.displayedText=displayedText+(moneyUnit==='billion'?' tỷ':' triệu đồng')+' ('+adjustmentNote+')';
       return {
         traceId,
         indicatorId: indicator.id,

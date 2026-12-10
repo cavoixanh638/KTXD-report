@@ -248,3 +248,5 @@ Yêu cầu mới: DISB_TOTAL_LOCALITY_V3 giữ F/G/H là kế hoạch cuối cù
 ### 10/12/2026 — REV nhận diện linh hoạt và dự toán điều chỉnh QĐ 5203
 
 - Lưu nguyên bản 30/11 và 10/12; 113 địa phương khớp, 13 tăng, 9 giảm, 91 giữ nguyên. Tổng C10 25651713 → 25651712.9975 triệu (giảm đúng 2500 đồng). Mốc 30/11 chỉ so sánh, dự toán và benchmark dùng nguồn hiện hành. Cột kỳ tùy chọn, bỏ nhóm khách quan, ngày chốt A3/F8. Bump mapping V4, reparse cùng hash 30/11 nhúng offline, dữ liệu cũ khác hash thiếu tỷ lệ cần nạp lại Excel. Không đổi file gốc, DISB, GPMB. Kiểm thử DEC10_REV_COMPARE và corpus mới; CI chưa xác nhận.
+
+- CI `48507197053`: xác minh 8 workbook gốc, typecheck/build, PH1, source-corpus (7/7) và DEC10_REV_COMPARE PASS; 60/62 tests PASS. Sửa tương thích nhãn phiên chưa gắn nguồn và giới hạn màu tăng/giảm vào dự toán REV (giữ kiểu DISB cũ). Bổ sung kiểm tra SHA/ngày mốc ngay tại phép so sánh. Chạy lại toàn bộ CI.

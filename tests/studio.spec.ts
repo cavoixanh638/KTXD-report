@@ -1438,6 +1438,9 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     const htmlAdjust = renderReportCellValueHtml('2.101,33 tỷ (tăng 38,25 tỷ)');
     expect(htmlAdjust).toContain('<span class="val-primary">2.101,33 tỷ</span>');
     expect(htmlAdjust).toContain('<span class="val-note">(tăng 38,25 tỷ)</span>');
+    expect(renderReportCellValueHtml('50 tỷ (tăng 14 tỷ)',true)).toContain('color:#166534');
+    expect(renderReportCellValueHtml('50 tỷ (giảm 14 tỷ)',true)).toContain('color:#b91c1c');
+    expect(renderReportCellValueHtml('50 tỷ (giữ nguyên)',true)).toContain('color:#000');
 
     // 2. Comparison notes
     const htmlHigher = renderReportCellValueHtml('cao hơn (>25,99%)');
