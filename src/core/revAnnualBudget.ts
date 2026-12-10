@@ -34,21 +34,21 @@ export function revBudgetReportLabel(label:string,current?:Dataset):string{
   return decision==='5203'?'Dự toán thu NSNN sau điều chỉnh theo QĐ 5203 ngày 04/12/2026':decision?'Dự toán thu NSNN giao từng địa phương tại QĐ '+decision:current?.asOfDate&&current.asOfDate<REV_COMPARE_DATE?'Dự toán thu NSNN giao từng địa phương tại QĐ 5055':'Dự toán thu NSNN giao từng địa phương';
 }
 const labels:Record<string,string>={annual_total_budget:'Tổng dự toán thu NSNN',annual_land_budget:'Dự toán thu tiền sử dụng đất',annual_nonland_budget:'Dự toán thu trừ tiền sử dụng đất'};
-/** Every unequal annual value is reported, even if only one field/locality changes
- * or offsetting changes cancel out in the aggregate. Source datasets stay immutable. */
+/** Report changes of individual locality budgets, even when offsetting changes
+ * cancel out in the aggregate. The shared total has no prior-period comparison.
+ * Source datasets stay immutable. */
 export function compareRevAnnualBudgets(current?: Dataset, baseline?: Dataset): QualityIssue[] {
   if(!current||!baseline||current.workbookSha256===baseline.workbookSha256||current.asOfDate.slice(0,4)!==baseline.asOfDate.slice(0,4))return [];
   const out:QualityIssue[]=[];
   const old=new Map(baseline.records.map(r=>[r.localityId,r]));
   const fresh=new Map(current.records.map(r=>[r.localityId,r]));
-  const pairs:Array<[SourceRecord|undefined,SourceRecord|undefined,boolean]>=Array.from(new Set([...old.keys(),...fresh.keys()])).map(id=>[old.get(id),fresh.get(id),false]);
-  pairs.push([baseline.summaryRecord,current.summaryRecord,true]);
-  for(const [before,after,summary] of pairs) for(const field of REV_ANNUAL_FIELDS){
+  const pairs:Array<[SourceRecord|undefined,SourceRecord|undefined]>=Array.from(new Set([...old.keys(),...fresh.keys()])).map(id=>[old.get(id),fresh.get(id)]);
+  for(const [before,after] of pairs) for(const field of REV_ANNUAL_FIELDS){
     const a=before?.metrics[field],b=after?.metrics[field],x=annualBudgetValue(a),y=annualBudgetValue(b);
     if(x===undefined&&y===undefined)continue;
     if(x!==undefined&&y!==undefined&&x.eq(y))continue;
-    const name=summary?'Tổng số khối địa phương':(after||before)!.localityName;
-    const localityId=summary?'ALL':(after||before)!.localityId;
+    const name=(after||before)!.localityName;
+    const localityId=(after||before)!.localityId;
     const oldText=x?.toString()??'thiếu',newText=y?.toString()??'thiếu';
     const delta=x!==undefined&&y!==undefined?y.minus(x).toString():null;
     out.push({id:'REV_ANNUAL_BUDGET_'+current.id+'_'+baseline.id+'_'+localityId+'_'+field,ruleId:'REV_ANNUAL_BUDGET_MISMATCH',severity:'WARNING',status:'OPEN',datasetId:current.id,sourceType:'REV',rowId:after?.id??before?.id??'TOTAL',sourceRow:after?.sourceRow??0,localityId,localityName:name,fieldId:field,sourceCell:b?.provenance.cell??'',sourceCells:{baseline:a?.provenance.cell??'',current:b?.provenance.cell??''},observed:y?.toString()??null,expected:x?.toString()??null,delta,explanation:name+' – '+labels[field]+': mốc '+baseline.sourceFilename+' ('+(a?.provenance.cell??'không có ô')+') = '+oldText+'; nguồn mới '+current.sourceFilename+' ('+(b?.provenance.cell??'không có ô')+') = '+newText+' triệu đồng'+(delta!==null?'; chênh '+delta+' triệu đồng':'')+'. Dùng dự toán mới; mốc 30/11 chỉ để so sánh. Không sửa dữ liệu gốc.'});

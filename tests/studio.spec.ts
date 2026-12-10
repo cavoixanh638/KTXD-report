@@ -583,7 +583,13 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     expect(cell('REV_BUDGET_Y').adjustmentNote).toBe('tăng 62,17 tỷ');
     expect(row('REV_BUDGET_Y').cellsByLocalityId[unchanged.id].adjustmentNote).toBe('giữ nguyên');
     expect(cell('REV_BUDGET_SUMMARY').trace.operands[0].exactValue).toBe('25651712.9975');
-    expect(cell('REV_BUDGET_SUMMARY').displayedText).toContain('giảm 2.500 đồng');
+    const summary=cell('REV_BUDGET_SUMMARY');
+    expect(summary.displayedText).toContain('25.651,71 tỷ đồng; bình quân 225,02 tỷ đồng/địa phương');
+    expect(summary.displayedText).not.toMatch(/giảm|tăng|giữ nguyên|so sánh/);
+    expect(summary.trace.scope.sourceDatasetIds).toEqual([fresh.id]);
+    expect(summary.trace.steps.some(step=>step.operation==='COMPARE_30_NOV')).toBe(false);
+    expect(summary.trace.quality.warningIds.some(id=>id.startsWith('REV_ANNUAL_BUDGET_')||id==='REV_COMPARE_30_NOV_MISSING')).toBe(false);
+    expect(report.sessionIssues.some(x=>x.ruleId==='REV_ANNUAL_BUDGET_MISMATCH'&&x.localityId==='ALL')).toBe(false);
     expect(cell('REV_REALIZED').numericValueForExcel).toBeCloseTo(160.725425313,9);
     expect(cell('REV_RATE_Y').numericValueForExcel).toBeCloseTo(1.6916595203130433,12);
     expect(cell('REV_RATE_Y').trace.sourceRefs[0].address).toBe('U12');
@@ -593,8 +599,10 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     expect(report.sessionIssues.filter(x=>x.ruleId==='REV_ANNUAL_BUDGET_MISMATCH'&&x.fieldId==='annual_total_budget'&&x.localityId!=='ALL')).toHaveLength(22);
     const args={evaluated:report,baselineLocalities,datasets:resolveSessionDatasets(ws,s)};
     expect(renderA4DocumentStudioHtml(args)).toContain('tăng 62,17 tỷ');
-    expect(generatePrintableReportHtml({...args,includeAppendix:false})).toContain('giảm 2.500 đồng');
+    expect(renderA4DocumentStudioHtml(args)).not.toContain('giảm 2.500 đồng');
+    expect(generatePrintableReportHtml({...args,includeAppendix:false})).not.toContain('giảm 2.500 đồng');
     const xlsx=unzipSync(exportSessionReportToXlsxBytes(args));
+    expect(strFromU8(xlsx['xl/worksheets/sheet1.xml'])).not.toContain('giảm 2.500 đồng');
     expect(strFromU8(xlsx['xl/worksheets/sheet1.xml'])).toContain('giữ nguyên');
     expect(strFromU8(xlsx['xl/worksheets/sheet1.xml'])).toContain('tăng 62,17 tỷ');
     // 30/11 source itself also recognizes ordinary X/Y/Z, never AH/AI/AJ.
@@ -603,6 +611,9 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     expect(resolveRevAnnualBudget(ws,{...fresh,asOfDate:'2027-01-01'},old.id)).toBeUndefined();
     const noBase=evaluateSessionReport({session:s,baselineLocalities,datasets:{REV:fresh,DISB:disbDataset,GPMB:gpmbDataset}});
     expect(noBase.rows.find(r=>r.indicator.id==='REV_BUDGET_Y')!.cellsByLocalityId[loc.id].adjustmentNote).toBe('chưa có số liệu so sánh');
+    const summaryWithoutBaseline=noBase.rows.find(r=>r.indicator.id==='REV_BUDGET_SUMMARY')!.cellsByLocalityId[loc.id];
+    expect(summaryWithoutBaseline.displayedText).toBe(summary.displayedText);
+    expect(summaryWithoutBaseline.trace.quality.warningIds).toEqual(summary.trace.quality.warningIds);
   });
 
   it('DEC04_REV_BUDGET_SUMMARY: official total / 114, shared across selected localities, continuous STT and old-session migration', () => {
