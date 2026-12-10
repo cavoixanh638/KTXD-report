@@ -4186,62 +4186,6 @@ code {
   <script>
 "use strict";
 (() => {
-  // src/core/localities.ts
-  function canonicalizeLocalityName(raw) {
-    const nfc = String(raw ?? "").normalize("NFC").trim();
-    return nfc.replace(/\s+/g, " ");
-  }
-  function detectLocalityType(canonicalName) {
-    const lower = canonicalName.toLowerCase();
-    if (lower.startsWith("ph\u01B0\u1EDDng ")) return "PHUONG";
-    if (lower.startsWith("\u0111\u1EB7c khu ")) return "DAC_KHU";
-    return "XA";
-  }
-  function extractShortLocalityName(canonicalName) {
-    return canonicalName.replace(/^(Xã|Phường|Đặc khu)\s+/i, "").trim();
-  }
-  function makeLocalityId(rawName) {
-    const canonical = canonicalizeLocalityName(rawName);
-    const type = detectLocalityType(canonical);
-    return `${type}_${canonical.replace(/\s+/g, "_")}`;
-  }
-  function toUnaccentedSearchKey(text) {
-    const canonical = canonicalizeLocalityName(text).toLowerCase();
-    return canonical.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");
-  }
-  function createLocalityFromName(rawName, evidenceSource = "DISB_20261015") {
-    const canonicalNameNFC = canonicalizeLocalityName(rawName);
-    const type = detectLocalityType(canonicalNameNFC);
-    const shortName = extractShortLocalityName(canonicalNameNFC);
-    const id = makeLocalityId(canonicalNameNFC);
-    return {
-      id,
-      displayName: canonicalNameNFC,
-      canonicalName: canonicalNameNFC,
-      canonicalNameNFC,
-      shortName,
-      type,
-      aliases: rawName !== canonicalNameNFC ? [rawName] : [],
-      matchStatus: "CONFIRMED",
-      matchEvidence: evidenceSource,
-      matchConfidence: 1
-    };
-  }
-  function searchLocalities(catalog, query, typeFilter = "ALL") {
-    const qNorm = canonicalizeLocalityName(query).toLowerCase();
-    const qUnaccented = toUnaccentedSearchKey(query);
-    return catalog.filter((loc) => {
-      if (typeFilter !== "ALL" && loc.type !== typeFilter) {
-        return false;
-      }
-      if (!qNorm) return true;
-      const nameLower = loc.canonicalNameNFC.toLowerCase();
-      if (nameLower.includes(qNorm)) return true;
-      const nameUnaccented = toUnaccentedSearchKey(loc.canonicalNameNFC);
-      return nameUnaccented.includes(qUnaccented);
-    });
-  }
-
   // src/core/types.ts
   var DISB_SCHEMA_PROFILES = {
     DISB_V1: {
@@ -4421,6 +4365,49 @@ code {
         }
       ]
     },
+    // One ordinary annual/current total-plan group, with no separate original
+    // assignment; child details/rate/note are optional and mapped by semantics.
+    DISB_TOTAL_SINGLE_PLAN: {
+      fingerprint: "DISB_TOTAL_SINGLE_PLAN",
+      isPhanCapXa: false,
+      hasInitialPlan: false,
+      mappingVersion: "DISB_TOTAL_SINGLE_PLAN",
+      rowStart: 8,
+      defaultRowEnd: 121,
+      summaryRow: 0,
+      hasCitySummary: false,
+      hasUnplannedRow: false,
+      planCol: "C",
+      disbCol: "I",
+      rateCol: "O",
+      noteCol: "P",
+      markerCol: null,
+      colMap: {
+        C: "adjusted_total_plan",
+        D: "adjusted_city_component",
+        E: "adjusted_local_component",
+        F: "plan_land_use_fee",
+        G: "plan_targeted_support",
+        H: "plan_revenue_increase",
+        I: "disbursed_total",
+        J: "disbursed_city_component",
+        K: "disbursed_local_component",
+        L: "disbursed_land_use_fee",
+        M: "disbursed_targeted_support",
+        N: "disbursed_revenue_increase",
+        O: "source_disbursed_rate"
+      },
+      componentCols: [
+        { field: "adjusted_city_component", col: "D" },
+        { field: "adjusted_local_component", col: "E" },
+        { field: "disbursed_city_component", col: "J" },
+        { field: "disbursed_local_component", col: "K" }
+      ],
+      eqDefs: [
+        { eq: "C=D+E", totalField: "adjusted_total_plan", totalCol: "C", compCols: [{ col: "D", field: "adjusted_city_component" }, { col: "E", field: "adjusted_local_component" }] },
+        { eq: "I=J+K", totalField: "disbursed_total", totalCol: "I", compCols: [{ col: "J", field: "disbursed_city_component" }, { col: "K", field: "disbursed_local_component" }] }
+      ]
+    },
     DISB_PHAN_CAP_XA_V1: {
       fingerprint: "DISB_PHAN_CAP_XA_V1",
       isPhanCapXa: true,
@@ -4551,6 +4538,7 @@ code {
     }
   };
   function getDisbSchemaProfile(schemaFingerprint) {
+    if (schemaFingerprint === "DISB_TOTAL_SINGLE_PLAN") return DISB_SCHEMA_PROFILES.DISB_TOTAL_SINGLE_PLAN;
     if (schemaFingerprint === "DISB_TOTAL_LOCALITY_V3") return DISB_SCHEMA_PROFILES.DISB_TOTAL_LOCALITY_V3;
     if (schemaFingerprint === "DISB_TOTAL_LOCALITY_V2") return DISB_SCHEMA_PROFILES.DISB_TOTAL_LOCALITY_V2;
     if (schemaFingerprint === "DISB_PHAN_CAP_XA_V1") return DISB_SCHEMA_PROFILES.DISB_PHAN_CAP_XA_V1;
@@ -4559,7 +4547,8 @@ code {
   }
   function remapDisbProfile(layout) {
     const base = getDisbSchemaProfile(layout.fingerprint);
-    const col = (c) => layout.columns[c] || c;
+    const flexible = layout.fingerprint === "DISB_TOTAL_SINGLE_PLAN";
+    const col = (c) => layout.columns[c] || (flexible ? "" : c);
     return {
       ...base,
       rowStart: layout.dataRows[0] ?? base.rowStart,
@@ -4572,10 +4561,13 @@ code {
       rateCol: col(base.rateCol),
       noteCol: col(base.noteCol),
       markerCol: base.markerCol ? layout.columns[base.markerCol] || null : null,
-      colMap: Object.fromEntries(Object.entries(base.colMap).map(([c, field]) => [col(c), field])),
-      componentCols: base.componentCols.map((c) => ({ ...c, col: col(c.col) })),
-      eqDefs: base.eqDefs.map((e) => ({ ...e, totalCol: col(e.totalCol), compCols: e.compCols.map((c) => ({ ...c, col: col(c.col) })) }))
+      colMap: Object.fromEntries(Object.entries(base.colMap).filter(([c]) => !!col(c)).map(([c, field]) => [col(c), field])),
+      componentCols: base.componentCols.filter((c) => !!col(c.col)).map((c) => ({ ...c, col: col(c.col) })),
+      eqDefs: base.eqDefs.filter((e) => !!col(e.totalCol) && e.compCols.every((c) => !!col(c.col))).map((e) => ({ ...e, totalCol: col(e.totalCol), compCols: e.compCols.map((c) => ({ ...c, col: col(c.col) })) }))
     };
+  }
+  function isDisbLimitedSource(ds) {
+    return !!ds && ds.sourceType === "DISB" && ds.schemaFingerprint === "DISB_TOTAL_SINGLE_PLAN" && ds.unitCount < 114;
   }
   function getDisbDatasetProfile(ds) {
     return ds.disbLayout ? remapDisbProfile(ds.disbLayout) : getDisbSchemaProfile(ds.schemaFingerprint);
@@ -4594,6 +4586,62 @@ code {
       i = j + 1;
     }
     return ranges.join(", ");
+  }
+
+  // src/core/localities.ts
+  function canonicalizeLocalityName(raw) {
+    const nfc = String(raw ?? "").normalize("NFC").trim();
+    return nfc.replace(/\s+/g, " ");
+  }
+  function detectLocalityType(canonicalName) {
+    const lower = canonicalName.toLowerCase();
+    if (lower.startsWith("ph\u01B0\u1EDDng ")) return "PHUONG";
+    if (lower.startsWith("\u0111\u1EB7c khu ")) return "DAC_KHU";
+    return "XA";
+  }
+  function extractShortLocalityName(canonicalName) {
+    return canonicalName.replace(/^(Xã|Phường|Đặc khu)\s+/i, "").trim();
+  }
+  function makeLocalityId(rawName) {
+    const canonical = canonicalizeLocalityName(rawName);
+    const type = detectLocalityType(canonical);
+    return `${type}_${canonical.replace(/\s+/g, "_")}`;
+  }
+  function toUnaccentedSearchKey(text) {
+    const canonical = canonicalizeLocalityName(text).toLowerCase();
+    return canonical.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");
+  }
+  function createLocalityFromName(rawName, evidenceSource = "DISB_20261015") {
+    const canonicalNameNFC = canonicalizeLocalityName(rawName);
+    const type = detectLocalityType(canonicalNameNFC);
+    const shortName = extractShortLocalityName(canonicalNameNFC);
+    const id = makeLocalityId(canonicalNameNFC);
+    return {
+      id,
+      displayName: canonicalNameNFC,
+      canonicalName: canonicalNameNFC,
+      canonicalNameNFC,
+      shortName,
+      type,
+      aliases: rawName !== canonicalNameNFC ? [rawName] : [],
+      matchStatus: "CONFIRMED",
+      matchEvidence: evidenceSource,
+      matchConfidence: 1
+    };
+  }
+  function searchLocalities(catalog, query, typeFilter = "ALL") {
+    const qNorm = canonicalizeLocalityName(query).toLowerCase();
+    const qUnaccented = toUnaccentedSearchKey(query);
+    return catalog.filter((loc) => {
+      if (typeFilter !== "ALL" && loc.type !== typeFilter) {
+        return false;
+      }
+      if (!qNorm) return true;
+      const nameLower = loc.canonicalNameNFC.toLowerCase();
+      if (nameLower.includes(qNorm)) return true;
+      const nameUnaccented = toUnaccentedSearchKey(loc.canonicalNameNFC);
+      return nameUnaccented.includes(qUnaccented);
+    });
   }
 
   // node_modules/decimal.js/decimal.mjs
@@ -6989,6 +7037,49 @@ code {
     if (matches.length !== 1) fail(label + " ph\u1EA3i c\xF3 \u0111\xFAng m\u1ED9t c\u1ED9t (t\xECm th\u1EA5y " + matches.map((c) => c.address).join(", ") + ").");
     return matches[0];
   }
+  function resolveSingleTotalPlan(sheet, r, top, heads, paid, sttCell, locCell) {
+    if (heads.length !== 1 || paid.length !== 1) return null;
+    const planHead = heads[0], payHead = paid[0];
+    const pk = normalizedHeader(planHead.value), ak = normalizedHeader(payHead.value);
+    if (/dau nam|giao dau|truoc.*dieu chinh|phan cap.*cap xa/.test(pk) || /phan cap.*cap xa/.test(ak)) return null;
+    const lo = colNumber(planHead.col), mid = colNumber(payHead.col);
+    if (lo <= Math.max(colNumber(sttCell.col), colNumber(locCell.col)) || mid <= lo) return null;
+    const headerRows = [r, r + 1, r + 2];
+    const lower = headerRows.slice(1).flatMap((rr) => rowCells(sheet, rr));
+    const within = (start, end2) => lower.filter((c) => colNumber(c.col) >= start && colNumber(c.col) < end2);
+    const planChildren = within(lo, mid);
+    const end = Math.min(...top.filter((c) => colNumber(c.col) > mid && (rate.test(normalizedHeader(c.value)) || note.test(normalizedHeader(c.value)))).map((c) => colNumber(c.col)), 16385);
+    const paidChildren = within(mid, end);
+    const contains = (cs, rx) => cs.some((c) => rx.test(normalizedHeader(c.value)));
+    const pair = (cs) => contains(cs, city) && contains(cs, allocated);
+    const totalNamed = /\btong (?:so|cong|von)\b/.test(pk) && /\btong (?:so|cong|giai ngan)\b/.test(ak);
+    if (!pair(planChildren) && !pair(paidChildren) && !totalNamed) return null;
+    const onlyFunding = (cs) => contains(cs, land) && contains(cs, support) && !contains(cs, city) && !contains(cs, allocated);
+    if (pair(planChildren) && onlyFunding(paidChildren) || pair(paidChildren) && onlyFunding(planChildren)) fail("Ph\u1EA1m vi t\u1ED5ng v\u1ED1n v\xE0 gi\u1EA3i ng\xE2n ph\xE2n c\u1EA5p kh\xF4ng \u0111\u1ED3ng nh\u1EA5t.");
+    const totalRole = /^(tong so|tong cong|tong von|tong ke hoach(?: von)?|tong giai ngan)$/;
+    const unique = (cs, rx) => [...new Map(cs.filter((c) => rx.test(normalizedHeader(c.value))).map((c) => [c.col, c])).values()];
+    const pt = unique(planChildren, totalRole), at = unique(paidChildren, totalRole);
+    if (pt.length !== 1 || at.length !== 1) fail("T\u1ED5ng k\u1EBF ho\u1EA1ch hi\u1EC7n h\xE0nh/t\u1ED5ng gi\u1EA3i ng\xE2n ph\u1EA3i c\xF3 \u0111\xFAng m\u1ED9t c\u1ED9t theo ti\xEAu \u0111\u1EC1.");
+    const m = { A: sttCell.col, B: locCell.col, C: pt[0].col, I: at[0].col };
+    const optional = (role, cs, rx) => {
+      const hits = unique(cs, rx);
+      if (hits.length === 1 && !Object.values(m).includes(hits[0].col)) m[role] = hits[0].col;
+    };
+    for (const [role, cs, rx] of [["D", planChildren, city], ["E", planChildren, allocated], ["F", planChildren, land], ["G", planChildren, support], ["H", planChildren, increase], ["J", paidChildren, city], ["K", paidChildren, allocated], ["L", paidChildren, land], ["M", paidChildren, support], ["N", paidChildren, increase]]) optional(role, cs, rx);
+    const right = [...top, ...lower].filter((c) => colNumber(c.col) > colNumber(at[0].col));
+    optional("O", right, /^ty le(?: giai ngan)?(?:\s*\(%\)|\s*%|\s+so voi (?:khv|ke hoach von)(?: hien tai| nam \d{4})?)?$/);
+    optional("P", right, note);
+    const dataRows = [...sheet.cells.values()].filter((c) => c.col === m.B && c.row > r && isLocality(normalizedHeader(c.value))).map((c) => c.row).sort((a, b) => a - b);
+    if (!dataRows.length) return null;
+    if (dataRows[0] <= Math.max(pt[0].row, at[0].row)) fail("D\xF2ng \u0111\u1ECBa ph\u01B0\u01A1ng n\u1EB1m trong ti\xEAu \u0111\u1EC1.");
+    const lastHeader = Math.max(...headerRows.filter((rr) => rr < dataRows[0]));
+    const summaries = [...sheet.cells.values()].filter((c) => c.col === m.B && c.row > lastHeader && /^(tong so|tong cong|tong so cac dia phuong|tong cac dia phuong|giai ngan cac dia phuong)$/.test(normalizedHeader(c.value)) && [m.C, m.I].every((col) => sheet.cells.get(col + c.row)?.cellType === "n")).map((c) => c.row);
+    const scoped = summaries.filter((rr) => /dia phuong/.test(h(sheet, m.B, rr)));
+    const summaryRow = scoped.length === 1 ? scoped[0] : 0;
+    const titles = [...sheet.cells.values()].filter((c) => c.row < r && c.cellType !== "n" && /giai ngan/.test(normalizedHeader(c.value)) && /ke hoach von|bao cao tinh hinh giai ngan/.test(normalizedHeader(c.value)));
+    if (titles.length > 1) fail("C\xF3 nhi\u1EC1u ti\xEAu \u0111\u1EC1 b\xE1o c\xE1o gi\u1EA3i ng\xE2n.");
+    return { fingerprint: "DISB_TOTAL_SINGLE_PLAN", columns: m, headerRows: headerRows.filter((rr) => rr < dataRows[0]), dataRows, summaryRow, titleCell: titles[0]?.address || payHead.address, actualHeaderCell: payHead.address };
+  }
   function resolveDisbLayout(sheet) {
     const candidates = [];
     let error;
@@ -7000,6 +7091,11 @@ code {
       if (!top.some((c) => stt.test(normalizedHeader(c.value))) || !top.some((c) => locality.test(normalizedHeader(c.value)))) continue;
       try {
         const sttCell = exactlyOne(top, stt, "STT"), locCell = exactlyOne(top, locality, "\u0110\u1ECBa ph\u01B0\u01A1ng/ch\u1EE7 \u0111\u1EA7u t\u01B0");
+        const single = resolveSingleTotalPlan(sheet, r, top, heads, paid, sttCell, locCell);
+        if (single) {
+          candidates.push(single);
+          continue;
+        }
         const before = heads.filter((c) => preAdjustmentPlan.test(normalizedHeader(c.value)));
         const current = heads.filter((c) => currentPlan.test(normalizedHeader(c.value)));
         const currentLayout = before.length > 0 || current.length > 0;
@@ -7360,6 +7456,8 @@ code {
         checks.push(checkResult("DISB_IDENTITY_" + eq, "C\xE2n \u0111\u1ED1i " + eq, rows.length, bad.length, bad.map((i) => i.localityName + " d\xF2ng " + i.row)));
       }
       checks.push(checkRelation(ds, "DISB_RATE", "T\u1EF7 l\u1EC7 gi\u1EA3i ng\xE2n ghi ngu\u1ED3n", "source_disbursed_rate", ["disbursed_total", "adjusted_total_plan"], true));
+      if (ds.schemaFingerprint === "DISB_TOTAL_SINGLE_PLAN" && !cols.some((c) => c.field === "source_disbursed_rate")) checks.push({ code: "DISB_RATE_OPTIONAL", label: "T\u1EF7 l\u1EC7 ngu\u1ED3n", checked: 1, failed: 1, severity: "WARNING", detail: "Kh\xF4ng c\xF3 c\u1ED9t t\u1EF7 l\u1EC7 th\u1EF1c hi\u1EC7n duy nh\u1EA5t \u0111\xE3 x\xE1c minh. V\u1EABn t\xEDnh t\u1EF7 l\u1EC7 t\u1EEB t\u1ED5ng gi\u1EA3i ng\xE2n/t\u1ED5ng v\u1ED1n hi\u1EC7n h\xE0nh, kh\xF4ng l\u1EA5y t\u1EF7 l\u1EC7 y\u1EBFu t\u1ED1 kh\xE1ch quan." });
+      if (ds.schemaFingerprint === "DISB_TOTAL_SINGLE_PLAN" && ds.unitCount < 114) checks.push({ code: "DISB_LIMITED_SCOPE", label: "Ph\u1EA1m vi ngu\u1ED3n", checked: 114, failed: 114 - ds.unitCount, severity: "INFO", detail: "Ngu\u1ED3n ch\u1EC9 c\xF3 " + ds.unitCount + " \u0111\u1ECBa ph\u01B0\u01A1ng; t\u1EF7 l\u1EC7 chung ch\u1EC9 t\xEDnh tr\xEAn c\xE1c \u0111\u1ECBa ph\u01B0\u01A1ng c\xF3 \u0111\u1EE7 s\u1ED1 li\u1EC7u, kh\xF4ng \u0111\u1EA1i di\u1EC7n 114 \u0111\u1ECBa ph\u01B0\u01A1ng." });
       if (ds.records.some((r) => r.metrics.source_disbursed_rate_initial)) checks.push(checkRelation(ds, "DISB_RATE_INITIAL", "T\u1EF7 l\u1EC7 gi\u1EA3i ng\xE2n so v\u1ED1n \u0111\u1EA7u n\u0103m", "source_disbursed_rate_initial", ["disbursed_total", "initial_total_plan"], true));
       checks.push(checkTotals(ds, core));
     } else if (ds.sourceType === "GPMB") {
@@ -7550,7 +7648,7 @@ code {
   }
   function disbScope(ds) {
     if (!ds) return "TOTAL";
-    if (ds.schemaFingerprint === "DISB_V1" || ds.schemaFingerprint === "DISB_TOTAL_LOCALITY_V2" || ds.schemaFingerprint === "DISB_TOTAL_LOCALITY_V3") return "TOTAL";
+    if (ds.schemaFingerprint === "DISB_V1" || ds.schemaFingerprint === "DISB_TOTAL_LOCALITY_V2" || ds.schemaFingerprint === "DISB_TOTAL_LOCALITY_V3" || ds.schemaFingerprint === "DISB_TOTAL_SINGLE_PLAN") return "TOTAL";
     if (ds.schemaFingerprint === "DISB_PHAN_CAP_XA_V1" || ds.schemaFingerprint === "DISB_PHAN_CAP_XA_V2") return "ALLOCATED";
     return "UNKNOWN";
   }
@@ -7623,6 +7721,14 @@ code {
         if (type === "DISB" && (requiredScope === "UNKNOWN" || disbScope(d) !== requiredScope)) {
           skipped.push({ dataset: d, reason: "Kh\xE1c ho\u1EB7c ch\u01B0a r\xF5 ph\u1EA1m vi gi\u1EA3i ng\xE2n" });
           return false;
+        }
+        if (type === "DISB" && isDisbLimitedSource(d)) {
+          const covered = new Set(d.records.map((r) => r.localityId));
+          const required = activeDisb?.records.map((r) => r.localityId) ?? session?.selectedLocalityIds ?? [];
+          if (required.some((id) => !covered.has(id)) || !activeDisb && all.some((x) => disbScope(x) === requiredScope && !isDisbLimitedSource(x) && !sourceEligibilityProblem(x))) {
+            skipped.push({ dataset: d, reason: "Ph\u1EE5 l\u1EE5c ph\u1EA1m vi h\u1EB9p; kh\xF4ng t\u1EF1 thay ngu\u1ED3n \u0111\u1EA7y \u0111\u1EE7/kh\xE1c nh\xF3m \u0111\u1ECBa ph\u01B0\u01A1ng. C\xF3 th\u1EC3 n\u1EA1p th\u1EE7 c\xF4ng." });
+            return false;
+          }
         }
         return true;
       });
@@ -8312,7 +8418,8 @@ code {
     const generated = !base || base.startsWith(prefix + " ") && scopePattern.test(base.slice(prefix.length + 1)) || legacyGpmb;
     const dateVn = formatVnDateText(params.asOfDate);
     if (!generated) return dateVn && oldDate ? replaceDateInLabel(custom, dateVn) : custom;
-    return prefix + " trung b\xECnh c\u1EE7a 114 \u0111\u1ECBa ph\u01B0\u01A1ng" + (dateVn ? " (\u0111\u1EBFn ng\xE0y " + dateVn + ")" : oldDate);
+    const scope2 = params.indicatorId === "DISB_BENCHMARK_RATE" && params.limitedSource ? String(params.unitCount ?? 0) + " \u0111\u1ECBa ph\u01B0\u01A1ng c\xF3 d\u1EEF li\u1EC7u" : "114 \u0111\u1ECBa ph\u01B0\u01A1ng";
+    return prefix + " trung b\xECnh c\u1EE7a " + scope2 + (dateVn ? " (\u0111\u1EBFn ng\xE0y " + dateVn + ")" : oldDate);
   }
   function formatRevBenchmarkRowLabel(params) {
     return formatBenchmarkReportLabel({ ...params, indicatorId: "REV_BENCHMARK_RATE" });
@@ -8448,7 +8555,8 @@ code {
             customLabel: r.customLabel,
             unitCount: ds?.unitCount,
             expectedCount,
-            asOfDate: ds?.asOfDate
+            asOfDate: ds?.asOfDate,
+            limitedSource: r.indicatorId === "DISB_BENCHMARK_RATE" && isDisbLimitedSource(ds)
           });
         }
       }
@@ -8597,11 +8705,11 @@ code {
     const benchmarkBindings = {};
     if (bindings.DISB && boundDisb) {
       benchmarkBindings["DISB_BENCHMARK_RATE"] = {
-        scope: "LOCALITIES_FULL_114",
+        scope: isDisbLimitedSource(boundDisb) ? "LOCALITIES_AVAILABLE_N" : "LOCALITIES_FULL_114",
         numeratorField: "disbursed_total",
         denominatorField: "adjusted_total_plan",
         coverageActual: boundDisb.unitCount || 114,
-        coverageExpected: boundDisb.unitCount || 114,
+        coverageExpected: isDisbLimitedSource(boundDisb) ? 114 : boundDisb.unitCount || 114,
         datasetId: bindings.DISB,
         asOfDate: boundDisb.asOfDate
       };
@@ -8612,7 +8720,7 @@ code {
         numeratorField: "actual_total_revenue",
         denominatorField: "annual_total_budget",
         coverageActual: boundRev.unitCount || 113,
-        coverageExpected: boundDisb?.unitCount || workspace.localities.length || 114,
+        coverageExpected: isDisbLimitedSource(boundDisb) ? 114 : boundDisb?.unitCount || workspace.localities.length || 114,
         datasetId: bindings.REV,
         asOfDate: boundRev.asOfDate
       };
@@ -8623,7 +8731,7 @@ code {
         numeratorField: "gpmb_recorded_area",
         denominatorField: "gpmb_declared_area",
         coverageActual: boundGpmb.unitCount || 108,
-        coverageExpected: boundDisb?.unitCount || workspace.localities.length || 114,
+        coverageExpected: isDisbLimitedSource(boundDisb) ? 114 : boundDisb?.unitCount || workspace.localities.length || 114,
         datasetId: bindings.GPMB,
         asOfDate: boundGpmb.asOfDate
       };
@@ -8811,14 +8919,14 @@ code {
   }
   function syncSessionBenchmarkBindingForDataset(workspace, session, ds) {
     const disbDs = session.dataBindings.DISB ? workspace.datasets.find((d) => d.id === session.dataBindings.DISB) : void 0;
-    const expectedCount = disbDs?.unitCount || workspace.localities.length || 114;
+    const expectedCount = isDisbLimitedSource(disbDs) ? 114 : disbDs?.unitCount || workspace.localities.length || 114;
     if (ds.sourceType === "DISB") {
       session.benchmarkBindings["DISB_BENCHMARK_RATE"] = {
-        scope: "LOCALITIES_FULL_114",
+        scope: isDisbLimitedSource(ds) ? "LOCALITIES_AVAILABLE_N" : "LOCALITIES_FULL_114",
         numeratorField: "disbursed_total",
         denominatorField: "adjusted_total_plan",
         coverageActual: ds.unitCount || expectedCount,
-        coverageExpected: ds.unitCount || expectedCount,
+        coverageExpected: isDisbLimitedSource(ds) ? 114 : ds.unitCount || expectedCount,
         datasetId: ds.id,
         asOfDate: ds.asOfDate
       };
@@ -8957,6 +9065,10 @@ code {
   }
   function getSessionLocalitiesBaseline(workspace, session, datasets) {
     const byId = new Map(workspace.localities.map((l) => [l.id, l]));
+    if (isDisbLimitedSource(datasets.DISB) && workspace.localities.length > 0) {
+      for (const rec of datasets.DISB.records) if (!byId.has(rec.localityId)) byId.set(rec.localityId, createLocalityFromName(rec.localityName, datasets.DISB.id));
+      return [...byId.values()];
+    }
     if (datasets.DISB && datasets.DISB.records.length > 0) {
       const out = [];
       const seen = /* @__PURE__ */ new Set();
@@ -10679,7 +10791,7 @@ code {
     }));
   }
   function isDisbFingerprint(fp) {
-    return fp === "DISB_V1" || fp === "DISB_TOTAL_LOCALITY_V2" || fp === "DISB_TOTAL_LOCALITY_V3" || fp === "DISB_PHAN_CAP_XA_V1" || fp === "DISB_PHAN_CAP_XA_V2";
+    return fp === "DISB_V1" || fp === "DISB_TOTAL_LOCALITY_V2" || fp === "DISB_TOTAL_LOCALITY_V3" || fp === "DISB_TOTAL_SINGLE_PLAN" || fp === "DISB_PHAN_CAP_XA_V1" || fp === "DISB_PHAN_CAP_XA_V2";
   }
   function importDisbursementWorkbook(bytes, filename, options = {}) {
     const wb = parseWorkbookBytes(bytes, filename);
@@ -10730,7 +10842,11 @@ code {
     if (targetFp === "DISB_TOTAL_LOCALITY_V2" && layout.columns.L) profile.colMap[layout.columns.L] = "source_disbursed_rate_initial";
     const headerRows = layout.headerRows;
     const a1Text = getCellText(targetSheet, layout.titleCell);
-    const detectedDate = dateFromReportTitle(a1Text);
+    const titleDate = dateFromReportTitle(a1Text);
+    const headerDate = layout.actualHeaderCell ? dateFromReportTitle(getCellText(targetSheet, layout.actualHeaderCell)) : void 0;
+    const detectedDate = titleDate && headerDate && titleDate !== headerDate ? void 0 : titleDate || headerDate;
+    const dateEvidenceCell = titleDate ? layout.titleCell : layout.actualHeaderCell || layout.titleCell;
+    const dateEvidenceText = getCellText(targetSheet, dateEvidenceCell);
     const manualDate = options.confirmedAsOfDate?.trim();
     if (manualDate && !isValidSourceDate(manualDate)) throw new Error("Ng\xE0y ch\u1ED1t kh\xF4ng h\u1EE3p l\u1EC7.");
     const asOfDate = manualDate || detectedDate || "";
@@ -10792,7 +10908,7 @@ code {
       }
       const pVal = profile.markerCol ? getCellText(targetSheet, `${profile.markerCol}${row}`).trim() : "";
       const noteAddr = `${profile.noteCol}${row}`;
-      const qRaw = targetSheet.cells.get(noteAddr)?.value;
+      const qRaw = profile.noteCol ? targetSheet.cells.get(noteAddr)?.value : void 0;
       const qVal = qRaw !== null && qRaw !== void 0 && String(qRaw).trim() !== "" ? String(qRaw) : null;
       const adjustedScenarios = qVal ? extractAdjustedScenariosFromNote(qVal, noteAddr) : void 0;
       return {
@@ -10994,7 +11110,7 @@ code {
       periodStart: asOfDate ? asOfDate.slice(0, 4) + "-01-01" : void 0,
       periodEnd: asOfDate || void 0,
       asOfStatus,
-      asOfDateEvidence: detectedDate ? `VERIFIED_TITLE_DATE:${detectedDate} Sheet ${targetSheet.name}!${layout.titleCell} ("${a1Text.trim()}")` : `Sheet ${targetSheet.name}!${layout.titleCell}: ch\u01B0a x\xE1c \u0111\u1ECBnh ng\xE0y ch\u1ED1t`,
+      asOfDateEvidence: detectedDate ? `VERIFIED_TITLE_DATE:${detectedDate} Sheet ${targetSheet.name}!${dateEvidenceCell} ("${dateEvidenceText.trim()}")` : `Sheet ${targetSheet.name}!${layout.titleCell}: ch\u01B0a x\xE1c \u0111\u1ECBnh ng\xE0y ch\u1ED1t`,
       asOfDateConfirmation: {
         confirmedByUser: !!manualDate,
         confirmedAt: manualDate ? (/* @__PURE__ */ new Date()).toISOString() : null,
@@ -12109,7 +12225,8 @@ code {
     const budget = dataset.sourceType === "REV" && isRevAnnualField(denominatorField) ? params.annualBudgetDataset : void 0;
     const denDataset = budget ?? dataset;
     const budgetRecords = budget ? new Map(budget.records.map((r) => [r.localityId, r])) : void 0;
-    const expectedCount = baselineLocalities.length || 114;
+    const limitedDisb = isDisbLimitedSource(dataset);
+    const expectedCount = limitedDisb ? 114 : baselineLocalities.length || 114;
     if (dataset.sourceType === "DISB" && scopeType === "CITY_TOTAL_OFFICIAL" && dataset.citySummaryRecord) {
       const cityRec = dataset.citySummaryRecord;
       const fCell = cityRec.metrics["adjusted_total_plan"];
@@ -12427,14 +12544,14 @@ code {
       exactRatio = numSum.div(denSum);
       exactPercent = exactRatio.mul(100);
       displayedText = formatVnPercent(exactPercent, decimals);
-      if (missingDeclaredAreaSum.gt(0)) {
+      if (limitedDisb || missingDeclaredAreaSum.gt(0)) {
         qualityStatus = "PARTIAL_AGGREGATE";
       } else if (naiveExcludeZeroDenominatorForTestOnly) {
         qualityStatus = "SOURCE_ERROR";
       }
     }
     const presentUnitsCount = dataset.sourceType === "GPMB" ? dataset.unitCount : includedRecordIds.length;
-    const scopeLabel = scopeType === "LOCALITIES_FULL_114" ? `114/${expectedCount} \u0111\u1ECBa ph\u01B0\u01A1ng` : scopeType === "LOCALITIES_AVAILABLE_N" || scopeType === "PROJECT_PORTFOLIO_CITY" ? dataset.sourceType === "GPMB" ? `Danh m\u1EE5c d\u1EF1 \xE1n t\u1EA1i ${presentUnitsCount}/${expectedCount} \u0111\u1ECBa b\xE0n c\xF3 d\u1EEF li\u1EC7u (${includedRecordIds.length} d\u1EF1 \xE1n, PARTIAL_AGGREGATE)` : `${presentUnitsCount}/${expectedCount} \u0111\u1ECBa ph\u01B0\u01A1ng c\xF3 d\u1EEF li\u1EC7u (tham kh\u1EA3o, thi\u1EBFu ${expectedCount - presentUnitsCount} \u0111\u1ECBa ph\u01B0\u01A1ng)` : `Nh\xF3m ${selectedLocalityIds?.length ?? 0} \u0111\u1ECBa ph\u01B0\u01A1ng \u0111ang ch\u1ECDn`;
+    const scopeLabel = limitedDisb ? `${presentUnitsCount}/114 \u0111\u1ECBa ph\u01B0\u01A1ng c\xF3 s\u1ED1 li\u1EC7u trong ph\u1EE5 l\u1EE5c; kh\xF4ng \u0111\u1EA1i di\u1EC7n to\xE0n th\xE0nh ph\u1ED1` : scopeType === "LOCALITIES_FULL_114" ? `114/${expectedCount} \u0111\u1ECBa ph\u01B0\u01A1ng` : scopeType === "LOCALITIES_AVAILABLE_N" || scopeType === "PROJECT_PORTFOLIO_CITY" ? dataset.sourceType === "GPMB" ? `Danh m\u1EE5c d\u1EF1 \xE1n t\u1EA1i ${presentUnitsCount}/${expectedCount} \u0111\u1ECBa b\xE0n c\xF3 d\u1EEF li\u1EC7u (${includedRecordIds.length} d\u1EF1 \xE1n, PARTIAL_AGGREGATE)` : `${presentUnitsCount}/${expectedCount} \u0111\u1ECBa ph\u01B0\u01A1ng c\xF3 d\u1EEF li\u1EC7u (tham kh\u1EA3o, thi\u1EBFu ${expectedCount - presentUnitsCount} \u0111\u1ECBa ph\u01B0\u01A1ng)` : `Nh\xF3m ${selectedLocalityIds?.length ?? 0} \u0111\u1ECBa ph\u01B0\u01A1ng \u0111ang ch\u1ECDn`;
     const trace = {
       traceId: `TRACE_BM_${indicatorId}_${scopeType}_${dataset.id}`,
       indicatorId,
@@ -12493,7 +12610,7 @@ code {
         eligibleCount: dataset.sourceType === "GPMB" ? candidateRecords.length : expectedCount,
         includedCount: includedRecordIds.length,
         excludedCount: excludedRecordIds.length,
-        missingCount: coverageDetails.length,
+        missingCount: limitedDisb ? Math.max(coverageDetails.length, 114 - presentUnitsCount) : coverageDetails.length,
         includedRecordIds,
         excludedRecordIds
       },
@@ -12568,6 +12685,7 @@ code {
       }
     }
     const count = includedIds.length;
+    const limited = isDisbLimitedSource(disbDataset);
     const avgMillion = count > 0 ? sumF.div(count) : new decimal_default(0);
     const avgDisplay = moneyUnit === "billion" ? millionToBillion(avgMillion) : avgMillion;
     const unitText = moneyUnit === "billion" ? "t\u1EF7 \u0111\u1ED3ng" : "tri\u1EC7u \u0111\u1ED3ng";
@@ -12596,7 +12714,7 @@ code {
         tolerancePolicy: "EXACT_DECIMAL"
       },
       scope: {
-        type: "LOCALITIES_FULL_114",
+        type: limited ? "LOCALITIES_AVAILABLE_N" : "LOCALITIES_FULL_114",
         sourceDatasetIds: [disbDataset.id],
         selectedLocalityIds: [],
         expectedCount: 114,
@@ -12616,8 +12734,8 @@ code {
       population: {
         eligibleCount: 114,
         includedCount: count,
-        excludedCount: 0,
-        missingCount: 0,
+        excludedCount: limited ? 114 - count : 0,
+        missingCount: limited ? 114 - count : 0,
         includedRecordIds: includedIds,
         excludedRecordIds: []
       },
@@ -12630,7 +12748,7 @@ code {
           output: sumF.toString(),
           inputUnit: "million_vnd",
           outputUnit: "million_vnd",
-          reason: "C\u1ED9ng t\u1ED5ng k\u1EBF ho\u1EA1ch v\u1ED1n sau \u0111i\u1EC1u ch\u1EC9nh c\u1EE7a 114 \u0111\u1ECBa ph\u01B0\u01A1ng"
+          reason: "C\u1ED9ng t\u1ED5ng k\u1EBF ho\u1EA1ch v\u1ED1n hi\u1EC7n h\xE0nh c\u1EE7a " + count + " \u0111\u1ECBa ph\u01B0\u01A1ng c\xF3 d\u1EEF li\u1EC7u"
         },
         {
           operation: "DIVIDE_BY_UNIT_COUNT",
@@ -12638,7 +12756,7 @@ code {
           output: avgMillion.toString(),
           inputUnit: "million_vnd",
           outputUnit: "million_vnd",
-          reason: "Chia t\u1ED5ng k\u1EBF ho\u1EA1ch v\u1ED1n cho 114 \u0111\u1ECBa ph\u01B0\u01A1ng (m\u1EE9c v\u1ED1n b\xECnh qu\xE2n tuy\u1EC7t \u0111\u1ED1i)"
+          reason: "Chia t\u1ED5ng k\u1EBF ho\u1EA1ch v\u1ED1n cho " + count + " \u0111\u1ECBa ph\u01B0\u01A1ng c\xF3 d\u1EEF li\u1EC7u (m\u1EE9c v\u1ED1n b\xECnh qu\xE2n tuy\u1EC7t \u0111\u1ED1i)"
         },
         {
           operation: "UNIT_CONVERSION",
@@ -12650,7 +12768,7 @@ code {
         }
       ],
       quality: {
-        status: "COMPLETE",
+        status: limited ? "PARTIAL_AGGREGATE" : "COMPLETE",
         warningIds: [],
         coverageRatio: `${count}/114`
       },
@@ -12837,10 +12955,40 @@ code {
       unitLabel: "%",
       state: bm.trace.result.state,
       qualityStatus: qualityStatus ?? bm.trace.quality.status,
-      hasWarning: false,
-      warningCount: 0,
+      hasWarning: bm.trace.quality.status === "PARTIAL_AGGREGATE",
+      warningCount: bm.trace.quality.status === "PARTIAL_AGGREGATE" ? 1 : 0,
       trace: bm.trace
     };
+  }
+  function unavailableDisbCell(ind, loc, ds, rec, fields, state, quality, message) {
+    const refs = [];
+    const operands = fields.map((field) => {
+      const cell = rec?.metrics[field], sources = cell ? [makeSourceCellRef(ds, cell)] : [];
+      refs.push(...sources);
+      return { role: "source_input", fieldId: field, exactValue: cell?.normalizedDecimal ?? null, unit: "million_vnd", state: cell?.state ?? "MISSING", sources };
+    });
+    const traceId = "TRACE_" + ind.id + "_" + loc.id + "_" + ds.id + "_UNAVAILABLE";
+    const trace = {
+      traceId,
+      indicatorId: ind.id,
+      localityId: loc.id,
+      localityName: loc.canonicalNameNFC,
+      resultKind: "CALCULATED",
+      result: { exactDecimal: null, displayedText: message, canonicalUnit: ind.displayUnit, displayUnit: "", state },
+      formula: { formulaId: ind.id, formulaVersion: "2.2", readableExpression: message + "; kh\xF4ng t\u1EF1 g\xE1n 0.", expressionTree: { op: "UNAVAILABLE" }, method: "INVALID_OR_MISSING_INPUT", roundingPolicy: "NOT_APPLICABLE", tolerancePolicy: "EXACT" },
+      scope: { type: "SINGLE_LOCALITY", sourceDatasetIds: [ds.id], selectedLocalityIds: [loc.id], matchingPolicyId: "STRICT_NFC_DIACRITICS_V2_2", asOfDates: [ds.asOfDate] },
+      operands,
+      population: { eligibleCount: 1, includedCount: 0, excludedCount: 1, missingCount: state === "MISSING" || state === "OUT_OF_SCOPE" ? 1 : 0, includedRecordIds: [], excludedRecordIds: [rec?.id ?? loc.id] },
+      coverageDetails: [{ localityId: loc.id, localityName: loc.canonicalNameNFC, sourceDatasetId: ds.id, sourceType: "DISB", fieldId: fields.join("/"), status: !rec ? "NO_LOCALITY_RECORD" : state === "NOT_APPLICABLE" ? "ZERO_VALID" : state === "INVALID" || state === "FORMULA_ERROR" ? "ERROR" : "FIELD_MISSING", reason: message, sourceSheet: ds.sourceSheet, sourceCell: refs[0]?.address, asOfDate: ds.asOfDate }],
+      exclusions: [{ recordId: rec?.id ?? loc.id, affectedOperand: fields.join("/"), reasonCode: !rec ? "SOURCE_NOT_PRESENT" : state === "NOT_APPLICABLE" ? "NO_VALID_DENOMINATOR" : state === "FORMULA_ERROR" ? "FORMULA_ERROR" : state === "INVALID" ? "INVALID_INPUT" : "MISSING_INPUT", explanation: message }],
+      steps: [],
+      quality: { status: quality, warningIds: [] },
+      sourceRefs: refs,
+      createdAt: (/* @__PURE__ */ new Date()).toISOString(),
+      engineVersion: "2.2.0",
+      datasetHashes: [ds.workbookSha256]
+    };
+    return { traceId, indicatorId: ind.id, localityId: loc.id, localityName: loc.canonicalNameNFC, exactDecimal: null, numericValueForExcel: null, excelFormatType: "TEXT", displayedText: message, unitLabel: "", state, qualityStatus: quality, hasWarning: true, warningCount: 1, trace };
   }
   function evaluateLocalityIndicator(params) {
     const {
@@ -12871,7 +13019,7 @@ code {
         baselineLocalities,
         numeratorField: "disbursed_total",
         denominatorField: "adjusted_total_plan",
-        scopeType: "LOCALITIES_FULL_114",
+        scopeType: isDisbLimitedSource(disb) ? "LOCALITIES_AVAILABLE_N" : "LOCALITIES_FULL_114",
         decimals: decPct
       });
       return buildBenchmarkReportCell({ bm, indicatorId: indicator.id, locality: locality2 });
@@ -13313,8 +13461,15 @@ code {
     if (indicator.sourceType === "DISB") {
       const disb = datasets.DISB;
       const rec = disb.records.find((r) => r.localityId === locality2.id);
-      if (!rec) {
-        throw new Error(`Locality ${locality2.id} not found in DISB dataset`);
+      if (!rec) return unavailableDisbCell(indicator, locality2, disb, void 0, [], "OUT_OF_SCOPE", "INSUFFICIENT_COMPONENTS", "Ch\u01B0a c\xF3 b\u1EA3n ghi gi\u1EA3i ng\xE2n ngu\u1ED3n");
+      const requiredFields = indicator.aggregationPolicy === "DIRECT_UNIT_CONVERSION" && indicator.numeratorField ? [indicator.numeratorField] : indicator.id === "DISB_PLAN_VS_AVG_COMMENT" ? ["adjusted_total_plan"] : ["disbursed_total", "adjusted_total_plan"];
+      const bad = requiredFields.find((field) => {
+        const m = rec.metrics[field];
+        return !m || !["VALUE", "ZERO"].includes(m.state) || m.normalizedDecimal == null || !Number.isFinite(Number(m.normalizedDecimal));
+      });
+      if (bad) {
+        const state = rec.metrics[bad]?.state ?? "MISSING";
+        return unavailableDisbCell(indicator, locality2, disb, rec, requiredFields, state === "FORMULA_ERROR" || state === "INVALID" ? state : "MISSING", state === "FORMULA_ERROR" || state === "INVALID" ? "SOURCE_ERROR" : "INSUFFICIENT_COMPONENTS", state === "FORMULA_ERROR" ? "L\u1ED7i c\xF4ng th\u1EE9c ngu\u1ED3n" : state === "INVALID" ? "S\u1ED1 li\u1EC7u gi\u1EA3i ng\xE2n kh\xF4ng h\u1EE3p l\u1EC7" : "Ch\u01B0a c\xF3 s\u1ED1 li\u1EC7u");
       }
       if (indicator.aggregationPolicy === "DIRECT_UNIT_CONVERSION" && indicator.numeratorField) {
         const mCell = rec.metrics[indicator.numeratorField];
@@ -13571,21 +13726,21 @@ code {
             readableExpression: `So s\xE1nh ${fRef.address} (${formatVnNumber(
               millionToBillion(fMillion),
               2
-            )} t\u1EF7) v\u1EDBi m\u1EE9c v\u1ED1n b\xECnh qu\xE2n 114 \u0111\u1ECBa ph\u01B0\u01A1ng (${formatVnNumber(
+            )} t\u1EF7) v\u1EDBi m\u1EE9c v\u1ED1n b\xECnh qu\xE2n ${avg.trace.population.includedCount} \u0111\u1ECBa ph\u01B0\u01A1ng (${formatVnNumber(
               millionToBillion(avg.exactMillion),
               2
             )} t\u1EF7) => "${label}"`,
             expressionTree: {
               op: "COMPARE",
               lhs: fRef.address,
-              rhs: `SUM(${formatDisbDatasetRange(disb, "adjusted_total_plan")})/114`
+              rhs: `SUM(${formatDisbDatasetRange(disb, "adjusted_total_plan")})/${avg.trace.population.includedCount}`
             },
             method: "COMPARISON_RULE",
             roundingPolicy: "EXACT_DECIMAL_BEFORE_COMPARE",
             tolerancePolicy: "0"
           },
           scope: {
-            type: "LOCALITY_VS_LOCALITIES_FULL_114",
+            type: isDisbLimitedSource(disb) ? "LOCALITY_VS_LOCALITIES_AVAILABLE_N" : "LOCALITY_VS_LOCALITIES_FULL_114",
             sourceDatasetIds: [disb.id],
             selectedLocalityIds: [locality2.id],
             expectedCount: 114,
@@ -13612,9 +13767,9 @@ code {
           ],
           population: {
             eligibleCount: 114,
-            includedCount: 114,
-            excludedCount: 0,
-            missingCount: 0,
+            includedCount: avg.trace.population.includedCount,
+            excludedCount: avg.trace.population.excludedCount,
+            missingCount: avg.trace.population.missingCount,
             includedRecordIds: avg.trace.population.includedRecordIds,
             excludedRecordIds: []
           },
@@ -13627,7 +13782,7 @@ code {
               output: diffMillion.toString(),
               inputUnit: "million_vnd",
               outputUnit: "million_vnd",
-              reason: "Ch\xEAnh l\u1EC7ch v\u1ED1n giao c\u1EE7a \u0111\u1ECBa ph\u01B0\u01A1ng so v\u1EDBi v\u1ED1n b\xECnh qu\xE2n 114 \u0111\u1ECBa ph\u01B0\u01A1ng"
+              reason: "Ch\xEAnh l\u1EC7ch v\u1ED1n giao c\u1EE7a \u0111\u1ECBa ph\u01B0\u01A1ng so v\u1EDBi v\u1ED1n b\xECnh qu\xE2n " + avg.trace.population.includedCount + " \u0111\u1ECBa ph\u01B0\u01A1ng c\xF3 d\u1EEF li\u1EC7u"
             },
             {
               operation: "CLASSIFY_LABEL",
@@ -13666,6 +13821,7 @@ code {
         const fRef = makeSourceCellRef(disb, fCell);
         const iDec = new decimal_default(iCell.normalizedDecimal || "0");
         const fDec = new decimal_default(fCell.normalizedDecimal || "0");
+        if (fDec.isZero()) return unavailableDisbCell(indicator, locality2, disb, rec, ["disbursed_total", "adjusted_total_plan"], "NOT_APPLICABLE", "DENOMINATOR_ZERO", iDec.gt(0) ? "Ph\xE1t sinh ngo\xE0i k\u1EBF ho\u1EA1ch" : "Kh\xF4ng c\xF3 c\u01A1 s\u1EDF t\xEDnh t\u1EF7 l\u1EC7");
         const ratio = iDec.div(fDec);
         const pct = ratio.mul(100);
         const displayedText = formatVnPercent(pct, decPct);
@@ -13790,10 +13946,11 @@ code {
           baselineLocalities,
           numeratorField: "disbursed_total",
           denominatorField: "adjusted_total_plan",
-          scopeType: "LOCALITIES_FULL_114",
+          scopeType: isDisbLimitedSource(disb) ? "LOCALITIES_AVAILABLE_N" : "LOCALITIES_FULL_114",
           decimals: decPct
         });
-        const locPct = new decimal_default(rateCell.exactDecimal || "0");
+        if (rateCell.exactDecimal === null || bm.exactPercent === null) return unavailableDisbCell(indicator, locality2, disb, rec, ["disbursed_total", "adjusted_total_plan"], "NOT_APPLICABLE", "INSUFFICIENT_COMPONENTS", "Ch\u01B0a c\xF3 c\u01A1 s\u1EDF so s\xE1nh t\u1EF7 l\u1EC7 gi\u1EA3i ng\xE2n");
+        const locPct = new decimal_default(rateCell.exactDecimal);
         const bmPct = bm.exactPercent;
         const diffPp = locPct.minus(bmPct);
         const diffFormatted = formatVnNumber(diffPp.abs(), decPct);
@@ -13825,7 +13982,7 @@ code {
             tolerancePolicy: "0"
           },
           scope: {
-            type: "LOCALITY_VS_LOCALITIES_FULL_114",
+            type: isDisbLimitedSource(disb) ? "LOCALITY_VS_LOCALITIES_AVAILABLE_N" : "LOCALITY_VS_LOCALITIES_FULL_114",
             sourceDatasetIds: [disb.id],
             selectedLocalityIds: [locality2.id],
             expectedCount: 114,
@@ -13852,9 +14009,9 @@ code {
           ],
           population: {
             eligibleCount: 114,
-            includedCount: 114,
-            excludedCount: 0,
-            missingCount: 0,
+            includedCount: bm.trace.population.includedCount,
+            excludedCount: bm.trace.population.excludedCount,
+            missingCount: bm.trace.population.missingCount,
             includedRecordIds: bm.trace.population.includedRecordIds,
             excludedRecordIds: []
           },
@@ -13867,7 +14024,7 @@ code {
               output: diffPp.toString(),
               inputUnit: "percent",
               outputUnit: "percentage_points",
-              reason: `T\xEDnh ch\xEAnh l\u1EC7ch \u0111i\u1EC3m ph\u1EA7n tr\u0103m gi\u1EEFa t\u1EF7 l\u1EC7 \u0111\u1ECBa ph\u01B0\u01A1ng v\xE0 m\u1ED1c 114 \u0111\u1ECBa ph\u01B0\u01A1ng (${formatVnPercent(
+              reason: `T\xEDnh ch\xEAnh l\u1EC7ch \u0111i\u1EC3m ph\u1EA7n tr\u0103m gi\u1EEFa t\u1EF7 l\u1EC7 \u0111\u1ECBa ph\u01B0\u01A1ng v\xE0 m\u1ED1c ${bm.trace.population.includedCount} \u0111\u1ECBa ph\u01B0\u01A1ng c\xF3 d\u1EEF li\u1EC7u (${formatVnPercent(
                 bmPct,
                 decPct
               )})`
@@ -14593,7 +14750,7 @@ code {
       baselineLocalities,
       numeratorField: "disbursed_total",
       denominatorField: "adjusted_total_plan",
-      scopeType: "LOCALITIES_FULL_114",
+      scopeType: isDisbLimitedSource(datasets.DISB) ? "LOCALITIES_AVAILABLE_N" : "LOCALITIES_FULL_114",
       decimals: decPct
     }) : void 0;
     if (disbRateBenchmark)
@@ -14682,9 +14839,10 @@ code {
         customLabel = formatBenchmarkReportLabel({
           indicatorId: r.indicatorId,
           customLabel,
-          unitCount: ds?.unitCount,
+          unitCount: r.indicatorId === "DISB_BENCHMARK_RATE" && isDisbLimitedSource(ds) ? disbRateBenchmark?.trace.population.includedCount ?? ds?.unitCount : ds?.unitCount,
           expectedCount: baselineLocalities.length || 114,
-          asOfDate: ds?.asOfDate
+          asOfDate: ds?.asOfDate,
+          limitedSource: r.indicatorId === "DISB_BENCHMARK_RATE" && isDisbLimitedSource(ds)
         });
       }
       return { ...r, customLabel };
@@ -14836,7 +14994,7 @@ code {
         }
       }
       const fieldMissingDetails = [];
-      const compCols = getDisbSchemaProfile(disb.schemaFingerprint).componentCols;
+      const compCols = getDisbDatasetProfile(disb).componentCols;
       for (const rec of disb.records) {
         for (const { field, col } of compCols) {
           const cell = rec.metrics[field];
@@ -15104,8 +15262,9 @@ code {
     const numCols = numOp ? summarizeSourceRefs(numOp.sources).cols.join(", ") : "";
     const denCols = denOp ? summarizeSourceRefs(denOp.sources).cols.join(", ") : "";
     if (sourceKind === "DISB") {
-      const profile = getDisbSchemaProfile(schemaFp);
-      const schemaDesc = profile.fingerprint === "DISB_PHAN_CAP_XA_V2" ? "15 c\u1ED9t A\u2013O (c\xF3 KHV \u0111\u1EA7u n\u0103m C\u2013E & sau \u0110C F\u2013I)" : profile.fingerprint === "DISB_PHAN_CAP_XA_V1" ? "12 c\u1ED9t A\u2013L (v\u1ED1n ph\xE2n c\u1EA5p kh\xF4ng c\xF3 c\u1ED9t \u0111\u1EA7u n\u0103m)" : "b\u1EA3ng chu\u1EA9n 31 c\u1ED9t A\u2013AE";
+      const profile = ds?.disbLayout ? getDisbDatasetProfile(ds) : getDisbSchemaProfile(schemaFp);
+      const schemaDesc = profile.fingerprint === "DISB_PHAN_CAP_XA_V2" ? "15 c\u1ED9t A\u2013O (c\xF3 KHV \u0111\u1EA7u n\u0103m C\u2013E & sau \u0110C F\u2013I)" : profile.fingerprint === "DISB_PHAN_CAP_XA_V1" ? "12 c\u1ED9t A\u2013L (v\u1ED1n ph\xE2n c\u1EA5p kh\xF4ng c\xF3 c\u1ED9t \u0111\u1EA7u n\u0103m)" : profile.fingerprint === "DISB_TOTAL_SINGLE_PLAN" ? "t\u1ED5ng v\u1ED1n hi\u1EC7n h\xE0nh, m\u1ED9t nh\xF3m k\u1EBF ho\u1EA1ch, c\u1ED9t ph\u1EE5 t\xF9y ch\u1ECDn" : "b\u1EA3ng chu\u1EA9n 31 c\u1ED9t A\u2013AE";
+      const localityCol = ds?.disbLayout?.columns.B || "B";
       const isBench = indId === "DISB_BENCHMARK_RATE" || indId === "DISB_AVG_PLAN";
       const rowNum = allRefsSummary.rows[0] ?? ds?.records.find((r) => r.localityId === trace.localityId)?.sourceRow;
       const step1 = {
@@ -15114,18 +15273,18 @@ code {
       };
       const step2 = isBench ? {
         label: "2. Khoanh v\xF9ng kh\u1ED1i \u0111\u1ECBa ph\u01B0\u01A1ng",
-        detail: `Duy\u1EC7t c\u1ED9t B t\u1EEB h\xE0ng ${profile.rowStart}, chu\u1EA9n h\xF3a Unicode NFC t\xEAn \u0111\u1ECBa ph\u01B0\u01A1ng (b\u1ECF qua d\xF2ng t\u1ED5ng to\xE0n TP) \u2192 gom \u0111\u1EE7 ${trace.population.includedCount} \u0111\u1ECBa ph\u01B0\u01A1ng.`
+        detail: `Duy\u1EC7t c\u1ED9t ${localityCol} t\u1EEB h\xE0ng ${profile.rowStart}, chu\u1EA9n h\xF3a Unicode NFC t\xEAn \u0111\u1ECBa ph\u01B0\u01A1ng (b\u1ECF qua d\xF2ng t\u1ED5ng to\xE0n TP) \u2192 gom \u0111\u1EE7 ${trace.population.includedCount} \u0111\u1ECBa ph\u01B0\u01A1ng.`
       } : {
         label: "2. D\xF2 \u0111\xFAng d\xF2ng \u0111\u1ECBa ph\u01B0\u01A1ng",
-        detail: `Chu\u1EA9n h\xF3a Unicode NFC t\xEAn trong c\u1ED9t B (t\u1EEB h\xE0ng ${profile.rowStart}) \u2192 kh\u1EDBp "${trace.localityName || ""}" t\u1EA1i d\xF2ng ${rowNum ?? "?"} (${sheetName}!B${rowNum ?? "?"}).`
+        detail: `Chu\u1EA9n h\xF3a Unicode NFC t\xEAn trong c\u1ED9t ${localityCol} (t\u1EEB h\xE0ng ${profile.rowStart}) \u2192 kh\u1EDBp "${trace.localityName || ""}" t\u1EA1i d\xF2ng ${rowNum ?? "?"} (${sheetName}!${localityCol}${rowNum ?? "?"}).`
       };
       let colStepDetail = `\xC1nh x\u1EA1 \xF4 ngu\u1ED3n: ${allRefsSummary.addrsPreview || "ch\u01B0a c\xF3"}.`;
       if (indId === "DISB_PLAN") {
         const rStr = rowNum ?? "";
-        colStepDetail = profile.hasInitialPlan ? `L\u1EA5y KHV sau \u0110C t\u1EA1i c\u1ED9t ${profile.planCol} (${profile.planCol}${rStr}) v\xE0 KHV \u0111\u1EA7u n\u0103m t\u1EA1i c\u1ED9t C (C${rStr}) \u0111\u1EC3 t\u1EF1 t\xEDnh ch\xEAnh l\u1EC7ch; ki\u1EC3m tra c\xE2n \u0111\u1ED1i t\u1ED5ng & \u0111\u1ED5i tri\u1EC7u \u2192 t\u1EF7 \u0111\u1ED3ng.` : `L\u1EA5y KHV sau \u0110C t\u1EA1i c\u1ED9t ${profile.planCol} (${profile.planCol}${rStr}) (m\u1EABu 12 c\u1ED9t kh\xF4ng c\xF3 KHV \u0111\u1EA7u n\u0103m); \u0111\u1ED5i tri\u1EC7u \u2192 t\u1EF7 \u0111\u1ED3ng.`;
+        colStepDetail = profile.hasInitialPlan ? `L\u1EA5y KHV sau \u0110C t\u1EA1i c\u1ED9t ${profile.planCol} (${profile.planCol}${rStr}) v\xE0 KHV \u0111\u1EA7u n\u0103m t\u1EA1i c\u1ED9t C (C${rStr}) \u0111\u1EC3 t\u1EF1 t\xEDnh ch\xEAnh l\u1EC7ch; ki\u1EC3m tra c\xE2n \u0111\u1ED1i t\u1ED5ng & \u0111\u1ED5i tri\u1EC7u \u2192 t\u1EF7 \u0111\u1ED3ng.` : `L\u1EA5y KHV sau \u0110C t\u1EA1i c\u1ED9t ${profile.planCol} (${profile.planCol}${rStr}) (ngu\u1ED3n hi\u1EC7n h\xE0nh kh\xF4ng c\xF3 nh\xF3m v\u1ED1n \u0111\u1EA7u n\u0103m ri\xEAng; m\u1ED1c 22/11 n\u1EBFu h\u1EE3p l\u1EC7 ch\u1EC9 d\xF9ng so s\xE1nh); \u0111\u1ED5i tri\u1EC7u \u2192 t\u1EF7 \u0111\u1ED3ng.`;
       } else if (indId === "DISB_RATE") {
         const rStr = rowNum ?? "";
-        colStepDetail = `L\u1EA5y Gi\u1EA3i ng\xE2n c\u1ED9t ${profile.disbCol} (${profile.disbCol}${rStr}) \xF7 KHV sau \u0110C c\u1ED9t ${profile.planCol} (${profile.planCol}${rStr}) \xD7 100% b\u1EB1ng Decimal (t\u1EF1 t\xEDnh l\u1EA1i thay v\xEC ch\xE9p c\u1ED9t ${profile.rateCol}).`;
+        colStepDetail = `L\u1EA5y Gi\u1EA3i ng\xE2n c\u1ED9t ${profile.disbCol} (${profile.disbCol}${rStr}) \xF7 KHV sau \u0110C c\u1ED9t ${profile.planCol} (${profile.planCol}${rStr}) \xD7 100% b\u1EB1ng Decimal (${profile.rateCol ? "\u0111\u1ED1i chi\u1EBFu v\u1EDBi t\u1EF7 l\u1EC7 ngu\u1ED3n c\u1ED9t " + profile.rateCol : "kh\xF4ng c\xF3 c\u1ED9t t\u1EF7 l\u1EC7 ngu\u1ED3n \u0111\xE3 x\xE1c minh"}).`;
       } else if (indId === "DISB_BENCHMARK_RATE") {
         colStepDetail = `C\u1ED9ng SUM(${profile.disbCol}) \xF7 SUM(${profile.planCol}) tr\xEAn ${trace.population.includedCount} \u0111\u1ECBa ph\u01B0\u01A1ng (kh\xF4ng t\xEDnh b\xECnh qu\xE2n c\u1ED9ng t\u1EF7 l\u1EC7).`;
       } else if (indId === "DISB_COMPARISON_LABEL") {
@@ -18404,7 +18563,7 @@ ${page2}`;
         const matching = expectedSourceType ? recognized.filter((x) => sourceType(x.fp) === expectedSourceType) : recognized;
         const candidates = matching.length ? matching : recognized.length ? recognized : visibleSheets;
         for (const { fp } of candidates) {
-          if (fp === "DISB_V1" || fp === "DISB_TOTAL_LOCALITY_V2" || fp === "DISB_TOTAL_LOCALITY_V3" || fp === "DISB_PHAN_CAP_XA_V1" || fp === "DISB_PHAN_CAP_XA_V2") {
+          if (fp === "DISB_V1" || fp === "DISB_TOTAL_LOCALITY_V2" || fp === "DISB_TOTAL_LOCALITY_V3" || fp === "DISB_TOTAL_SINGLE_PLAN" || fp === "DISB_PHAN_CAP_XA_V1" || fp === "DISB_PHAN_CAP_XA_V2") {
             if (expectedSourceType && expectedSourceType !== "DISB") {
               this.setStatus(
                 `T\u1EC7p "${filename}" \u0111\u01B0\u1EE3c nh\u1EADn di\u1EC7n l\xE0 ngu\u1ED3n Gi\u1EA3i ng\xE2n (DISB), kh\xF4ng kh\u1EDBp \xF4 ngu\u1ED3n ${expectedSourceType} b\u1EA1n v\u1EEBa ch\u1ECDn.`,
@@ -18434,8 +18593,8 @@ ${page2}`;
             rebindSessionDataset(this.workspace, activeSession.id, "DISB", dataset.id);
             this.triggerAutosave();
             this.setStatus(
-              fp === "DISB_PHAN_CAP_XA_V2" ? `\u0110\xE3 c\u1EADp nh\u1EADt ngu\u1ED3n Gi\u1EA3i ng\xE2n (Ph\xE2n c\u1EA5p x\xE3 \xB7 c\xF3 v\u1ED1n \u0111\u1EA7u n\u0103m) "${filename}" cho ri\xEAng phi\xEAn "${activeSession.name}" (${dataset.unitCount} \u0110P, ch\u1ED1t ${formatVnDate(dataset.asOfDate)}).` : fp === "DISB_PHAN_CAP_XA_V1" ? `\u0110\xE3 c\u1EADp nh\u1EADt ngu\u1ED3n Gi\u1EA3i ng\xE2n (Ph\xE2n c\u1EA5p x\xE3) "${filename}" cho ri\xEAng phi\xEAn "${activeSession.name}" (${dataset.unitCount} \u0110P, ch\u1ED1t ${formatVnDate(dataset.asOfDate)}).` : `\u0110\xE3 c\u1EADp nh\u1EADt ngu\u1ED3n Gi\u1EA3i ng\xE2n "${filename}" cho ri\xEAng phi\xEAn "${activeSession.name}" (${dataset.unitCount} \u0110P, ch\u1ED1t ${formatVnDate(dataset.asOfDate)}).`,
-              hasTrustedSourceDate(dataset) ? "success" : "warning"
+              fp === "DISB_PHAN_CAP_XA_V2" ? `\u0110\xE3 c\u1EADp nh\u1EADt ngu\u1ED3n Gi\u1EA3i ng\xE2n (Ph\xE2n c\u1EA5p x\xE3 \xB7 c\xF3 v\u1ED1n \u0111\u1EA7u n\u0103m) "${filename}" cho ri\xEAng phi\xEAn "${activeSession.name}" (${dataset.unitCount} \u0110P, ch\u1ED1t ${formatVnDate(dataset.asOfDate)}).` : fp === "DISB_PHAN_CAP_XA_V1" ? `\u0110\xE3 c\u1EADp nh\u1EADt ngu\u1ED3n Gi\u1EA3i ng\xE2n (Ph\xE2n c\u1EA5p x\xE3) "${filename}" cho ri\xEAng phi\xEAn "${activeSession.name}" (${dataset.unitCount} \u0110P, ch\u1ED1t ${formatVnDate(dataset.asOfDate)}).` : `\u0110\xE3 c\u1EADp nh\u1EADt ngu\u1ED3n Gi\u1EA3i ng\xE2n "${filename}" cho ri\xEAng phi\xEAn "${activeSession.name}" (${dataset.unitCount} \u0110P, ch\u1ED1t ${formatVnDate(dataset.asOfDate)}).` + (isDisbLimitedSource(dataset) ? " Ph\u1EE5 l\u1EE5c " + dataset.unitCount + "/114 \u0111\u1ECBa ph\u01B0\u01A1ng; t\u1EF7 l\u1EC7 chung ch\u1EC9 t\xEDnh tr\xEAn ph\u1EA1m vi c\xF3 s\u1ED1 li\u1EC7u." : ""),
+              hasTrustedSourceDate(dataset) && !isDisbLimitedSource(dataset) ? "success" : "warning"
             );
             return;
           }
@@ -18907,6 +19066,7 @@ ${page2}`;
             </div>
           `;
         }
+        if (type === "DISB" && isDisbLimitedSource(ds)) metaHtml += '<div class="latest-source-warning">Ph\u1EE5 l\u1EE5c ' + ds.unitCount + "/114 \u0111\u1ECBa ph\u01B0\u01A1ng. T\u1EF7 l\u1EC7 chung ch\u1EC9 t\xEDnh tr\xEAn c\xE1c \u0111\u1ECBa ph\u01B0\u01A1ng c\xF3 d\u1EEF li\u1EC7u, kh\xF4ng \u0111\u1EA1i di\u1EC7n to\xE0n th\xE0nh ph\u1ED1. C\xE1c \u0111\u1ECBa ph\u01B0\u01A1ng kh\xE1c kh\xF4ng c\xF3 s\u1ED1 li\u1EC7u trong file n\xE0y.</div>";
         if (type === "DISB" && ds && requiresInitialPlan24(ds)) {
           const baseline = datasets.DISB_INITIAL_PLAN_24;
           const available = baseline ? ds.records.filter((r) => initialPlan24Value(baseline, r.localityId)).length : 0;
