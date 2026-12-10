@@ -1623,7 +1623,7 @@ export function evaluateLocalityIndicator(params: {
     if (!rec) return unavailableDisbCell(indicator,locality,disb,undefined,[],'OUT_OF_SCOPE','INSUFFICIENT_COMPONENTS','Chưa có bản ghi giải ngân nguồn');
     const requiredFields=indicator.aggregationPolicy==='DIRECT_UNIT_CONVERSION'&&indicator.numeratorField?[indicator.numeratorField]:indicator.id==='DISB_PLAN_VS_AVG_COMMENT'?['adjusted_total_plan']:['disbursed_total','adjusted_total_plan'];
     const bad=requiredFields.find(field=>{const m=rec.metrics[field];return !m||!['VALUE','ZERO'].includes(m.state)||m.normalizedDecimal==null||!Number.isFinite(Number(m.normalizedDecimal));});
-    if(bad){const state=rec.metrics[bad]?.state??'MISSING';return unavailableDisbCell(indicator,locality,disb,rec,requiredFields,state==='FORMULA_ERROR'||state==='INVALID'?state:'MISSING',state==='FORMULA_ERROR'||state==='INVALID'?'SOURCE_ERROR':'INSUFFICIENT_COMPONENTS','Chưa có số liệu giải ngân hợp lệ');}
+    if(bad){const state=rec.metrics[bad]?.state??'MISSING';return unavailableDisbCell(indicator,locality,disb,rec,requiredFields,state==='FORMULA_ERROR'||state==='INVALID'?state:'MISSING',state==='FORMULA_ERROR'||state==='INVALID'?'SOURCE_ERROR':'INSUFFICIENT_COMPONENTS',state==='FORMULA_ERROR'?'Lỗi công thức nguồn':state==='INVALID'?'Số liệu giải ngân không hợp lệ':'Chưa có số liệu');}
 
     if (indicator.aggregationPolicy === 'DIRECT_UNIT_CONVERSION' && indicator.numeratorField) {
       const mCell = rec.metrics[indicator.numeratorField];

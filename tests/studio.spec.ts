@@ -533,6 +533,11 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     expect(variant.records[0].metrics.disbursed_city_component).toBeUndefined();
     expect(sourceMappingProblem(variant)).toBeUndefined();
     expect(variant.sourceValidation?.checks.find(c=>c.code==='DISB_RATE_OPTIONAL')?.severity).toBe('WARNING');
+    const variantCopy:Dataset=JSON.parse(JSON.stringify(variant));variantCopy.records[0].metrics.disbursed_total.state='MISSING';variantCopy.records[0].metrics.disbursed_total.normalizedDecimal=null;
+    session.selectedLocalityIds=[loc.id];
+    const missing=evaluateSessionReport({session,baselineLocalities:effective,datasets:{REV:revDataset,DISB:variantCopy,GPMB:gpmbDataset}});
+    expect(missing.rows.find(r=>r.indicator.id==='DISB_RATE')!.cellsByLocalityId[loc.id].displayedText).toBe('Chưa có số liệu');
+    expect(missing.rows.find(r=>r.indicator.id==='DISB_RATE')!.cellsByLocalityId[loc.id].numericValueForExcel).toBeNull();
     const duplicate=simple.map(([r,c])=>[r,r===6?[...c,['O','Tổng số']]:c] as [number,Array<[string,string|number]>]);
     expect(()=>importDisbursementWorkbook(buildSingleSheetXlsx('Mơ hồ',duplicate),'ambiguous.xlsx')).toThrow(/BLOCKER/);
     const mixed=simple.map(([r,c])=>[r,r===2?[['A','Đơn vị: Tỷ đồng']]:c] as [number,Array<[string,string|number]>]);

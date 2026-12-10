@@ -254,3 +254,5 @@ Yêu cầu mới: DISB_TOTAL_LOCALITY_V3 giữ F/G/H là kế hoạch cuối cù
 ### 10/12/2026 — DISB một nhóm kế hoạch và phụ lục phạm vi hẹp
 
 - File thật 12 địa phương có một nhóm kế hoạch vốn C, giải ngân I, tỷ lệ O (hàng 4), ghi chú P; C không phải vốn giao đầu năm. Thêm nhận diện DISB_TOTAL_SINGLE_PLAN theo header, optional cột phụ, tỷ lệ nguồn, ghi chú; không bắt số cột/số địa phương; giữ từ chối nếu tổng/phạm vi/đơn vị mơ hồ. Tỷ lệ I/C; tổng/tổng phạm vi 12, không nhãn 114. Không tự thay nguồn đầy đủ bằng phụ lục phạm vi hẹp; nguồn thiếu địa phương/ô số không biến thành 0 hoặc crash. Lưu nguyên workbook và đăng ký hồi quy DEC10_DISB_SINGLE. CI chưa xác nhận.
+
+- CI `48519132054`: nguyên bản SHA, TypeScript, build, corpus 8/8 và DEC10_DISB_SINGLE PASS; 63/64 tests PASS. Một kiểm thử cũ yêu cầu nguyên văn 'Chưa có số liệu' cho ô trống; giữ lại cách hiển thị đó, phân biệt ô công thức lỗi và giá trị không hợp lệ, chạy lại toàn bộ.
