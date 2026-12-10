@@ -1574,6 +1574,46 @@ code {
   align-items: center;
 }
 
+/* Informational comparison status, outside the scrollable A4 paper. */
+.report-comparison-note {
+  flex: 0 0 auto;
+  min-width: 0;
+  box-sizing: border-box;
+  background: #f8fafc;
+  border-bottom: 1px solid #dce4ed;
+  color: #475569;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.report-comparison-note summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 16px;
+  cursor: pointer;
+  list-style: none;
+}
+.report-comparison-note summary::-webkit-details-marker { display: none; }
+.report-comparison-note summary > svg {
+  flex-shrink: 0;
+  color: #64748b;
+}
+.report-comparison-note-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.report-comparison-note-detail {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #0369a1;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.report-comparison-note[open] .report-comparison-note-detail svg { transform: rotate(180deg); }
+.report-comparison-note-body { padding: 3px 16px 9px 37px; overflow-wrap: anywhere; }
+.report-comparison-note-body p { margin: 4px 0 0; color: #64748b; }
+.quality-warnings-container .report-comparison-note { border: 1px solid #dce4ed; border-radius: 4px; margin: 6px 0 10px; }
+.quality-warnings-container .report-comparison-note summary { padding: 7px; }
+.quality-warnings-container .report-comparison-note-body { padding: 3px 8px 8px; }
+
 /* 5. A4 Document Paper (Lớp tài liệu) */
 .a4-canvas-viewport {
   width: 100%;
@@ -12257,24 +12297,42 @@ code {
     const outside = [...ids].filter((id) => !CITY_IDS.has(id));
     const duplicate = ds.sourceType !== "GPMB" ? ds.records.length !== ids.size : ds.records.length !== new Set(ds.records.map((r) => r.id)).size;
     const groupsMismatch = ds.sourceType === "GPMB" && !!ds.localityGroupSummaries && Object.keys(ds.localityGroupSummaries).some((id) => !ids.has(id));
-    const bad = ds.records.filter((r) => fields.some((field) => !isNumeric(r.metrics[field])));
-    const ok = ds.sourceType !== "MANUAL" && required.size === ids.size && missing.length === 0 && outside.length === 0 && !duplicate && !groupsMismatch && bad.length === 0;
+    const incomplete = ds.records.filter((r) => fields.some((field) => !isNumeric(r.metrics[field])));
+    const invalid = incomplete.filter((r) => fields.some((field) => {
+      const cell = r.metrics[field];
+      return !!cell && cell.state !== "MISSING" && !isNumeric(cell);
+    }));
+    const missingRecords = incomplete.length - invalid.length;
+    const recordLabel = ds.sourceType === "GPMB" ? "d\xF2ng d\u1EF1 \xE1n" : "d\xF2ng \u0111\u1ECBa ph\u01B0\u01A1ng";
+    const ok = ds.sourceType !== "MANUAL" && required.size === ids.size && missing.length === 0 && outside.length === 0 && !duplicate && !groupsMismatch && incomplete.length === 0;
     const name = ds.sourceType === "REV" ? "Thu NSNN" : ds.sourceType === "DISB" ? "Gi\u1EA3i ng\xE2n \u0110TC" : "GPMB";
     const details = [
       missing.length ? "thi\u1EBFu " + missing.length + " \u0111\u1ECBa ph\u01B0\u01A1ng thu\u1ED9c danh m\u1EE5c chu\u1EA9n" : "",
       outside.length ? "c\xF3 " + outside.length + " \u0111\u1ECBa ph\u01B0\u01A1ng ngo\xE0i danh m\u1EE5c chu\u1EA9n" : "",
       duplicate ? "c\xF3 b\u1EA3n ghi tr\xF9ng" : "",
       groupsMismatch ? "c\xF3 \u0111\u1ECBa b\xE0n GPMB kh\xF4ng c\xF3 d\xF2ng d\u1EF1 \xE1n \u0111\u1EC3 ki\u1EC3m ch\u1EE9ng s\u1ED1 li\u1EC7u" : "",
-      bad.length ? "c\xF3 " + bad.length + " b\u1EA3n ghi thi\u1EBFu ho\u1EB7c l\u1ED7i s\u1ED1 li\u1EC7u t\xEDnh trung b\xECnh" : "",
+      missingRecords ? missingRecords + " " + recordLabel + " thi\u1EBFu s\u1ED1 li\u1EC7u" : "",
+      invalid.length ? invalid.length + " " + recordLabel + " c\xF3 s\u1ED1 li\u1EC7u kh\xF4ng h\u1EE3p l\u1EC7" : "",
       ds.sourceType === "GPMB" && missing.length ? "c\u1EA7n x\xE1c minh thay \u0111\u1ED5i danh m\u1EE5c \u0111\u1ECBa ph\u01B0\u01A1ng GPMB tr\u01B0\u1EDBc khi d\xF9ng trung b\xECnh" : ""
     ].filter(Boolean);
-    const scope2 = name + ": ngu\u1ED3n c\xF3 " + ids.size + "/" + required.size + " \u0111\u1ECBa ph\u01B0\u01A1ng";
+    const scope2 = name + ": " + (missing.length === 0 && outside.length === 0 ? "\u0111\u1EE7 ph\u1EA1m vi (" + ids.size + "/" + required.size + " \u0111\u1ECBa ph\u01B0\u01A1ng)" : "ngu\u1ED3n c\xF3 " + ids.size + "/" + required.size + " \u0111\u1ECBa ph\u01B0\u01A1ng");
+    const shortReason = [
+      missing.length ? "thi\u1EBFu " + missing.length + " \u0111\u1ECBa ph\u01B0\u01A1ng" : "",
+      outside.length ? outside.length + " \u0111\u1ECBa ph\u01B0\u01A1ng ngo\xE0i danh m\u1EE5c" : "",
+      duplicate ? "c\xF3 b\u1EA3n ghi tr\xF9ng" : "",
+      groupsMismatch ? "c\xF3 \u0111\u1ECBa b\xE0n thi\u1EBFu d\xF2ng d\u1EF1 \xE1n" : "",
+      missingRecords ? missingRecords + " " + recordLabel + " thi\u1EBFu s\u1ED1 li\u1EC7u" : "",
+      invalid.length ? invalid.length + " " + recordLabel + " c\xF3 s\u1ED1 li\u1EC7u kh\xF4ng h\u1EE3p l\u1EC7" : ""
+    ].filter(Boolean).join("; ") || "ch\u01B0a \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n t\xEDnh";
     return {
       ok,
       expectedCount: required.size,
       presentCount: ids.size,
       missingCount: missing.length,
-      message: scope2 + (ok ? ", \u0111\u1EE7 ph\u1EA1m vi v\xE0 s\u1ED1 li\u1EC7u t\xEDnh trung b\xECnh." : (details.length ? " (" + details.join("; ") + ")" : "") + "; kh\xF4ng th\u1EF1c hi\u1EC7n so s\xE1nh v\u1EDBi trung b\xECnh chung.")
+      shortReason,
+      missingRecordCount: missingRecords,
+      invalidRecordCount: invalid.length,
+      message: scope2 + (ok ? ", \u0111\u1EE7 s\u1ED1 li\u1EC7u t\xEDnh trung b\xECnh." : (details.length ? "; " + details.join("; ") : "") + "; kh\xF4ng th\u1EF1c hi\u1EC7n so s\xE1nh v\u1EDBi trung b\xECnh chung.")
     };
   }
   function benchmarkCoverageIssue(ds, fieldId, coverage) {
@@ -12282,7 +12340,7 @@ code {
     return {
       id: REPORT_BENCHMARK_COVERAGE_RULE + "_" + ds.id + "_" + fieldId,
       ruleId: REPORT_BENCHMARK_COVERAGE_RULE,
-      severity: "WARNING",
+      severity: "INFO",
       status: "OPEN",
       datasetId: ds.id,
       sourceType: ds.sourceType,
@@ -12294,7 +12352,8 @@ code {
       sourceCell: "",
       observed: coverage.presentCount,
       expected: coverage.expectedCount,
-      explanation: coverage.message
+      explanation: coverage.message,
+      benchmarkSummary: coverage.shortReason
     };
   }
 
@@ -16172,6 +16231,24 @@ code {
       pageCount: vertPages
     };
   }
+  function renderBenchmarkStatusHtml(issues) {
+    const notes = issues.filter((i) => i.ruleId === REPORT_BENCHMARK_COVERAGE_RULE);
+    if (!notes.length) return "";
+    const labels2 = { REV: "Thu NSNN", DISB: "Gi\u1EA3i ng\xE2n \u0110TC", GPMB: "GPMB" };
+    const summary = [...new Set(notes.map((i) => labels2[i.sourceType] + (i.benchmarkSummary ? " \u2014 " + i.benchmarkSummary : "")))].join(" \xB7 ");
+    const details = [...new Set(notes.map((i) => i.explanation))];
+    return `<details class="report-comparison-note no-print">
+    <summary>
+      ${uiIcon("info", 14)}
+      <span class="report-comparison-note-text"><strong>Ch\u01B0a hi\u1EC3n th\u1ECB trung b\xECnh chung:</strong> ${escapeHtmlUi(summary)}</span>
+      <span class="report-comparison-note-detail">Chi ti\u1EBFt ${uiIcon("chevron-down", 12)}</span>
+    </summary>
+    <div class="report-comparison-note-body">
+      ${details.map((detail) => `<div>${escapeHtmlUi(detail)}</div>`).join("")}
+      <p>\u0110\xE2y l\xE0 ghi ch\xFA v\u1EC1 \u0111i\u1EC1u ki\u1EC7n so s\xE1nh c\u1EE7a b\xE1o c\xE1o, kh\xF4ng ph\u1EA3i th\xF4ng b\xE1o n\u1EA1p file th\u1EA5t b\u1EA1i. S\u1ED1 li\u1EC7u ri\xEAng c\u1EE7a c\xE1c \u0111\u1ECBa ph\u01B0\u01A1ng v\u1EABn \u0111\u01B0\u1EE3c hi\u1EC3n th\u1ECB theo d\u1EEF li\u1EC7u hi\u1EC7n c\xF3.</p>
+    </div>
+  </details>`;
+  }
   function renderA4DocumentStudioHtml(params) {
     const { evaluated, baselineLocalities, datasets, activeTraceId, zoomScale = 1 } = params;
     const { session, selectedLocalities, rows } = evaluated;
@@ -16234,9 +16311,7 @@ code {
       });
     }
     const scaleStyle = zoomScale !== 1 ? `transform: scale(${zoomScale}); transform-origin: top center;` : "";
-    const coverageNotices = [...new Set(evaluated.sessionIssues.filter((i) => i.ruleId === "REPORT_BENCHMARK_COVERAGE").map((i) => i.explanation))];
     return `<div class="a4-canvas-viewport">
-    ${coverageNotices.length ? `<div class="coverage-summary-pills no-print" role="status">${coverageNotices.map((message) => `<div class="cov-pill">${escapeHtmlUi(message)}</div>`).join("")}</div>` : ""}
     <div class="a4-canvas-canvas" style="${scaleStyle}">
       ${sheetsHtml}
     </div>
@@ -17612,7 +17687,7 @@ ${session.settings.subtitle}`,
         { type: "s", value: issue.localityName, styleIndex: ST.TEXT_LEFT_MID },
         { type: "s", value: issue.sourceType, styleIndex: ST.PRIMARY_TEXT_CENTER },
         { type: "s", value: issue.fieldId, styleIndex: ST.TEXT_LEFT_MID },
-        { type: "s", value: "WARNING", styleIndex: ST.PRIMARY_TEXT_CENTER },
+        { type: "s", value: issue.severity, styleIndex: ST.PRIMARY_TEXT_CENTER },
         { type: "s", value: issue.ruleId === "REV_ANNUAL_BUDGET_MISMATCH" ? (issue.sourceCells?.baseline || "") + " \u2192 " + (issue.sourceCells?.current || "") : Object.entries(issue.sourceCells || {}).map(([role, addr]) => role + ": " + addr).join("; "), styleIndex: ST.TEXT_LEFT_MID },
         { type: "s", value: issue.explanation, styleIndex: ST.TEXT_LEFT_MID },
         { type: "s", value: datasets[issue.sourceType]?.asOfDate || "", styleIndex: ST.PRIMARY_TEXT_CENTER },
@@ -19608,7 +19683,7 @@ ${page2}`;
         indicatorCount: evaluatedReport.rows.length
       });
       const currentLayoutPref = activeSession.settings.tableLayoutMode || "AUTO";
-      const warnCount = evaluatedReport.sessionIssues.length;
+      const warnCount = evaluatedReport.sessionIssues.filter((i) => i.ruleId !== REPORT_BENCHMARK_COVERAGE_RULE).length;
       const toolbarHtml = `<div class="studio-canvas-toolbar no-print">
       <div class="toolbar-left">
         <span class="canvas-live-pill">Xem tr\u01B0\u1EDBc A4</span>
@@ -19648,6 +19723,7 @@ ${page2}`;
       });
       return `<div class="studio-document-container">
       ${toolbarHtml}
+      ${renderBenchmarkStatusHtml(evaluatedReport.sessionIssues)}
       <div class="studio-canvas-scroll" id="studio-canvas-scroll">
         ${a4DocumentHtml}
       </div>
@@ -19670,7 +19746,7 @@ ${page2}`;
       </div>
       <div class="context-panel-tabs">
         <button type="button" class="context-tab-btn ${mode === "TRACE" ? "active" : ""}" data-open-panel-mode="TRACE">Truy v\u1EBFt \xF4</button>
-        <button type="button" class="context-tab-btn ${mode === "WARNINGS" ? "active" : ""}" data-open-panel-mode="WARNINGS">C\u1EA3nh b\xE1o (${evaluatedReport?.sessionIssues.length ?? 0})</button>
+        <button type="button" class="context-tab-btn ${mode === "WARNINGS" ? "active" : ""}" data-open-panel-mode="WARNINGS">C\u1EA3nh b\xE1o (${evaluatedReport?.sessionIssues.filter((i) => i.ruleId !== REPORT_BENCHMARK_COVERAGE_RULE).length ?? 0})</button>
       </div>
       <div class="context-panel-body">
         ${panelContent}
@@ -19679,7 +19755,7 @@ ${page2}`;
     }
     renderQualityWarningsList(activeSession, evaluatedReport, datasets) {
       const sessionWarnList = evaluatedReport ? filterWarningsForSession(
-        evaluatedReport.sessionIssues,
+        evaluatedReport.sessionIssues.filter((i) => i.ruleId !== REPORT_BENCHMARK_COVERAGE_RULE),
         activeSession?.selectedLocalityIds || []
       ) : [];
       const mMismatchIssues = (datasets.GPMB?.issues || []).filter(
@@ -19692,6 +19768,7 @@ ${page2}`;
           ${uiIcon("shield-check", 12)} Ki\u1EC3m to\xE1n ngu\u1ED3n
         </button>
       </div>
+      ${renderBenchmarkStatusHtml(evaluatedReport?.sessionIssues || [])}
       <h4>C\u1EA3nh b\xE1o c\xE1c x\xE3 \u0111ang ch\u1ECDn (${sessionWarnList.length})</h4>
       <div class="warnings-scroll-list">
         ${sessionWarnList.length === 0 ? '<p class="muted">Kh\xF4ng c\xF3 c\u1EA3nh b\xE1o ch\u1EA5t l\u01B0\u1EE3ng n\xE0o cho c\xE1c \u0111\u1ECBa ph\u01B0\u01A1ng \u0111ang ch\u1ECDn.</p>' : sessionWarnList.map(
