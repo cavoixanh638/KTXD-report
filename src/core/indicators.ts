@@ -35,7 +35,7 @@ export const DEFAULT_INDICATORS: Record<string, IndicatorDefinition> = {
     numeratorField: 'annual_total_budget',
     originalUnit: 'million_vnd',
     displayUnit: 'text',
-    precision: 2,
+    precision: 0,
     aggregationPolicy: 'MEAN_ABSOLUTE_PER_UNIT',
     benchmarkPolicy: 'Nguồn REV đang gắn; tổng khối địa phương, không phụ thuộc lựa chọn; mẫu số cố định 114',
     datePolicy: 'STRICT_SAME_DATASET_AS_OF_DATE',

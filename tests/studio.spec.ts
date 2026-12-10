@@ -584,7 +584,9 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     expect(row('REV_BUDGET_Y').cellsByLocalityId[unchanged.id].adjustmentNote).toBe('giữ nguyên');
     expect(cell('REV_BUDGET_SUMMARY').trace.operands[0].exactValue).toBe('25651712.9975');
     const summary=cell('REV_BUDGET_SUMMARY');
-    expect(summary.displayedText).toContain('25.651,71 tỷ đồng; bình quân 225,02 tỷ đồng/địa phương');
+    expect(summary.displayedText).toBe('25.652 tỷ đồng; bình quân 225 tỷ đồng/địa phương');
+    expect(summary.trace.formula.roundingPolicy).toBe('ROUND_HALF_UP_0');
+    expect(Number(summary.exactDecimal)).toBeCloseTo(25651712.9975/114/1000,10);
     expect(summary.displayedText).not.toMatch(/giảm|tăng|giữ nguyên|so sánh/);
     expect(summary.trace.scope.sourceDatasetIds).toEqual([fresh.id]);
     expect(summary.trace.steps.some(step=>step.operation==='COMPARE_30_NOV')).toBe(false);
@@ -630,12 +632,13 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     expect(cell.trace.operands[0].exactValue).toBe('25651713');expect(cell.trace.operands[1].exactValue).toBe('114');
     expect(Number(cell.exactDecimal)).toBeCloseTo(225.01502631578947,10);
     expect(cell.trace.quality.coverageRatio).toBe('113/114');expect(cell.trace.sourceRefs[0].address).toBe('C10');
-    expect(cell.displayedText).toContain('25.651,71');expect(cell.displayedText).toContain('225,02');
+    expect(cell.displayedText).toBe('25.652 tỷ đồng; bình quân 225 tỷ đồng/địa phương');
+    expect(cell.trace.formula.roundingPolicy).toBe('ROUND_HALF_UP_0');
     const args={evaluated:report,baselineLocalities,datasets};
-    for(const html of [renderA4DocumentStudioHtml(args),generatePrintableReportHtml({...args,includeAppendix:false})]){expect(html).toContain('25.651,71');expect(html).toContain('225,02');expect(html).toContain('colspan="2"');}
-    const xlsx=strFromU8(unzipSync(exportSessionReportToXlsxBytes(args))['xl/worksheets/sheet1.xml']);expect(xlsx).toContain('C3:D3');expect(xlsx).toContain('225,02');
+    for(const html of [renderA4DocumentStudioHtml(args),generatePrintableReportHtml({...args,includeAppendix:false})]){expect(html).toContain('25.652 tỷ đồng');expect(html).toContain('225 tỷ đồng/địa phương');expect(html).toContain('colspan="2"');}
+    const xlsx=strFromU8(unzipSync(exportSessionReportToXlsxBytes(args))['xl/worksheets/sheet1.xml']);expect(xlsx).toContain('C3:D3');expect(xlsx).toContain('25.652 tỷ đồng; bình quân 225 tỷ đồng/địa phương');
     session.selectedLocalityIds=baselineLocalities.slice(5,6).map(l=>l.id);expect(evaluate().rows[0].cellsByLocalityId[session.selectedLocalityIds[0]].exactDecimal).toBe(cell.exactDecimal);
-    session.settings.moneyUnit='million';expect(Number(evaluate().rows[0].cellsByLocalityId[session.selectedLocalityIds[0]].exactDecimal)).toBeCloseTo(225015.02631578947,7);
+    session.settings.moneyUnit='million';const millionCell=evaluate().rows[0].cellsByLocalityId[session.selectedLocalityIds[0]];expect(Number(millionCell.exactDecimal)).toBeCloseTo(225015.02631578947,7);expect(millionCell.displayedText).toBe('25.651.713 triệu đồng; bình quân 225.015 triệu đồng/địa phương');
     session.templateRows.find(r=>r.indicatorId==='REV_BUDGET_SUMMARY')!.visible=false;expect(evaluate().rows[0].rowConfig.sttLabel).toBe('1');
     session.templateRows=session.templateRows.filter(r=>r.indicatorId!=='REV_BUDGET_SUMMARY');sanitizeWorkspace(ws);expect(session.templateRows[0].indicatorId).toBe('REV_BUDGET_SUMMARY');
     expect(evaluate().rows.filter(r=>r.rowConfig.sttLabel).map(r=>Number(r.rowConfig.sttLabel))).toEqual([1,2,3,4,5,6,7,8]);

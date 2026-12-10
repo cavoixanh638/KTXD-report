@@ -910,7 +910,10 @@ function appendRevComparison(trace:CalculationTrace,current:Dataset,comparison:D
   trace.formula.readableExpression+='; chênh lệch so 30/11 = '+diff.toString()+' triệu đồng ('+ref.sheetName+'!'+ref.address+')';
   return budgetAdjustment(diff,moneyUnit,decimals);
 }
-export function computeRevBudgetSummary(rev: Dataset | undefined, baseline: Locality[], moneyUnit: 'billion' | 'million', decimals: number): CalculationTrace {
+export function computeRevBudgetSummary(rev: Dataset | undefined, baseline: Locality[], moneyUnit: 'billion' | 'million'): CalculationTrace {
+  // Round only the displayed total and mean to the nearest selected monetary unit.
+  // Keep original precision for reconciliation, calculations and trace operands.
+  const decimals = 0;
   // The citywide budget summary reflects only the current source. Prior-period
   // adjustments belong to individual locality budget rows, not this total.
   const expected = 114;
@@ -1134,7 +1137,7 @@ export function evaluateLocalityIndicator(params: {
   void manualOverride;
 
   if (indicator.id === 'REV_BUDGET_SUMMARY') {
-    const trace = precomputedBenchmarks?.revBudgetSummary ?? computeRevBudgetSummary(datasets.REV, baselineLocalities, moneyUnit, decMoney);
+    const trace = precomputedBenchmarks?.revBudgetSummary ?? computeRevBudgetSummary(datasets.REV, baselineLocalities, moneyUnit);
     return {traceId:trace.traceId,indicatorId:indicator.id,localityId:locality.id,localityName:locality.canonicalNameNFC,exactDecimal:trace.result.exactDecimal,numericValueForExcel:null,excelFormatType:'TEXT',displayedText:trace.result.displayedText,unitLabel:trace.result.displayUnit,state:trace.result.state,qualityStatus:trace.quality.status,hasWarning:trace.quality.status!=='COMPLETE',warningCount:trace.quality.status==='COMPLETE'?0:1,trace};
   }
 
@@ -3207,7 +3210,7 @@ export function evaluateSessionReport(params: {
     .map((id) => baselineLocalities.find((l) => l.id === id))
     .filter((l): l is Locality => Boolean(l));
 
-  const revBudgetSummary = computeRevBudgetSummary(datasets.REV, baselineLocalities, session.settings.moneyUnit, decMoney);
+  const revBudgetSummary = computeRevBudgetSummary(datasets.REV, baselineLocalities, session.settings.moneyUnit);
   const sortedTemplateRows = [...session.templateRows]
     .filter((r) => {
       if (!r.visible) return false;
