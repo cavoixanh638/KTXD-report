@@ -121,6 +121,12 @@ const CITY_LOCALITIES_2026 = [
 ] as const;
 const CITY_IDS = new Set(CITY_LOCALITIES_2026.map(makeLocalityId));
 const BACH_LONG_VI = makeLocalityId('Đặc khu Bạch Long Vĩ');
+// Independently counted 462 project rows and 108 unique localities from the
+// workbook supplied 10 Dec 2026 (no cutoff in workbook; do not infer it).
+// See docs/data_checks/GPMB_COVERAGE_UPLOAD_20261210.json.
+const GPMB_ABSENT_CURRENT = new Set(["Đặc khu Bạch Long Vĩ","Phường Ái Quốc","Xã Hùng Thắng","Xã Thái Tân","Xã Tân Minh","Xã Tân An"].map(makeLocalityId));
+const GPMB_ABSENT_OCT = new Set(["Đặc khu Bạch Long Vĩ","Phường Ái Quốc","Xã Hùng Thắng","Xã Thái Tân","Xã Tân Minh","Phường Lưu Kiếm"].map(makeLocalityId));
+const OCT_GPMB_SHA = 'd393c3c1f3f9c99c95cc3d0035eab3386ff3cab8e63e623eaa9c925103ef9e0f';
 export const REPORT_BENCHMARK_COVERAGE_RULE = 'REPORT_BENCHMARK_COVERAGE';
 
 export interface BenchmarkCoverage {
@@ -143,10 +149,15 @@ export function reportBenchmarkCoverage(ds: Dataset, fields: string[]): Benchmar
   // Accept the verified REV roster of 113 (excluding Bach Long Vi), or all 114.
   // Do not accept an arbitrary subset of 113.
   if (ds.sourceType === 'REV' && !ids.has(BACH_LONG_VI)) required.delete(BACH_LONG_VI);
-  // GPMB's 108/109 project-locality roster is not confirmed. Fail closed for
-  // any subset until the current source is reviewed and its scope verified.
+  // 108 is the verified current project-locality roster; permit newly
+  // appearing city localities but never substitute them for a missing
+  // required locality. Historical original is keyed by its immutable SHA.
+  if(ds.sourceType==='GPMB'){
+    const absent=ds.workbookSha256===OCT_GPMB_SHA?GPMB_ABSENT_OCT:GPMB_ABSENT_CURRENT;
+    for(const id of absent)if(!ids.has(id))required.delete(id);
+  }
   const missing = [...required].filter(id => !ids.has(id));
-  const outside = [...ids].filter(id => !required.has(id));
+  const outside = [...ids].filter(id => !CITY_IDS.has(id));
   const duplicate = ds.sourceType !== 'GPMB'
     ? ds.records.length !== ids.size
     : ds.records.length !== new Set(ds.records.map(r => r.id)).size;
@@ -162,7 +173,7 @@ export function reportBenchmarkCoverage(ds: Dataset, fields: string[]): Benchmar
     duplicate ? 'có bản ghi trùng' : '',
     groupsMismatch ? 'có địa bàn GPMB không có dòng dự án để kiểm chứng số liệu' : '',
     bad.length ? 'có '+bad.length+' bản ghi thiếu hoặc lỗi số liệu tính trung bình' : '',
-    ds.sourceType === 'GPMB' && ids.size < 114 ? 'chưa xác nhận danh mục đầy đủ 108/109 địa phương có nhiệm vụ GPMB' : '',
+    ds.sourceType === 'GPMB' && missing.length ? 'cần xác minh thay đổi danh mục địa phương GPMB trước khi dùng trung bình' : '',
   ].filter(Boolean);
   const scope = name + ': nguồn có ' + ids.size + '/' + required.size + ' địa phương';
   return {ok, expectedCount:required.size, presentCount:ids.size, missingCount:missing.length,

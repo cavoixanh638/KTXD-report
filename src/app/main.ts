@@ -1992,7 +1992,7 @@ export class KtxhOfflineApp {
                   ? 'Chưa gắn nguồn GPMB cho phiên này.'
                   : gpmbMissingNames.length === 0
                   ? `Đủ ${totalExpected}/${totalExpected} địa bàn có dự án.`
-                  : `Ghi nhận không có nhiệm vụ GPMB tại ${gpmbMissingNames.length} đơn vị: <em>${escapeHtmlUi(gpmbMissingNames.join(', '))}</em>.`
+                  : `Không có bản ghi GPMB tại ${gpmbMissingNames.length} đơn vị: <em>${escapeHtmlUi(gpmbMissingNames.join(', '))}</em>.`
               }
             </div>
           </div>

@@ -950,14 +950,15 @@ export function computeRevBudgetSummary(rev: Dataset | undefined, baseline: Loca
   const total = gate?.ok ? (officialValue ?? (ids.length ? sum : null)) : null;
   const mismatch = officialValue !== null && ids.length > 0 && !officialValue.minus(sum).abs().lte('0.000001');
   const incomplete = ids.length !== expected || coverage.length > 0 || mismatch;
-  const avg = total?.div(expected) ?? null;
+  // Keep the previously approved administrative divisor 114 only for a verified source.
+  const avg = total!==null && !mismatch ? total.div(expected) : null;
   const convert = (x: Decimal) => moneyUnit === 'billion' ? millionToBillion(x) : x;
   const unit = moneyUnit === 'billion' ? 'tỷ đồng' : 'triệu đồng';
   const displayUnit = moneyUnit === 'billion' ? 'billion_vnd' : 'million_vnd';
   const avgDisplay = avg === null ? null : convert(avg);
   const displayedText = total !== null && avgDisplay !== null
     ? formatVnNumber(convert(total), decimals) + ' ' + unit + '; bình quân ' + formatVnNumber(avgDisplay, decimals) + ' ' + unit + '/địa phương'
-    : gate && !gate.ok ? gate.message : 'Chưa có số liệu dự toán';
+    : gate && !gate.ok ? gate.message : total!==null && mismatch ? formatVnNumber(convert(total),decimals)+' '+unit+'; tổng nguồn khác tổng chi tiết, không tính bình quân' : 'Chưa có số liệu dự toán';
   const warningIds = [...(mismatch ? ['REV_BUDGET_TOTAL_MISMATCH'] : []),...(gate&&!gate.ok?[REPORT_BENCHMARK_COVERAGE_RULE]:[])];
   const state: ValueState = avgDisplay === null ? 'MISSING' : avgDisplay.isZero() ? 'ZERO' : 'VALUE';
   const quality: CalculationQuality = total === null ? 'INSUFFICIENT_COMPONENTS' : incomplete ? 'PARTIAL_AGGREGATE' : 'COMPLETE';
@@ -2286,6 +2287,8 @@ export function evaluateLocalityIndicator(params: {
       Boolean(gpmb.localityGroupSummaries?.[locality.id]) || projRecords.length > 0;
 
     if (!hasLocalityInGpmb) {
+      const completeRoster=reportBenchmarkCoverage(gpmb,[]).ok;
+      const noRecordText=completeRoster?'Không có nhiệm vụ GPMB':'Chưa có bản ghi GPMB';
       const covDetail: CoverageDetail = {
         localityId: locality.id,
         localityName: locality.canonicalNameNFC,
@@ -2293,10 +2296,10 @@ export function evaluateLocalityIndicator(params: {
         sourceType: 'GPMB',
         fieldId: indicator.id,
         status: 'NO_LOCALITY_RECORD',
-        reason: `Địa bàn "${locality.canonicalNameNFC}" ghi nhận mặc định không có số liệu (Không có nhiệm vụ GPMB).`,
+        reason: `Địa bàn "${locality.canonicalNameNFC}" không có bản ghi trong nguồn GPMB; ${completeRoster?'ngoài danh mục đã kiểm chứng':'nguồn không đủ danh mục, không suy diễn là không có nhiệm vụ'}.`,
         sourceSheet: gpmb.sourceSheet,
         asOfDate: gpmb.asOfDate,
-        impactOnComputation: 'Hiển thị "Không có nhiệm vụ GPMB" trong Bảng tổng hợp.',
+        impactOnComputation: 'Hiển thị '+noRecordText+' trong Bảng tổng hợp.',
       };
       const traceId = `TRACE_${indicator.id}_${locality.id}_NO_RECORD`;
       const trace: CalculationTrace = {
@@ -2307,7 +2310,7 @@ export function evaluateLocalityIndicator(params: {
         resultKind: 'CALCULATED',
         result: {
           exactDecimal: null,
-          displayedText: 'Không có nhiệm vụ GPMB',
+          displayedText: noRecordText,
           canonicalUnit: indicator.displayUnit,
           displayUnit: indicator.displayUnit,
           state: 'OUT_OF_SCOPE',
@@ -2362,7 +2365,7 @@ export function evaluateLocalityIndicator(params: {
         exactDecimal: null,
         numericValueForExcel: null,
         excelFormatType: 'TEXT',
-        displayedText: 'Không có nhiệm vụ GPMB',
+        displayedText: noRecordText,
         unitLabel: '',
         state: 'OUT_OF_SCOPE',
         qualityStatus: 'INSUFFICIENT_COMPONENTS',
@@ -3241,7 +3244,7 @@ export function evaluateSessionReport(params: {
       const ds = r.indicatorId === 'DISB_BENCHMARK_RATE' ? datasets.DISB : datasets.GPMB;
       customLabel = formatBenchmarkReportLabel({
         indicatorId: r.indicatorId, customLabel,
-        unitCount: r.indicatorId==='DISB_BENCHMARK_RATE'&&isDisbLimitedSource(ds)?disbRateBenchmark?.trace.population.includedCount??ds?.unitCount:ds?.unitCount, expectedCount: baselineLocalities.length || 114,
+        unitCount: ds?new Set(ds.records.map(rec=>rec.localityId)).size:undefined, expectedCount: baselineLocalities.length || 114,
         asOfDate: ds?.asOfDate, limitedSource:r.indicatorId==='DISB_BENCHMARK_RATE'&&isDisbLimitedSource(ds),
       });
     }
@@ -3272,7 +3275,7 @@ export function evaluateSessionReport(params: {
       sttLabel: '2',
       customLabel: formatRevBenchmarkRowLabel({
         customLabel: session.settings.revBenchmarkRowCustomLabel,
-        unitCount: datasets.REV.unitCount,
+        unitCount: new Set(datasets.REV.records.map(rec=>rec.localityId)).size,
         expectedCount: baselineLocalities.length || 114,
         asOfDate: datasets.REV.asOfDate,
       }),
