@@ -621,13 +621,14 @@ export function normalizeLocalityReportLabel(indicatorId: string, label: string)
   return base === pair[0] || isLegacyWardBudget ? pair[1] + suffix : label;
 }
 
-/** Fixed report-facing title for the city's 114-locality universe. Actual source coverage remains in audit/trace; this is not a calculation-scope assertion. */
+/** Default 114-locality universe title; intentionally limited DISB appendices use their actual scope. */
 export function formatBenchmarkReportLabel(params: {
   indicatorId: string;
   customLabel?: string;
   unitCount?: number;
   expectedCount?: number;
   asOfDate?: string;
+  limitedSource?: boolean;
 }): string {
   const prefixes: Record<string, string> = {
     REV_BENCHMARK_RATE: 'Tỷ lệ thu NSNN',
@@ -646,7 +647,8 @@ export function formatBenchmarkReportLabel(params: {
     scopePattern.test(base.slice(prefix.length + 1))) || legacyGpmb;
   const dateVn = formatVnDateText(params.asOfDate);
   if (!generated) return dateVn && oldDate ? replaceDateInLabel(custom, dateVn) : custom;
-  return prefix + ' trung bình của 114 địa phương' + (dateVn ? ' (đến ngày ' + dateVn + ')' : oldDate);
+  const scope=params.indicatorId==='DISB_BENCHMARK_RATE'&&params.limitedSource?String(params.unitCount??0)+' địa phương có dữ liệu':'114 địa phương';
+  return prefix + ' trung bình của '+scope + (dateVn ? ' (đến ngày ' + dateVn + ')' : oldDate);
 }
 
 export function formatRevBenchmarkRowLabel(params: {

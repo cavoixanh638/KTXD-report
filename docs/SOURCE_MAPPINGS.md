@@ -290,3 +290,8 @@ Mẫu 30/11: C/D/E vốn trước điều chỉnh tháng 9, không phải đầu
 ### 10/12/2026 — Hai mẫu REV thực tế
 
 30/11: C/D/E dự toán; F/G/H kế hoạch kỳ; I/R/W thực thu; X/Y/Z tỷ lệ năm; AA/AB/AC tỷ lệ kỳ. Không lấy AH:AM (khách quan). 10/12: C/D/E dự toán; F/O/T thực thu; U/V/W tỷ lệ năm; không có kế hoạch kỳ; không lấy AB:AD (khách quan). Ngày chốt từ A3 hoặc F8; tên sheet/số cột không cố định. Xem MASTER mục 13. Từng cột nhận diện theo tiêu đề.
+
+
+### DISB_TOTAL_SINGLE_PLAN
+
+Mẫu phụ lục 12 địa phương 10/12: A/B định danh, C tổng kế hoạch hiện hành, I tổng giải ngân, O tỷ lệ đối chiếu, P ghi chú. Các thành phần tùy chọn, không nhầm F của mẫu này là kế hoạch tổng. Mapping theo header nhiều tầng, không gán vị trí nếu thiếu hoặc mơ hồ. Xem MASTER mục 14.

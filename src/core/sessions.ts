@@ -6,6 +6,7 @@ import {
   ReportSession,
   TemplateRowCustomConfig,
   Workspace,
+  isDisbLimitedSource,
 } from './types';
 import { createLocalityFromName } from './localities';
 import { chooseLatestSources, hasTrustedSourceDate, isValidSourceDate, SOURCE_TYPES, LatestSourcePlan, resolveInitialPlan24, requiresInitialPlan24, initialPlan24Problem, disbScope } from './latestSources';
@@ -195,7 +196,7 @@ export function syncReportLabelsWithDatasetDates(workspace: Workspace): void {
         const ds = r.indicatorId === 'DISB_BENCHMARK_RATE' ? datasets.DISB : datasets.GPMB;
         r.customLabel = formatBenchmarkReportLabel({
           indicatorId: r.indicatorId, customLabel: r.customLabel,
-          unitCount: ds?.unitCount, expectedCount, asOfDate: ds?.asOfDate,
+          unitCount: ds?.unitCount, expectedCount, asOfDate: ds?.asOfDate, limitedSource:r.indicatorId==='DISB_BENCHMARK_RATE'&&isDisbLimitedSource(ds),
         });
       }
     }
@@ -390,11 +391,11 @@ export function createReportSession(
   const benchmarkBindings: Record<string, BenchmarkConfig> = {};
   if (bindings.DISB && boundDisb) {
     benchmarkBindings['DISB_BENCHMARK_RATE'] = {
-      scope: 'LOCALITIES_FULL_114',
+      scope: isDisbLimitedSource(boundDisb)?'LOCALITIES_AVAILABLE_N':'LOCALITIES_FULL_114',
       numeratorField: 'disbursed_total',
       denominatorField: 'adjusted_total_plan',
       coverageActual: boundDisb.unitCount || 114,
-      coverageExpected: boundDisb.unitCount || 114,
+      coverageExpected: isDisbLimitedSource(boundDisb)?114:boundDisb.unitCount || 114,
       datasetId: bindings.DISB,
       asOfDate: boundDisb.asOfDate,
     };
@@ -405,7 +406,7 @@ export function createReportSession(
       numeratorField: 'actual_total_revenue',
       denominatorField: 'annual_total_budget',
       coverageActual: boundRev.unitCount || 113,
-      coverageExpected: boundDisb?.unitCount || workspace.localities.length || 114,
+      coverageExpected: isDisbLimitedSource(boundDisb)?114:boundDisb?.unitCount || workspace.localities.length || 114,
       datasetId: bindings.REV,
       asOfDate: boundRev.asOfDate,
     };
@@ -416,7 +417,7 @@ export function createReportSession(
       numeratorField: 'gpmb_recorded_area',
       denominatorField: 'gpmb_declared_area',
       coverageActual: boundGpmb.unitCount || 108,
-      coverageExpected: boundDisb?.unitCount || workspace.localities.length || 114,
+      coverageExpected: isDisbLimitedSource(boundDisb)?114:boundDisb?.unitCount || workspace.localities.length || 114,
       datasetId: bindings.GPMB,
       asOfDate: boundGpmb.asOfDate,
     };
@@ -643,15 +644,15 @@ function syncSessionBenchmarkBindingForDataset(
   const disbDs = session.dataBindings.DISB
     ? workspace.datasets.find((d) => d.id === session.dataBindings.DISB)
     : undefined;
-  const expectedCount = disbDs?.unitCount || workspace.localities.length || 114;
+  const expectedCount = isDisbLimitedSource(disbDs)?114:disbDs?.unitCount || workspace.localities.length || 114;
 
   if (ds.sourceType === 'DISB') {
     session.benchmarkBindings['DISB_BENCHMARK_RATE'] = {
-      scope: 'LOCALITIES_FULL_114',
+      scope: isDisbLimitedSource(ds)?'LOCALITIES_AVAILABLE_N':'LOCALITIES_FULL_114',
       numeratorField: 'disbursed_total',
       denominatorField: 'adjusted_total_plan',
       coverageActual: ds.unitCount || expectedCount,
-      coverageExpected: ds.unitCount || expectedCount,
+      coverageExpected: isDisbLimitedSource(ds)?114:ds.unitCount || expectedCount,
       datasetId: ds.id,
       asOfDate: ds.asOfDate,
     };
@@ -830,6 +831,12 @@ export function getSessionLocalitiesBaseline(
   datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset }
 ): Locality[] {
   const byId = new Map(workspace.localities.map((l) => [l.id, l]));
+  // Preserve the shared locality directory and other source coverage when an
+  // appendix intentionally contains only a group of localities.
+  if(isDisbLimitedSource(datasets.DISB)&&workspace.localities.length>0){
+    for(const rec of datasets.DISB!.records)if(!byId.has(rec.localityId))byId.set(rec.localityId,createLocalityFromName(rec.localityName,datasets.DISB!.id));
+    return [...byId.values()];
+  }
 
   if (datasets.DISB && datasets.DISB.records.length > 0) {
     const out: Locality[] = [];

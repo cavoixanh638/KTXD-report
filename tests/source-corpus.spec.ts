@@ -37,7 +37,15 @@ describe('Original source corpus: independently reviewed field mapping and golde
         for(const rec of dataset.records)expect(rec.metrics[field]?.sourceColumn).toBe(col);
       }
     }
-    if(s.referenceId||s.id==='REV_20261130'||s.id==='REV_20261210')expect(sourceMappingProblem(dataset)).toBeUndefined();
+    if(s.referenceId||s.id==='REV_20261130'||s.id==='REV_20261210'||s.id==='DISB_20261210_12')expect(sourceMappingProblem(dataset)).toBeUndefined();
+    if(s.id==='DISB_20261210_12'){
+      expect(dataset.schemaFingerprint).toBe('DISB_TOTAL_SINGLE_PLAN');expect(dataset.records.map(r=>r.sourceRow)).toEqual(Array.from({length:12},(_,i)=>i+8));
+      expect(dataset.records.every(r=>!r.metrics.initial_total_plan)).toBe(true);
+      expect(dataset.sourceValidation?.checks.find(c=>c.code==='DISB_RATE')?.failed).toBe(0);
+      const sum=(field:string)=>dataset.records.reduce((a,r)=>a.plus(r.metrics[field].normalizedDecimal!),new Decimal(0));
+      expect(sum('adjusted_total_plan').minus('908773.859989289705').abs().lte('0.000001')).toBe(true);
+      expect(sum('disbursed_total').minus('835677.03047880103').abs().lte('0.000001')).toBe(true);
+    }
     if(s.id==='REV_20261210')expect(dataset.records[0].metrics.period_total_plan).toBeUndefined();
     if(s.id==='DISB_20261122'){
       expect(initialPlan24Problem(dataset,{...dataset,asOfDate:'2026-11-30',schemaFingerprint:'DISB_TOTAL_LOCALITY_V3'})).toBeUndefined();

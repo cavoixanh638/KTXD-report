@@ -118,3 +118,8 @@ Ba tỷ lệ năm lấy trực tiếp từ cột tỷ lệ của file REV đang 
 ## 10/12/2026 — Cập nhật dự toán thu
 
 Dự toán và tỷ lệ lấy từ nguồn hiện hành; mốc 30/11 chỉ để so sánh tăng/giảm/giữ nguyên. Mốc gốc 30/11 nhúng offline; nếu phiên đang dùng đúng hash 30/11 cũ thì app tự đọc lại ánh xạ mới, không xóa phiên. Nếu đang dùng bản Excel khác hash và thiếu tỷ lệ, nhập lại đúng file. Nguồn 10/12 có thể nạp trực tiếp, không cần sửa cột hoặc chạy npm.
+
+
+## Giải ngân — phụ lục một nhóm vốn
+
+Nhập trực tiếp file tổng hợp có một nhóm kế hoạch vốn và nhóm giải ngân, cột phụ không bắt buộc. Với phụ lục 12 địa phương, tỷ lệ chung chỉ trên phạm vi có dữ liệu; không tự thay nguồn đầy đủ. Chưa có mốc vốn đầu năm 22/11 thì không suy diễn chênh lệch.

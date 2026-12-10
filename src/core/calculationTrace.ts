@@ -36,6 +36,7 @@ import { isRevAnnualField, compareRevAnnualBudgets, annualBudgetValue, revBudget
 import { directRevRate, auditRevRate, collectRevSourceRateIssues, RevDirectRate, REV_RATE_AUDIT_TOLERANCE } from './revSourceRates';
 import { getUncompletedProjectsForSession } from './uncompletedProjects';
 import { requiresInitialPlan24, initialPlan24Problem, initialPlan24Value } from './latestSources';
+import { isDisbLimitedSource } from './types';
 
 export function makeSourceCellRef(
   dataset: Dataset,
@@ -199,7 +200,8 @@ export function computeBenchmarkRatio(params: {
   const budget = dataset.sourceType==='REV' && isRevAnnualField(denominatorField) ? params.annualBudgetDataset : undefined;
   const denDataset=budget??dataset;
   const budgetRecords=budget?new Map(budget.records.map(r=>[r.localityId,r])):undefined;
-  const expectedCount = baselineLocalities.length || 114;
+  const limitedDisb=isDisbLimitedSource(dataset);
+  const expectedCount = limitedDisb?114:baselineLocalities.length || 114;
 
   // Handle DISB CITY_TOTAL_OFFICIAL (Row 7, optionally minus Row 145)
   if (
@@ -575,7 +577,7 @@ export function computeBenchmarkRatio(params: {
     exactPercent = exactRatio.mul(100);
     displayedText = formatVnPercent(exactPercent, decimals);
 
-    if (missingDeclaredAreaSum.gt(0)) {
+    if (limitedDisb || missingDeclaredAreaSum.gt(0)) {
       qualityStatus = 'PARTIAL_AGGREGATE';
     } else if (naiveExcludeZeroDenominatorForTestOnly) {
       qualityStatus = 'SOURCE_ERROR';
@@ -587,6 +589,7 @@ export function computeBenchmarkRatio(params: {
       ? dataset.unitCount
       : includedRecordIds.length;
   const scopeLabel =
+    limitedDisb ? `${presentUnitsCount}/114 địa phương có số liệu trong phụ lục; không đại diện toàn thành phố` :
     scopeType === 'LOCALITIES_FULL_114'
       ? `114/${expectedCount} địa phương`
       : scopeType === 'LOCALITIES_AVAILABLE_N' || scopeType === 'PROJECT_PORTFOLIO_CITY'
@@ -660,7 +663,7 @@ export function computeBenchmarkRatio(params: {
         dataset.sourceType === 'GPMB' ? candidateRecords.length : expectedCount,
       includedCount: includedRecordIds.length,
       excludedCount: excludedRecordIds.length,
-      missingCount: coverageDetails.length,
+      missingCount: limitedDisb?Math.max(coverageDetails.length,114-presentUnitsCount):coverageDetails.length,
       includedRecordIds,
       excludedRecordIds,
     },
@@ -761,6 +764,7 @@ export function computeDisbPlanPerUnitBenchmark(
   }
 
   const count = includedIds.length;
+  const limited=isDisbLimitedSource(disbDataset);
   const avgMillion = count > 0 ? sumF.div(count) : new Decimal(0);
   const avgDisplay =
     moneyUnit === 'billion' ? millionToBillion(avgMillion) : avgMillion;
@@ -791,7 +795,7 @@ export function computeDisbPlanPerUnitBenchmark(
       tolerancePolicy: 'EXACT_DECIMAL',
     },
     scope: {
-      type: 'LOCALITIES_FULL_114',
+      type: limited?'LOCALITIES_AVAILABLE_N':'LOCALITIES_FULL_114',
       sourceDatasetIds: [disbDataset.id],
       selectedLocalityIds: [],
       expectedCount: 114,
@@ -811,8 +815,8 @@ export function computeDisbPlanPerUnitBenchmark(
     population: {
       eligibleCount: 114,
       includedCount: count,
-      excludedCount: 0,
-      missingCount: 0,
+      excludedCount: limited?114-count:0,
+      missingCount: limited?114-count:0,
       includedRecordIds: includedIds,
       excludedRecordIds: [],
     },
@@ -825,7 +829,7 @@ export function computeDisbPlanPerUnitBenchmark(
         output: sumF.toString(),
         inputUnit: 'million_vnd',
         outputUnit: 'million_vnd',
-        reason: 'Cộng tổng kế hoạch vốn sau điều chỉnh của 114 địa phương',
+        reason: 'Cộng tổng kế hoạch vốn hiện hành của '+count+' địa phương có dữ liệu',
       },
       {
         operation: 'DIVIDE_BY_UNIT_COUNT',
@@ -833,7 +837,7 @@ export function computeDisbPlanPerUnitBenchmark(
         output: avgMillion.toString(),
         inputUnit: 'million_vnd',
         outputUnit: 'million_vnd',
-        reason: 'Chia tổng kế hoạch vốn cho 114 địa phương (mức vốn bình quân tuyệt đối)',
+        reason: 'Chia tổng kế hoạch vốn cho '+count+' địa phương có dữ liệu (mức vốn bình quân tuyệt đối)',
       },
       {
         operation: 'UNIT_CONVERSION',
@@ -848,7 +852,7 @@ export function computeDisbPlanPerUnitBenchmark(
       },
     ],
     quality: {
-      status: 'COMPLETE',
+      status: limited?'PARTIAL_AGGREGATE':'COMPLETE',
       warningIds: [],
       coverageRatio: `${count}/114`,
     },
@@ -1056,12 +1060,30 @@ function buildBenchmarkReportCell(params: {
     unitLabel: '%',
     state: bm.trace.result.state,
     qualityStatus: qualityStatus ?? bm.trace.quality.status,
-    hasWarning: false,
-    warningCount: 0,
+    hasWarning: bm.trace.quality.status==='PARTIAL_AGGREGATE',
+    warningCount: bm.trace.quality.status==='PARTIAL_AGGREGATE'?1:0,
     trace: bm.trace,
   };
 }
 
+function unavailableDisbCell(ind:IndicatorDefinition,loc:Locality,ds:Dataset,rec:SourceRecord|undefined,fields:string[],state:ValueState,quality:CalculationQuality,message:string):EvaluatedReportCell{
+  const refs:SourceCellRef[]=[];
+  const operands:CalculationTrace['operands']=fields.map(field=>{
+    const cell=rec?.metrics[field],sources=cell?[makeSourceCellRef(ds,cell)]:[];
+    refs.push(...sources);
+    return {role:'source_input',fieldId:field,exactValue:cell?.normalizedDecimal??null,unit:'million_vnd',state:cell?.state??'MISSING',sources};
+  });
+  const traceId='TRACE_'+ind.id+'_'+loc.id+'_'+ds.id+'_UNAVAILABLE';
+  const trace:CalculationTrace={traceId,indicatorId:ind.id,localityId:loc.id,localityName:loc.canonicalNameNFC,resultKind:'CALCULATED',
+    result:{exactDecimal:null,displayedText:message,canonicalUnit:ind.displayUnit,displayUnit:'',state},
+    formula:{formulaId:ind.id,formulaVersion:'2.2',readableExpression:message+'; không tự gán 0.',expressionTree:{op:'UNAVAILABLE'},method:'INVALID_OR_MISSING_INPUT',roundingPolicy:'NOT_APPLICABLE',tolerancePolicy:'EXACT'},
+    scope:{type:'SINGLE_LOCALITY',sourceDatasetIds:[ds.id],selectedLocalityIds:[loc.id],matchingPolicyId:'STRICT_NFC_DIACRITICS_V2_2',asOfDates:[ds.asOfDate]},
+    operands,population:{eligibleCount:1,includedCount:0,excludedCount:1,missingCount:state==='MISSING'||state==='OUT_OF_SCOPE'?1:0,includedRecordIds:[],excludedRecordIds:[rec?.id??loc.id]},
+    coverageDetails:[{localityId:loc.id,localityName:loc.canonicalNameNFC,sourceDatasetId:ds.id,sourceType:'DISB',fieldId:fields.join('/'),status:!rec?'NO_LOCALITY_RECORD':state==='NOT_APPLICABLE'?'ZERO_VALID':state==='INVALID'||state==='FORMULA_ERROR'?'ERROR':'FIELD_MISSING',reason:message,sourceSheet:ds.sourceSheet,sourceCell:refs[0]?.address,asOfDate:ds.asOfDate}],
+    exclusions:[{recordId:rec?.id??loc.id,affectedOperand:fields.join('/'),reasonCode:!rec?'SOURCE_NOT_PRESENT':state==='NOT_APPLICABLE'?'NO_VALID_DENOMINATOR':state==='FORMULA_ERROR'?'FORMULA_ERROR':state==='INVALID'?'INVALID_INPUT':'MISSING_INPUT',explanation:message}],
+    steps:[],quality:{status:quality,warningIds:[]},sourceRefs:refs,createdAt:new Date().toISOString(),engineVersion:'2.2.0',datasetHashes:[ds.workbookSha256]};
+  return {traceId,indicatorId:ind.id,localityId:loc.id,localityName:loc.canonicalNameNFC,exactDecimal:null,numericValueForExcel:null,excelFormatType:'TEXT',displayedText:message,unitLabel:'',state,qualityStatus:quality,hasWarning:true,warningCount:1,trace};
+}
 export function evaluateLocalityIndicator(params: {
   indicator: IndicatorDefinition;
   locality: Locality;
@@ -1116,7 +1138,7 @@ export function evaluateLocalityIndicator(params: {
         baselineLocalities,
         numeratorField: 'disbursed_total',
         denominatorField: 'adjusted_total_plan',
-        scopeType: 'LOCALITIES_FULL_114',
+        scopeType: isDisbLimitedSource(disb)?'LOCALITIES_AVAILABLE_N':'LOCALITIES_FULL_114',
         decimals: decPct,
       });
 
@@ -1598,9 +1620,10 @@ export function evaluateLocalityIndicator(params: {
   if (indicator.sourceType === 'DISB') {
     const disb = datasets.DISB!;
     const rec = disb.records.find((r) => r.localityId === locality.id);
-    if (!rec) {
-      throw new Error(`Locality ${locality.id} not found in DISB dataset`);
-    }
+    if (!rec) return unavailableDisbCell(indicator,locality,disb,undefined,[],'OUT_OF_SCOPE','INSUFFICIENT_COMPONENTS','Chưa có bản ghi giải ngân nguồn');
+    const requiredFields=indicator.aggregationPolicy==='DIRECT_UNIT_CONVERSION'&&indicator.numeratorField?[indicator.numeratorField]:indicator.id==='DISB_PLAN_VS_AVG_COMMENT'?['adjusted_total_plan']:['disbursed_total','adjusted_total_plan'];
+    const bad=requiredFields.find(field=>{const m=rec.metrics[field];return !m||!['VALUE','ZERO'].includes(m.state)||m.normalizedDecimal==null||!Number.isFinite(Number(m.normalizedDecimal));});
+    if(bad){const state=rec.metrics[bad]?.state??'MISSING';return unavailableDisbCell(indicator,locality,disb,rec,requiredFields,state==='FORMULA_ERROR'||state==='INVALID'?state:'MISSING',state==='FORMULA_ERROR'||state==='INVALID'?'SOURCE_ERROR':'INSUFFICIENT_COMPONENTS','Chưa có số liệu giải ngân hợp lệ');}
 
     if (indicator.aggregationPolicy === 'DIRECT_UNIT_CONVERSION' && indicator.numeratorField) {
       const mCell = rec.metrics[indicator.numeratorField];
@@ -1880,21 +1903,21 @@ export function evaluateLocalityIndicator(params: {
           readableExpression: `So sánh ${fRef.address} (${formatVnNumber(
             millionToBillion(fMillion),
             2
-          )} tỷ) với mức vốn bình quân 114 địa phương (${formatVnNumber(
+          )} tỷ) với mức vốn bình quân ${avg.trace.population.includedCount} địa phương (${formatVnNumber(
             millionToBillion(avg.exactMillion),
             2
           )} tỷ) => "${label}"`,
           expressionTree: {
             op: 'COMPARE',
             lhs: fRef.address,
-            rhs: `SUM(${formatDisbDatasetRange(disb,'adjusted_total_plan')})/114`,
+            rhs: `SUM(${formatDisbDatasetRange(disb,'adjusted_total_plan')})/${avg.trace.population.includedCount}`,
           },
           method: 'COMPARISON_RULE',
           roundingPolicy: 'EXACT_DECIMAL_BEFORE_COMPARE',
           tolerancePolicy: '0',
         },
         scope: {
-          type: 'LOCALITY_VS_LOCALITIES_FULL_114',
+          type: isDisbLimitedSource(disb)?'LOCALITY_VS_LOCALITIES_AVAILABLE_N':'LOCALITY_VS_LOCALITIES_FULL_114',
           sourceDatasetIds: [disb.id],
           selectedLocalityIds: [locality.id],
           expectedCount: 114,
@@ -1921,9 +1944,9 @@ export function evaluateLocalityIndicator(params: {
         ],
         population: {
           eligibleCount: 114,
-          includedCount: 114,
-          excludedCount: 0,
-          missingCount: 0,
+          includedCount: avg.trace.population.includedCount,
+          excludedCount: avg.trace.population.excludedCount,
+          missingCount: avg.trace.population.missingCount,
           includedRecordIds: avg.trace.population.includedRecordIds,
           excludedRecordIds: [],
         },
@@ -1936,7 +1959,7 @@ export function evaluateLocalityIndicator(params: {
             output: diffMillion.toString(),
             inputUnit: 'million_vnd',
             outputUnit: 'million_vnd',
-            reason: 'Chênh lệch vốn giao của địa phương so với vốn bình quân 114 địa phương',
+            reason: 'Chênh lệch vốn giao của địa phương so với vốn bình quân '+avg.trace.population.includedCount+' địa phương có dữ liệu',
           },
           {
             operation: 'CLASSIFY_LABEL',
@@ -1977,6 +2000,7 @@ export function evaluateLocalityIndicator(params: {
       const fRef = makeSourceCellRef(disb, fCell);
       const iDec = new Decimal(iCell.normalizedDecimal || '0');
       const fDec = new Decimal(fCell.normalizedDecimal || '0');
+      if(fDec.isZero())return unavailableDisbCell(indicator,locality,disb,rec,['disbursed_total','adjusted_total_plan'],'NOT_APPLICABLE','DENOMINATOR_ZERO',iDec.gt(0)?'Phát sinh ngoài kế hoạch':'Không có cơ sở tính tỷ lệ');
       const ratio = iDec.div(fDec);
       const pct = ratio.mul(100);
       const displayedText = formatVnPercent(pct, decPct);
@@ -2112,12 +2136,13 @@ export function evaluateLocalityIndicator(params: {
           baselineLocalities,
           numeratorField: 'disbursed_total',
           denominatorField: 'adjusted_total_plan',
-          scopeType: 'LOCALITIES_FULL_114',
+          scopeType: isDisbLimitedSource(disb)?'LOCALITIES_AVAILABLE_N':'LOCALITIES_FULL_114',
           decimals: decPct,
         });
 
-      const locPct = new Decimal(rateCell.exactDecimal || '0');
-      const bmPct = bm.exactPercent!;
+      if(rateCell.exactDecimal===null||bm.exactPercent===null)return unavailableDisbCell(indicator,locality,disb,rec,['disbursed_total','adjusted_total_plan'],'NOT_APPLICABLE','INSUFFICIENT_COMPONENTS','Chưa có cơ sở so sánh tỷ lệ giải ngân');
+      const locPct = new Decimal(rateCell.exactDecimal);
+      const bmPct = bm.exactPercent;
       const diffPp = locPct.minus(bmPct);
       const diffFormatted = formatVnNumber(diffPp.abs(), decPct);
       const label = diffPp.gt(session.comparisonRules.higherThresholdPp)
@@ -2153,7 +2178,7 @@ export function evaluateLocalityIndicator(params: {
           tolerancePolicy: '0',
         },
         scope: {
-          type: 'LOCALITY_VS_LOCALITIES_FULL_114',
+          type: isDisbLimitedSource(disb)?'LOCALITY_VS_LOCALITIES_AVAILABLE_N':'LOCALITY_VS_LOCALITIES_FULL_114',
           sourceDatasetIds: [disb.id],
           selectedLocalityIds: [locality.id],
           expectedCount: 114,
@@ -2180,9 +2205,9 @@ export function evaluateLocalityIndicator(params: {
         ],
         population: {
           eligibleCount: 114,
-          includedCount: 114,
-          excludedCount: 0,
-          missingCount: 0,
+          includedCount: bm.trace.population.includedCount,
+          excludedCount: bm.trace.population.excludedCount,
+          missingCount: bm.trace.population.missingCount,
           includedRecordIds: bm.trace.population.includedRecordIds,
           excludedRecordIds: [],
         },
@@ -2195,7 +2220,7 @@ export function evaluateLocalityIndicator(params: {
             output: diffPp.toString(),
             inputUnit: 'percent',
             outputUnit: 'percentage_points',
-            reason: `Tính chênh lệch điểm phần trăm giữa tỷ lệ địa phương và mốc 114 địa phương (${formatVnPercent(
+            reason: `Tính chênh lệch điểm phần trăm giữa tỷ lệ địa phương và mốc ${bm.trace.population.includedCount} địa phương có dữ liệu (${formatVnPercent(
               bmPct,
               decPct
             )})`,
@@ -3056,7 +3081,7 @@ export function evaluateSessionReport(params: {
         baselineLocalities,
         numeratorField: 'disbursed_total',
         denominatorField: 'adjusted_total_plan',
-        scopeType: 'LOCALITIES_FULL_114',
+        scopeType: isDisbLimitedSource(datasets.DISB)?'LOCALITIES_AVAILABLE_N':'LOCALITIES_FULL_114',
         decimals: decPct,
       })
     : undefined;
@@ -3181,8 +3206,8 @@ export function evaluateSessionReport(params: {
       const ds = r.indicatorId === 'DISB_BENCHMARK_RATE' ? datasets.DISB : datasets.GPMB;
       customLabel = formatBenchmarkReportLabel({
         indicatorId: r.indicatorId, customLabel,
-        unitCount: ds?.unitCount, expectedCount: baselineLocalities.length || 114,
-        asOfDate: ds?.asOfDate,
+        unitCount: r.indicatorId==='DISB_BENCHMARK_RATE'&&isDisbLimitedSource(ds)?disbRateBenchmark?.trace.population.includedCount??ds?.unitCount:ds?.unitCount, expectedCount: baselineLocalities.length || 114,
+        asOfDate: ds?.asOfDate, limitedSource:r.indicatorId==='DISB_BENCHMARK_RATE'&&isDisbLimitedSource(ds),
       });
     }
     return { ...r, customLabel };

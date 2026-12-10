@@ -62,6 +62,7 @@ import {
   Dataset,
   Locality,
   getDisbSchemaProfile,
+  isDisbLimitedSource,
 } from '../core/types';
 import {
   formatRevBenchmarkRowLabel,
@@ -544,6 +545,7 @@ export class KtxhOfflineApp {
           fp === 'DISB_V1' ||
           fp === 'DISB_TOTAL_LOCALITY_V2' ||
           fp === 'DISB_TOTAL_LOCALITY_V3' ||
+          fp === 'DISB_TOTAL_SINGLE_PLAN' ||
           fp === 'DISB_PHAN_CAP_XA_V1' ||
           fp === 'DISB_PHAN_CAP_XA_V2'
         ) {
@@ -573,8 +575,8 @@ export class KtxhOfflineApp {
               ? `Đã cập nhật nguồn Giải ngân (Phân cấp xã · có vốn đầu năm) "${filename}" cho riêng phiên "${activeSession.name}" (${dataset.unitCount} ĐP, chốt ${formatVnDate(dataset.asOfDate)}).`
               : fp === 'DISB_PHAN_CAP_XA_V1'
               ? `Đã cập nhật nguồn Giải ngân (Phân cấp xã) "${filename}" cho riêng phiên "${activeSession.name}" (${dataset.unitCount} ĐP, chốt ${formatVnDate(dataset.asOfDate)}).`
-              : `Đã cập nhật nguồn Giải ngân "${filename}" cho riêng phiên "${activeSession.name}" (${dataset.unitCount} ĐP, chốt ${formatVnDate(dataset.asOfDate)}).`,
-            hasTrustedSourceDate(dataset) ? 'success' : 'warning'
+              : `Đã cập nhật nguồn Giải ngân "${filename}" cho riêng phiên "${activeSession.name}" (${dataset.unitCount} ĐP, chốt ${formatVnDate(dataset.asOfDate)}).`+(isDisbLimitedSource(dataset)?' Phụ lục '+dataset.unitCount+'/114 địa phương; tỷ lệ chung chỉ tính trên phạm vi có số liệu.':''),
+            hasTrustedSourceDate(dataset) && !isDisbLimitedSource(dataset) ? 'success' : 'warning'
           );
           return;
         }
@@ -1130,6 +1132,7 @@ export class KtxhOfflineApp {
           `;
         }
 
+        if(type==='DISB'&&isDisbLimitedSource(ds))metaHtml+='<div class="latest-source-warning">Phụ lục '+ds!.unitCount+'/114 địa phương. Tỷ lệ chung chỉ tính trên các địa phương có dữ liệu, không đại diện toàn thành phố. Các địa phương khác không có số liệu trong file này.</div>';
         if(type==='DISB'&&ds&&requiresInitialPlan24(ds)){
           const baseline=datasets.DISB_INITIAL_PLAN_24;
           const available=baseline?ds.records.filter(r=>initialPlan24Value(baseline,r.localityId)).length:0;

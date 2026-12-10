@@ -3,14 +3,14 @@
   "repository": "cavoixanh638/KTXD-report",
   "specVersion": "2.2 CURRENT",
   "masterSpec": "docs/specs/KTXH_OFFLINE_MASTER_SPEC_V2_2_CURRENT.md",
-  "masterSha256": "ef4f2a78cf58eac6a1a90d4aedad952d4afc7f638e19ae0a9b38e421f1d51410",
-  "masterLines": 921,
+  "masterSha256": "281c2b2af60686a69c6f12b951a25cfe1eb76218c582a7168c75c2773b2da1d7",
+  "masterLines": 926,
   "subplans": [
     {
       "phase": "PH1",
       "path": "docs/plans/PHASE_1_RESULT_TEMPLATE.md",
-      "sha256": "c3899a2288bd51bb8cd2e6112096b13db1ae557fac439ee9681a85782579dc7b",
-      "status": "REV_V4_COMPARE_30_NOV_CI_PENDING"
+      "sha256": "c61f902f9671477be577bddef1c3a3e433dc08fda0af446fe3d4c05029a42547",
+      "status": "DISB_SINGLE_PLAN_CI_PENDING"
     },
     {
       "phase": "PH2",
@@ -88,7 +88,7 @@
     "T66"
   ],
   "testCount": 66,
-  "runtimeTestStatus": "REV_V4_COMPARE_30_NOV_CI_PENDING",
+  "runtimeTestStatus": "DISB_SINGLE_PLAN_CI_PENDING",
   "runtimeEvidence": "docs/data_checks/PH1_ACCEPTANCE_EVIDENCE_20261109.json",
   "originalWorkbooks": "data/reference/MANIFEST.json",
   "originalWorkbooksCommitted": true,
@@ -130,8 +130,8 @@
     "sourceCorpus": {
       "manifest": "data/reference/SOURCE_CORPUS.json",
       "existingOriginalWorkbooks": 4,
-      "registeredSourceSamples": 7,
-      "additionalOriginals": 4,
+      "registeredSourceSamples": 8,
+      "additionalOriginals": 5,
       "repositoryVisibilityAtVerification": "public",
       "ownerPublicAuthorization": "2026-11-25",
       "pendingOriginals": 4,
@@ -242,6 +242,14 @@
       "decreased": 9,
       "unchanged": 91
     },
+    "status": "CI_PASS_48507473959_PUBLISHED",
+    "distributionCommit": "89914f76cee1fefc94630ac4a5848bfd66af8321"
+  },
+  "disbSinglePlan": {
+    "date": "2026-12-10",
+    "sample": "DISB_20261210_12",
+    "test": "DEC10_DISB_SINGLE",
+    "scope": "12/114; no automatic full-source replacement",
     "status": "CI_PENDING"
   }
 }

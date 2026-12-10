@@ -306,6 +306,65 @@
       "sheetCount": 4,
       "hiddenSheetCount": 3,
       "archiveMethod": "Original bytes verified by Git blob SHA-1"
+    },
+    {
+      "id": "DISB_20261210_12",
+      "path": "data/reference/corpus/DISB_20261210_12_dfef64c0_Phụ lục giải ngân đầu tư công 12 địa phương.xlsx",
+      "originalName": "Phụ lục giải ngân đầu tư công 12 địa phương.xlsx",
+      "size_bytes": 1663210,
+      "sha256": "dfef64c0a31a3e677128e889aa05962b8a1bfa988f92ef1792020fe592f871ce",
+      "git_blob_sha1": "0998f68f33c03f5c4bd88ffae89bec1b9534ad10",
+      "type": "DISB",
+      "sheet": "Tổng hợp",
+      "asOfDate": "2026-12-10",
+      "dateEvidence": "A1: TÌNH HÌNH GIẢI NGÂN KẾ HOẠCH VỐN ĐẦU TƯ CÔNG NĂM 2026 ĐẾN HẾT NGÀY 10/12/2026; I3 cùng ngày",
+      "unitCount": 12,
+      "sheetCount": 12,
+      "hiddenSheetCount": 11,
+      "expectedColumns": {
+        "adjusted_total_plan": "C",
+        "adjusted_city_component": "D",
+        "adjusted_local_component": "E",
+        "plan_land_use_fee": "F",
+        "plan_targeted_support": "G",
+        "plan_revenue_increase": "H",
+        "disbursed_total": "I",
+        "disbursed_city_component": "J",
+        "disbursed_local_component": "K",
+        "disbursed_land_use_fee": "L",
+        "disbursed_targeted_support": "M",
+        "disbursed_revenue_increase": "N",
+        "source_disbursed_rate": "O"
+      },
+      "goldenSums": [
+        {
+          "locality": "Xã Gia Lộc",
+          "field": "adjusted_total_plan",
+          "value": "78525.31439450201"
+        },
+        {
+          "locality": "Xã Gia Lộc",
+          "field": "disbursed_total",
+          "value": "78516.31439450201"
+        },
+        {
+          "locality": "Xã Gia Lộc",
+          "field": "source_disbursed_rate",
+          "value": "0.999885387278365"
+        },
+        {
+          "locality": "Phường Lê Đại Hành",
+          "field": "adjusted_total_plan",
+          "value": "240781"
+        },
+        {
+          "locality": "Phường Lê Đại Hành",
+          "field": "disbursed_total",
+          "value": "212983.5545"
+        }
+      ],
+      "sourceNotes": "Visible sheet rows 8–19, 12 localities, no separate initial annual group, no numeric subtotal. Whole visible subset sum plans 908773.859989289705 million; disbursed 835677.03047880103 million; weighted ratio 91.95654356614635%. Original bytes retained; hidden sheets not used as source.",
+      "archiveMethod": "Original bytes, transient Base64, verified Git blob SHA-1"
     }
   ],
   "pendingOriginals": [

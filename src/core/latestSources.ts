@@ -1,4 +1,5 @@
 import type { Dataset, ReportSession, Workspace } from './types';
+import { isDisbLimitedSource } from './types';
 import { REFERENCE_SHA, sourceMappingProblem, normalizedHeader } from './sourceValidation';
 export { REFERENCE_SHA } from './sourceValidation';
 
@@ -42,7 +43,7 @@ export function hasTrustedSourceDate(ds: Dataset): boolean {
 }
 export function disbScope(ds?: Dataset): 'TOTAL' | 'ALLOCATED' | 'UNKNOWN' {
   if (!ds) return 'TOTAL';
-  if (ds.schemaFingerprint === 'DISB_V1' || ds.schemaFingerprint === 'DISB_TOTAL_LOCALITY_V2' || ds.schemaFingerprint === 'DISB_TOTAL_LOCALITY_V3') return 'TOTAL';
+  if (ds.schemaFingerprint === 'DISB_V1' || ds.schemaFingerprint === 'DISB_TOTAL_LOCALITY_V2' || ds.schemaFingerprint === 'DISB_TOTAL_LOCALITY_V3' || ds.schemaFingerprint === 'DISB_TOTAL_SINGLE_PLAN') return 'TOTAL';
   if (ds.schemaFingerprint === 'DISB_PHAN_CAP_XA_V1' || ds.schemaFingerprint === 'DISB_PHAN_CAP_XA_V2') return 'ALLOCATED';
   return 'UNKNOWN';
 }
@@ -137,6 +138,13 @@ export function chooseLatestSources(workspace: Workspace, session?: ReportSessio
       if (type === 'DISB' && (requiredScope === 'UNKNOWN' || disbScope(d) !== requiredScope)) {
         skipped.push({dataset: d, reason: 'Khác hoặc chưa rõ phạm vi giải ngân'});
         return false;
+      }
+      if(type==='DISB'&&isDisbLimitedSource(d)){
+        const covered=new Set(d.records.map(r=>r.localityId));
+        const required=activeDisb?.records.map(r=>r.localityId)??session?.selectedLocalityIds??[];
+        if(required.some(id=>!covered.has(id))||(!activeDisb&&all.some(x=>disbScope(x)===requiredScope&&!isDisbLimitedSource(x)&&!sourceEligibilityProblem(x)))){
+          skipped.push({dataset:d,reason:'Phụ lục phạm vi hẹp; không tự thay nguồn đầy đủ/khác nhóm địa phương. Có thể nạp thủ công.'});return false;
+        }
       }
       return true;
     });

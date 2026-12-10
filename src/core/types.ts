@@ -534,7 +534,8 @@ export type DisbSchemaFingerprint =
   | 'DISB_PHAN_CAP_XA_V1'
   | 'DISB_PHAN_CAP_XA_V2'
   | 'DISB_TOTAL_LOCALITY_V2'
-  | 'DISB_TOTAL_LOCALITY_V3';
+  | 'DISB_TOTAL_LOCALITY_V3'
+  | 'DISB_TOTAL_SINGLE_PLAN';
 
 export interface DisbResolvedLayout {
   fingerprint: DisbSchemaFingerprint;
@@ -546,6 +547,7 @@ export interface DisbResolvedLayout {
   citySummaryRow?: number;
   unplannedRow?: number;
   titleCell: string;
+  actualHeaderCell?:string;
 }
 
 export interface DisbIdentityEqDef {
@@ -753,6 +755,29 @@ export const DISB_SCHEMA_PROFILES: Record<DisbSchemaFingerprint, DisbSchemaProfi
       },
     ],
   },
+  // One ordinary annual/current total-plan group, with no separate original
+  // assignment; child details/rate/note are optional and mapped by semantics.
+  DISB_TOTAL_SINGLE_PLAN: {
+    fingerprint:'DISB_TOTAL_SINGLE_PLAN',isPhanCapXa:false,hasInitialPlan:false,
+    mappingVersion:'DISB_TOTAL_SINGLE_PLAN',rowStart:8,defaultRowEnd:121,
+    summaryRow:0,hasCitySummary:false,hasUnplannedRow:false,
+    planCol:'C',disbCol:'I',rateCol:'O',noteCol:'P',markerCol:null,
+    colMap:{
+      C:'adjusted_total_plan',D:'adjusted_city_component',E:'adjusted_local_component',
+      F:'plan_land_use_fee',G:'plan_targeted_support',H:'plan_revenue_increase',
+      I:'disbursed_total',J:'disbursed_city_component',K:'disbursed_local_component',
+      L:'disbursed_land_use_fee',M:'disbursed_targeted_support',N:'disbursed_revenue_increase',
+      O:'source_disbursed_rate',
+    },
+    componentCols:[
+      {field:'adjusted_city_component',col:'D'},{field:'adjusted_local_component',col:'E'},
+      {field:'disbursed_city_component',col:'J'},{field:'disbursed_local_component',col:'K'},
+    ],
+    eqDefs:[
+      {eq:'C=D+E',totalField:'adjusted_total_plan',totalCol:'C',compCols:[{col:'D',field:'adjusted_city_component'},{col:'E',field:'adjusted_local_component'}]},
+      {eq:'I=J+K',totalField:'disbursed_total',totalCol:'I',compCols:[{col:'J',field:'disbursed_city_component'},{col:'K',field:'disbursed_local_component'}]},
+    ],
+  },
   DISB_PHAN_CAP_XA_V1: {
     fingerprint: 'DISB_PHAN_CAP_XA_V1',
     isPhanCapXa: true,
@@ -885,6 +910,7 @@ export const DISB_SCHEMA_PROFILES: Record<DisbSchemaFingerprint, DisbSchemaProfi
 
 /** Returns schema metadata for a DISB workbook variant (defaults to DISB_V1). */
 export function getDisbSchemaProfile(schemaFingerprint?: string): DisbSchemaProfile {
+  if (schemaFingerprint === 'DISB_TOTAL_SINGLE_PLAN') return DISB_SCHEMA_PROFILES.DISB_TOTAL_SINGLE_PLAN;
   if (schemaFingerprint === 'DISB_TOTAL_LOCALITY_V3') return DISB_SCHEMA_PROFILES.DISB_TOTAL_LOCALITY_V3;
   if (schemaFingerprint === 'DISB_TOTAL_LOCALITY_V2') return DISB_SCHEMA_PROFILES.DISB_TOTAL_LOCALITY_V2;
   if (schemaFingerprint === 'DISB_PHAN_CAP_XA_V1') return DISB_SCHEMA_PROFILES.DISB_PHAN_CAP_XA_V1;
@@ -901,7 +927,8 @@ export function formatDisbRange(col: string, profile: DisbSchemaProfile, count =
 /** Keep field IDs and equation IDs stable, but expose actual source addresses. */
 export function remapDisbProfile(layout:DisbResolvedLayout):DisbSchemaProfile {
   const base=getDisbSchemaProfile(layout.fingerprint);
-  const col=(c:string)=>layout.columns[c]||c;
+  const flexible=layout.fingerprint==='DISB_TOTAL_SINGLE_PLAN';
+  const col=(c:string)=>layout.columns[c]||(flexible?'':c);
   return {
     ...base,
     rowStart:layout.dataRows[0]??base.rowStart,
@@ -911,10 +938,14 @@ export function remapDisbProfile(layout:DisbResolvedLayout):DisbSchemaProfile {
     hasUnplannedRow:layout.unplannedRow!==undefined,
     planCol:col(base.planCol),disbCol:col(base.disbCol),rateCol:col(base.rateCol),
     noteCol:col(base.noteCol),markerCol:base.markerCol?layout.columns[base.markerCol]||null:null,
-    colMap:Object.fromEntries(Object.entries(base.colMap).map(([c,field])=>[col(c),field])),
-    componentCols:base.componentCols.map(c=>({...c,col:col(c.col)})),
-    eqDefs:base.eqDefs.map(e=>({...e,totalCol:col(e.totalCol),compCols:e.compCols.map(c=>({...c,col:col(c.col)}))})),
+    colMap:Object.fromEntries(Object.entries(base.colMap).filter(([c])=>!!col(c)).map(([c,field])=>[col(c),field])),
+    componentCols:base.componentCols.filter(c=>!!col(c.col)).map(c=>({...c,col:col(c.col)})),
+    eqDefs:base.eqDefs.filter(e=>!!col(e.totalCol)&&e.compCols.every(c=>!!col(c.col))).map(e=>({...e,totalCol:col(e.totalCol),compCols:e.compCols.map(c=>({...c,col:col(c.col)}))})),
   };
+}
+/** A deliberately limited single-plan appendix is not the citywide universe. */
+export function isDisbLimitedSource(ds?:Dataset):boolean {
+  return !!ds&&ds.sourceType==='DISB'&&ds.schemaFingerprint==='DISB_TOTAL_SINGLE_PLAN'&&ds.unitCount<114;
 }
 export function getDisbDatasetProfile(ds:Dataset):DisbSchemaProfile {
   return ds.disbLayout?remapDisbProfile(ds.disbLayout):getDisbSchemaProfile(ds.schemaFingerprint);

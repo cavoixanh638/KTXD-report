@@ -30,3 +30,7 @@
 
 - REV_20261130: `data/reference/corpus/REV_20261130_405f90cd_Bc thu xa den 30.11-bc..xlsx`, SHA-256 `405f90cd74c0eac2ca2f2ce754ed22b296f6abfeb96572eeaef24776881d3ac8`; mốc so sánh dự toán. Tỷ lệ thực hiện X/Y/Z; bỏ nhóm yếu tố khách quan AH:AM.
 - REV_20261210: `data/reference/corpus/REV_20261210_aa313ad8_Bc thu xa den 10.12-bc.xlsx`, SHA-256 `aa313ad8581ea186a40a75c32d4cf9b75fc9453b8213fbf0a3fa04726cefe432`; không có kế hoạch kỳ, tỷ lệ thực hiện U/V/W, không dùng AB:AD. Cả hai 113 địa phương, 4 sheet, nguyên byte.
+
+## Bổ sung 10/12/2026 — Phụ lục giải ngân 12 địa phương
+
+- `DISB_20261210_12`: `data/reference/corpus/DISB_20261210_12_dfef64c0_Phụ lục giải ngân đầu tư công 12 địa phương.xlsx`, 1.663.210 byte, 12 sheet (11 ẩn), SHA-256 `dfef64c0a31a3e677128e889aa05962b8a1bfa988f92ef1792020fe592f871ce`, Git blob `0998f68f33c03f5c4bd88ffae89bec1b9534ad10`. Sheet Tổng hợp: C/I/O, dòng 8–19. Tổng kế hoạch 908773.859989289705 triệu, giải ngân 835677.03047880103 triệu; tỷ lệ 91.95654356614635% chỉ trên 12 địa phương. Không nhúng workbook vào HTML.

@@ -799,7 +799,7 @@ export interface ImportOptions {
 }
 
 function isDisbFingerprint(fp: string): fp is DisbSchemaFingerprint {
-  return fp === 'DISB_V1' || fp === 'DISB_TOTAL_LOCALITY_V2' || fp === 'DISB_TOTAL_LOCALITY_V3' || fp === 'DISB_PHAN_CAP_XA_V1' || fp === 'DISB_PHAN_CAP_XA_V2';
+  return fp === 'DISB_V1' || fp === 'DISB_TOTAL_LOCALITY_V2' || fp === 'DISB_TOTAL_LOCALITY_V3' || fp === 'DISB_TOTAL_SINGLE_PLAN' || fp === 'DISB_PHAN_CAP_XA_V1' || fp === 'DISB_PHAN_CAP_XA_V2';
 }
 
 export function importDisbursementWorkbook(
@@ -862,7 +862,11 @@ export function importDisbursementWorkbook(
   if(targetFp==='DISB_TOTAL_LOCALITY_V2'&&layout.columns.L)profile.colMap[layout.columns.L]='source_disbursed_rate_initial';
   const headerRows=layout.headerRows;
   const a1Text = getCellText(targetSheet,layout.titleCell);
-  const detectedDate = dateFromReportTitle(a1Text);
+  const titleDate=dateFromReportTitle(a1Text);
+  const headerDate=layout.actualHeaderCell?dateFromReportTitle(getCellText(targetSheet,layout.actualHeaderCell)):undefined;
+  const detectedDate=titleDate&&headerDate&&titleDate!==headerDate?undefined:titleDate||headerDate;
+  const dateEvidenceCell=titleDate?layout.titleCell:layout.actualHeaderCell||layout.titleCell;
+  const dateEvidenceText=getCellText(targetSheet,dateEvidenceCell);
   const manualDate = options.confirmedAsOfDate?.trim();
   if (manualDate && !isValidSourceDate(manualDate)) throw new Error('Ngày chốt không hợp lệ.');
   const asOfDate = manualDate || detectedDate || '';
@@ -920,7 +924,7 @@ export function importDisbursementWorkbook(
       ? getCellText(targetSheet, `${profile.markerCol}${row}`).trim()
       : '';
     const noteAddr = `${profile.noteCol}${row}`;
-    const qRaw = targetSheet.cells.get(noteAddr)?.value;
+    const qRaw = profile.noteCol?targetSheet.cells.get(noteAddr)?.value:undefined;
     const qVal =
       qRaw !== null && qRaw !== undefined && String(qRaw).trim() !== ''
         ? String(qRaw)
@@ -1164,7 +1168,7 @@ export function importDisbursementWorkbook(
     periodStart: asOfDate ? asOfDate.slice(0,4)+'-01-01' : undefined,
     periodEnd: asOfDate || undefined,
     asOfStatus,
-    asOfDateEvidence: detectedDate ? `VERIFIED_TITLE_DATE:${detectedDate} Sheet ${targetSheet.name}!${layout.titleCell} ("${a1Text.trim()}")` : `Sheet ${targetSheet.name}!${layout.titleCell}: chưa xác định ngày chốt`,
+    asOfDateEvidence: detectedDate ? `VERIFIED_TITLE_DATE:${detectedDate} Sheet ${targetSheet.name}!${dateEvidenceCell} ("${dateEvidenceText.trim()}")` : `Sheet ${targetSheet.name}!${layout.titleCell}: chưa xác định ngày chốt`,
     asOfDateConfirmation: {
       confirmedByUser: !!manualDate,
       confirmedAt: manualDate ? new Date().toISOString() : null,

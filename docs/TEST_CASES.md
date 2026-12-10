@@ -270,3 +270,8 @@ Dùng Y/Z/AA của REV_20261123 theo header, đọc ratio nguồn; test tỷ l�
 ### DEC10_REV_COMPARE
 
 Kiểm thử file 30/11 và 10/12 thật, đủ 113 địa phương; cột thường khác nhóm khách quan, kỳ không bắt buộc; QĐ 5203; Hồng Châu 95.010505 tỷ (tăng 62,17 tỷ); tổng giảm 2.500 đồng; benchmark dùng tổng dự toán mới; giữ nguyên, thiếu mốc, trace, XLSX/in, thay cache V3 cùng hash. Kiểm thử corpus và toàn bộ bộ hồi quy trước khi phát hành.
+
+
+### DEC10_DISB_SINGLE
+
+File thật 12 địa phương, kiểm tra 12 dòng, C/I/O, mẫu số hiện hành, 91,96% và nhãn 12 địa phương, 102 địa phương ngoài nguồn không gán 0, không tự thay nguồn đầy đủ, fixture dịch cột và không có tỷ lệ/ghi chú, từ chối tổng trùng hoặc đơn vị sai; kiểm tra corpus, in và Excel, regression toàn bộ.

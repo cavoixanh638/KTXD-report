@@ -47,6 +47,62 @@ function exactlyOne(rows:HeaderCell[],rx:RegExp,label:string):HeaderCell {
   return matches[0];
 }
 
+/** A one-plan appendix may have a nested rate, a variable number of
+ * component columns, no notes, and any number of locality rows. Core
+ * financial roles require unique header evidence; optional roles are never
+ * guessed by position. Reject unclear scope or conflicting totals. */
+function resolveSingleTotalPlan(sheet:ParsedWorkbookSheet,r:number,top:HeaderCell[],heads:HeaderCell[],paid:HeaderCell[],sttCell:HeaderCell,locCell:HeaderCell):DisbResolvedLayout|null {
+  if(heads.length!==1||paid.length!==1)return null;
+  const planHead=heads[0],payHead=paid[0];
+  const pk=normalizedHeader(planHead.value),ak=normalizedHeader(payHead.value);
+  if(/dau nam|giao dau|truoc.*dieu chinh|phan cap.*cap xa/.test(pk)||/phan cap.*cap xa/.test(ak))return null;
+  const lo=colNumber(planHead.col),mid=colNumber(payHead.col);
+  if(lo<=Math.max(colNumber(sttCell.col),colNumber(locCell.col))||mid<=lo)return null;
+  const headerRows=[r,r+1,r+2];
+  const lower=headerRows.slice(1).flatMap(rr=>rowCells(sheet,rr));
+  const within=(start:number,end:number)=>lower.filter(c=>colNumber(c.col)>=start&&colNumber(c.col)<end);
+  const planChildren=within(lo,mid);
+  const end=Math.min(...top.filter(c=>colNumber(c.col)>mid&&(rate.test(normalizedHeader(c.value))||note.test(normalizedHeader(c.value)))).map(c=>colNumber(c.col)),16385);
+  const paidChildren=within(mid,end);
+  const contains=(cs:HeaderCell[],rx:RegExp)=>cs.some(c=>rx.test(normalizedHeader(c.value)));
+  const pair=(cs:HeaderCell[])=>contains(cs,city)&&contains(cs,allocated);
+  // A total plan must have positive scope evidence, not merely the absence of
+  // a local-capital keyword. The existing allocated profiles still handle
+  // sources explicitly limited to village/ward allocations.
+  const totalNamed=/\btong (?:so|cong|von)\b/.test(pk)&&/\btong (?:so|cong|giai ngan)\b/.test(ak);
+  if(!pair(planChildren)&&!pair(paidChildren)&&!totalNamed)return null;
+  const onlyFunding=(cs:HeaderCell[])=>contains(cs,land)&&contains(cs,support)&&!contains(cs,city)&&!contains(cs,allocated);
+  if((pair(planChildren)&&onlyFunding(paidChildren))||(pair(paidChildren)&&onlyFunding(planChildren)))fail('Phạm vi tổng vốn và giải ngân phân cấp không đồng nhất.');
+  const totalRole=/^(tong so|tong cong|tong von|tong ke hoach(?: von)?|tong giai ngan)$/;
+  const unique=(cs:HeaderCell[],rx:RegExp)=>[...new Map(cs.filter(c=>rx.test(normalizedHeader(c.value))).map(c=>[c.col,c])).values()];
+  const pt=unique(planChildren,totalRole),at=unique(paidChildren,totalRole);
+  if(pt.length!==1||at.length!==1)fail('Tổng kế hoạch hiện hành/tổng giải ngân phải có đúng một cột theo tiêu đề.');
+  const m:Record<string,string>={A:sttCell.col,B:locCell.col,C:pt[0].col,I:at[0].col};
+  const optional=(role:string,cs:HeaderCell[],rx:RegExp)=>{
+    const hits=unique(cs,rx);
+    if(hits.length===1&&!Object.values(m).includes(hits[0].col))m[role]=hits[0].col;
+  };
+  for(const [role,cs,rx] of [['D',planChildren,city],['E',planChildren,allocated],['F',planChildren,land],['G',planChildren,support],['H',planChildren,increase],['J',paidChildren,city],['K',paidChildren,allocated],['L',paidChildren,land],['M',paidChildren,support],['N',paidChildren,increase]] as const)optional(role,cs,rx);
+  // The ordinary rate can be on the upper or lower header; objective/
+  // adjusted scenario rates are not the official numerator/denominator ratio.
+  const right=[...top,...lower].filter(c=>colNumber(c.col)>colNumber(at[0].col));
+  optional('O',right,/^ty le(?: giai ngan)?(?:\s*\(%\)|\s*%|\s+so voi (?:khv|ke hoach von)(?: hien tai| nam \d{4})?)?$/);
+  optional('P',right,note);
+  // Numeric row numbering and subtotal captions are not data rows.
+  const dataRows=[...sheet.cells.values()].filter(c=>c.col===m.B&&c.row>r&&isLocality(normalizedHeader(c.value))).map(c=>c.row).sort((a,b)=>a-b);
+  if(!dataRows.length)return null;
+  if(dataRows[0]<=Math.max(pt[0].row,at[0].row))fail('Dòng địa phương nằm trong tiêu đề.');
+  const lastHeader=Math.max(...headerRows.filter(rr=>rr<dataRows[0]));
+  const summaries=[...sheet.cells.values()].filter(c=>c.col===m.B&&c.row>lastHeader&&/^(tong so|tong cong|tong so cac dia phuong|tong cac dia phuong|giai ngan cac dia phuong)$/.test(normalizedHeader(c.value))&&[m.C,m.I].every(col=>sheet.cells.get(col+c.row)?.cellType==='n')).map(c=>c.row);
+  // A city total must not be mistaken for the sum of a 12-locality appendix.
+  // Only use a subtotal explicitly identified as localities and reconciled by QA.
+  const scoped=summaries.filter(rr=>/dia phuong/.test(h(sheet,m.B,rr)));
+  const summaryRow=scoped.length===1?scoped[0]:0;
+  const titles=[...sheet.cells.values()].filter(c=>c.row<r&&c.cellType!=='n'&&/giai ngan/.test(normalizedHeader(c.value))&&/ke hoach von|bao cao tinh hinh giai ngan/.test(normalizedHeader(c.value)));
+  if(titles.length>1)fail('Có nhiều tiêu đề báo cáo giải ngân.');
+  return {fingerprint:'DISB_TOTAL_SINGLE_PLAN',columns:m,headerRows:headerRows.filter(rr=>rr<dataRows[0]),dataRows,summaryRow,titleCell:titles[0]?.address||payHead.address,actualHeaderCell:payHead.address};
+}
+
 /** Resolve existing DISB business scopes by unique top-level group anchors
  * and unique child roles within those groups. Never match a numeric value.
  * Unrecognized/ambiguous layouts are rejected, not guessed. */
@@ -62,6 +118,8 @@ export function resolveDisbLayout(sheet:ParsedWorkbookSheet):DisbResolvedLayout|
     if(!top.some(c=>stt.test(normalizedHeader(c.value)))||!top.some(c=>locality.test(normalizedHeader(c.value))))continue;
     try{
       const sttCell=exactlyOne(top,stt,'STT'),locCell=exactlyOne(top,locality,'Địa phương/chủ đầu tư');
+      const single=resolveSingleTotalPlan(sheet,r,top,heads,paid,sttCell,locCell);
+      if(single){candidates.push(single);continue;}
       // The explicit pre-adjustment/current pair is semantically different
       // from an initial/adjusted annual pair; never infer roles by position.
       const before=heads.filter(c=>preAdjustmentPlan.test(normalizedHeader(c.value)));
@@ -367,6 +425,8 @@ export function attachSourceValidation(ds:Dataset,sheet:ParsedWorkbookSheet,head
       checks.push(checkResult('DISB_IDENTITY_'+eq,'Cân đối '+eq,rows.length,bad.length,bad.map(i=>i.localityName+' dòng '+i.row)));
     }
     checks.push(checkRelation(ds,'DISB_RATE','Tỷ lệ giải ngân ghi nguồn','source_disbursed_rate',['disbursed_total','adjusted_total_plan'],true));
+    if(ds.schemaFingerprint==='DISB_TOTAL_SINGLE_PLAN'&&!cols.some(c=>c.field==='source_disbursed_rate'))checks.push({code:'DISB_RATE_OPTIONAL',label:'Tỷ lệ nguồn',checked:1,failed:1,severity:'WARNING',detail:'Không có cột tỷ lệ thực hiện duy nhất đã xác minh. Vẫn tính tỷ lệ từ tổng giải ngân/tổng vốn hiện hành, không lấy tỷ lệ yếu tố khách quan.'});
+    if(ds.schemaFingerprint==='DISB_TOTAL_SINGLE_PLAN'&&ds.unitCount<114)checks.push({code:'DISB_LIMITED_SCOPE',label:'Phạm vi nguồn',checked:114,failed:114-ds.unitCount,severity:'INFO',detail:'Nguồn chỉ có '+ds.unitCount+' địa phương; tỷ lệ chung chỉ tính trên các địa phương có đủ số liệu, không đại diện 114 địa phương.'});
     if(ds.records.some(r=>r.metrics.source_disbursed_rate_initial))checks.push(checkRelation(ds,'DISB_RATE_INITIAL','Tỷ lệ giải ngân so vốn đầu năm','source_disbursed_rate_initial',['disbursed_total','initial_total_plan'],true));
     checks.push(checkTotals(ds,core));
   }else if(ds.sourceType==='GPMB'){
