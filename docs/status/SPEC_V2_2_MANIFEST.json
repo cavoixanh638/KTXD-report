@@ -3,14 +3,14 @@
   "repository": "cavoixanh638/KTXD-report",
   "specVersion": "2.2 CURRENT",
   "masterSpec": "docs/specs/KTXH_OFFLINE_MASTER_SPEC_V2_2_CURRENT.md",
-  "masterSha256": "281c2b2af60686a69c6f12b951a25cfe1eb76218c582a7168c75c2773b2da1d7",
-  "masterLines": 926,
+  "masterSha256": "a090809a5db16503c08c4afb08cc3d58dc4d342f3bffb8f914ffebd3fd26f954",
+  "masterLines": 935,
   "subplans": [
     {
       "phase": "PH1",
       "path": "docs/plans/PHASE_1_RESULT_TEMPLATE.md",
-      "sha256": "c61f902f9671477be577bddef1c3a3e433dc08fda0af446fe3d4c05029a42547",
-      "status": "DISB_SINGLE_PLAN_CI_PENDING"
+      "sha256": "ae915a291c826b32e777839eb4b522e0a88994a1a9132cd1e0346c6c6d4d9d7d",
+      "status": "DEC10_BENCHMARK_COVERAGE_CI_PASS_PUBLISHED"
     },
     {
       "phase": "PH2",
@@ -88,7 +88,7 @@
     "T66"
   ],
   "testCount": 66,
-  "runtimeTestStatus": "DISB_SINGLE_PLAN_CI_PENDING",
+  "runtimeTestStatus": "DEC10_BENCHMARK_COVERAGE_CI_PASS_PUBLISHED",
   "runtimeEvidence": "docs/data_checks/PH1_ACCEPTANCE_EVIDENCE_20261109.json",
   "originalWorkbooks": "data/reference/MANIFEST.json",
   "originalWorkbooksCommitted": true,
@@ -251,5 +251,25 @@
     "test": "DEC10_DISB_SINGLE",
     "scope": "12/114; no automatic full-source replacement",
     "status": "CI_PENDING"
+  },
+  "benchmarkCoverage": {
+    "date": "2026-12-10",
+    "test": "DEC10_BENCHMARK_COVERAGE",
+    "scope": {
+      "REV": "113 verified roster or 114",
+      "DISB": 114,
+      "GPMB": 108
+    },
+    "audit": "docs/data_checks/GPMB_COVERAGE_UPLOAD_20261210.json",
+    "status": "CI_PASS_PUBLISHED",
+    "implementationSha": "eb0622d8acfeaea64eeb692ee090f83c37418f99",
+    "ciRun": "https://github.com/cavoixanh638/KTXD-report/actions/runs/48563757598",
+    "testsPassed": 65,
+    "testsTotal": 65,
+    "distributionCommit": "56fde31f96901eaab39eed219e42041e90664f4b",
+    "distributionBlob": "c1b246aa2421878302481dcc47ec861b61084146",
+    "distributionSha256": "fb4215a48118fc4ad6a74f09d8f02c7f0b637650580889ec8e3cc719dea9d08a",
+    "windowsPrint": "NOT_RUN",
+    "gpmbOriginalArchive": "NOT_ARCHIVED_AUDIT_ONLY"
   }
 }
