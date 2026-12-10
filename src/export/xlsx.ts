@@ -1162,16 +1162,16 @@ export function exportSessionReportToXlsxBytes(params: {
     ]);
   }
 
-  for (const issue of evaluated.sessionIssues.filter(i=>i.ruleId==='REV_ANNUAL_BUDGET_MISMATCH'||i.ruleId.startsWith('REV_SOURCE_RATE_'))) {
+  for (const issue of evaluated.sessionIssues.filter(i=>i.ruleId==='REPORT_BENCHMARK_COVERAGE'||i.ruleId==='REV_ANNUAL_BUDGET_MISMATCH'||i.ruleId.startsWith('REV_SOURCE_RATE_'))) {
     sheet2Rows.push([
       {type:'s',value:issue.localityName,styleIndex:ST.TEXT_LEFT_MID},
-      {type:'s',value:'REV',styleIndex:ST.PRIMARY_TEXT_CENTER},
+      {type:'s',value:issue.sourceType,styleIndex:ST.PRIMARY_TEXT_CENTER},
       {type:'s',value:issue.fieldId,styleIndex:ST.TEXT_LEFT_MID},
       {type:'s',value:'WARNING',styleIndex:ST.PRIMARY_TEXT_CENTER},
       {type:'s',value:issue.ruleId==='REV_ANNUAL_BUDGET_MISMATCH'?(issue.sourceCells?.baseline||'')+' → '+(issue.sourceCells?.current||''):Object.entries(issue.sourceCells||{}).map(([role,addr])=>role+': '+addr).join('; '),styleIndex:ST.TEXT_LEFT_MID},
       {type:'s',value:issue.explanation,styleIndex:ST.TEXT_LEFT_MID},
-      {type:'s',value:datasets.REV?.asOfDate||'',styleIndex:ST.PRIMARY_TEXT_CENTER},
-      {type:'s',value:issue.ruleId==='REV_ANNUAL_BUDGET_MISMATCH'?'Dùng dự toán mới; mốc 30/11 chỉ để so sánh.':'Giữ tỷ lệ ghi trong nguồn hiện hành; không tự tính thay.',styleIndex:ST.TEXT_LEFT_MID},
+      {type:'s',value:datasets[issue.sourceType]?.asOfDate||'',styleIndex:ST.PRIMARY_TEXT_CENTER},
+      {type:'s',value:issue.ruleId==='REPORT_BENCHMARK_COVERAGE'?'Ẩn số trung bình và nhận xét so sánh khi nguồn không đủ.':issue.ruleId==='REV_ANNUAL_BUDGET_MISMATCH'?'Dùng dự toán mới; mốc 30/11 chỉ để so sánh.':'Giữ tỷ lệ ghi trong nguồn hiện hành; không tự tính thay.',styleIndex:ST.TEXT_LEFT_MID},
     ]);
   }
 

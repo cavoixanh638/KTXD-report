@@ -1944,6 +1944,7 @@ export class KtxhOfflineApp {
 
     const revBmText = datasets.REV
       ? computeBenchmarkRatio({
+          requireCompleteCoverage: true,
           indicatorId: 'REV_RATE_Y',
           dataset: datasets.REV,
           baselineLocalities: effectiveLocalities,

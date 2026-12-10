@@ -81,7 +81,7 @@ export const DEFAULT_INDICATORS: Record<string, IndicatorDefinition> = {
     precision: 2,
     aggregationPolicy: 'BENCHMARK_RATIO_OF_SUMS',
     benchmarkPolicy:
-      'LOCALITIES_AVAILABLE_N (độ phủ thực lưu ở trace; nhãn báo cáo cố định 114 địa phương)',
+      'Chỉ tính khi đủ danh mục REV chuẩn (113 địa phương, hoặc 114 nếu có đủ cả Bạch Long Vĩ) và đủ toán hạng.',
     datePolicy: 'STRICT_SAME_DATASET_AS_OF_DATE',
     defaultStt: '2',
   },
@@ -647,7 +647,7 @@ export function formatBenchmarkReportLabel(params: {
     scopePattern.test(base.slice(prefix.length + 1))) || legacyGpmb;
   const dateVn = formatVnDateText(params.asOfDate);
   if (!generated) return dateVn && oldDate ? replaceDateInLabel(custom, dateVn) : custom;
-  const scope=params.indicatorId==='DISB_BENCHMARK_RATE'&&params.limitedSource?String(params.unitCount??0)+' địa phương có dữ liệu':'114 địa phương';
+  const scope=params.indicatorId==='DISB_BENCHMARK_RATE'&&params.limitedSource?String(params.unitCount??0)+' địa phương có dữ liệu':String(params.indicatorId==='REV_BENCHMARK_RATE'?(params.unitCount??113):params.indicatorId==='GPMB_BENCHMARK_AREA_RATE'?(params.unitCount??114):114)+' địa phương';
   return prefix + ' trung bình của '+scope + (dateVn ? ' (đến ngày ' + dateVn + ')' : oldDate);
 }
 

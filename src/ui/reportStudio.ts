@@ -346,7 +346,9 @@ export function renderA4DocumentStudioHtml(params: {
 
   const scaleStyle = zoomScale !== 1 ? `transform: scale(${zoomScale}); transform-origin: top center;` : '';
 
+  const coverageNotices=[...new Set(evaluated.sessionIssues.filter(i=>i.ruleId==='REPORT_BENCHMARK_COVERAGE').map(i=>i.explanation))];
   return `<div class="a4-canvas-viewport">
+    ${coverageNotices.length?`<div class="coverage-summary-pills no-print" role="status">${coverageNotices.map(message=>`<div class="cov-pill">${escapeHtmlUi(message)}</div>`).join('')}</div>`:''}
     <div class="a4-canvas-canvas" style="${scaleStyle}">
       ${sheetsHtml}
     </div>

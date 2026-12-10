@@ -28,6 +28,7 @@ import {
   DEFAULT_INDICATORS,
   formatRevBenchmarkRowLabel,
   formatBenchmarkReportLabel,
+  formatVnDateText,
   normalizeLocalityReportLabel,
   formatRevRealizedRowLabel,
   IndicatorDefinition,
@@ -37,6 +38,7 @@ import { directRevRate, auditRevRate, collectRevSourceRateIssues, RevDirectRate,
 import { getUncompletedProjectsForSession } from './uncompletedProjects';
 import { requiresInitialPlan24, initialPlan24Problem, initialPlan24Value } from './latestSources';
 import { isDisbLimitedSource } from './types';
+import { benchmarkCoverageIssue, reportBenchmarkCoverage, REPORT_BENCHMARK_COVERAGE_RULE } from './benchmarkCoverage';
 
 export function makeSourceCellRef(
   dataset: Dataset,
@@ -175,6 +177,8 @@ export function computeBenchmarkRatio(params: {
   /** Used in T55/T56 regression tests to verify the engine rejects naive B_i > 0 filtering */
   naiveExcludeZeroDenominatorForTestOnly?: boolean;
   annualBudgetDataset?: Dataset;
+  /** Official report comparisons require verified population and all operands. */
+  requireCompleteCoverage?: boolean;
 }): {
   exactPercent: Decimal | null;
   exactRatio: Decimal | null;
@@ -201,7 +205,12 @@ export function computeBenchmarkRatio(params: {
   const denDataset=budget??dataset;
   const budgetRecords=budget?new Map(budget.records.map(r=>[r.localityId,r])):undefined;
   const limitedDisb=isDisbLimitedSource(dataset);
-  const expectedCount = limitedDisb?114:baselineLocalities.length || 114;
+  const strict = params.requireCompleteCoverage && scopeType !== 'SELECTED_UNITS' && scopeType !== 'CITY_TOTAL_OFFICIAL';
+  const gate = strict ? reportBenchmarkCoverage(dataset, budget ? [numeratorField] : [numeratorField,denominatorField]) : undefined;
+  const budgetGate = strict && budget ? reportBenchmarkCoverage(budget,[denominatorField]) : undefined;
+  const invalidCoverage = gate && (!gate.ok || (budgetGate && (!budgetGate.ok || dataset.records.some(r=>!budgetRecords?.has(r.localityId)))));
+  const expectedCount = gate?.expectedCount ?? (limitedDisb?114:baselineLocalities.length || 114);
+  const blockedMessage = gate && invalidCoverage ? (!gate.ok ? gate.message : (budgetGate?.message || 'Nguồn dự toán không khớp danh mục')+' Không dùng mẫu số không cùng phạm vi.') : undefined;
 
   // Handle DISB CITY_TOTAL_OFFICIAL (Row 7, optionally minus Row 145)
   if (
@@ -566,7 +575,11 @@ export function computeBenchmarkRatio(params: {
   let qualityStatus: CalculationQuality = 'COMPLETE';
   let resultState: ValueState = 'VALUE';
 
-  if (denSum.isZero()) {
+  if (invalidCoverage) {
+    qualityStatus = 'INCOMPARABLE_SCOPE';
+    resultState = 'NOT_APPLICABLE';
+    displayedText = blockedMessage!;
+  } else if (denSum.isZero()) {
     qualityStatus = 'DENOMINATOR_ZERO';
     resultState = 'NOT_APPLICABLE';
     displayedText = numSum.gt(0)
@@ -584,11 +597,9 @@ export function computeBenchmarkRatio(params: {
     }
   }
 
-  const presentUnitsCount =
-    dataset.sourceType === 'GPMB'
-      ? dataset.unitCount
-      : includedRecordIds.length;
-  const scopeLabel =
+  const presentUnitsCount = gate?.presentCount ?? (
+    dataset.sourceType === 'GPMB' ? dataset.unitCount : includedRecordIds.length);
+  const scopeLabel = gate ? (blockedMessage || gate.message) :
     limitedDisb ? `${presentUnitsCount}/114 địa phương có số liệu trong phụ lục; không đại diện toàn thành phố` :
     scopeType === 'LOCALITIES_FULL_114'
       ? `114/${expectedCount} địa phương`
@@ -663,7 +674,7 @@ export function computeBenchmarkRatio(params: {
         dataset.sourceType === 'GPMB' ? candidateRecords.length : expectedCount,
       includedCount: includedRecordIds.length,
       excludedCount: excludedRecordIds.length,
-      missingCount: limitedDisb?Math.max(coverageDetails.length,114-presentUnitsCount):coverageDetails.length,
+      missingCount: gate?.missingCount ?? (limitedDisb?Math.max(coverageDetails.length,114-presentUnitsCount):coverageDetails.length),
       includedRecordIds,
       excludedRecordIds,
     },
@@ -701,7 +712,7 @@ export function computeBenchmarkRatio(params: {
         output: exactPercent ? exactPercent.toString() : null,
         inputUnit: 'ratio',
         outputUnit: 'percent',
-        reason: 'Chia tổng tử số cho tổng mẫu số và nhân 100 (không lấy AVERAGE tỷ lệ)',
+        reason: blockedMessage || 'Chia tổng tử số cho tổng mẫu số và nhân 100 (không lấy AVERAGE tỷ lệ)',
       },
       {
         operation: 'ROUND',
@@ -714,7 +725,7 @@ export function computeBenchmarkRatio(params: {
     ],
     quality: {
       status: budget && excludedRecordIds.length && qualityStatus==='COMPLETE' ? 'PARTIAL_AGGREGATE' : qualityStatus,
-      warningIds: [],
+      warningIds: invalidCoverage ? [REPORT_BENCHMARK_COVERAGE_RULE] : [],
       missingDeclaredAmount: missingDeclaredAreaSum.gt(0)
         ? missingDeclaredAreaSum.toString()
         : undefined,
@@ -935,7 +946,8 @@ export function computeRevBudgetSummary(rev: Dataset | undefined, baseline: Loca
   const official = rev?.summaryRecord?.metrics[field];
   const officialValue = valid(official) ? new Decimal(official.normalizedDecimal!) : null;
   const officialRef = officialValue !== null && rev && official ? makeSourceCellRef(rev, official) : undefined;
-  const total = officialValue ?? (ids.length ? sum : null);
+  const gate = rev ? reportBenchmarkCoverage(rev,[field]) : undefined;
+  const total = gate?.ok ? (officialValue ?? (ids.length ? sum : null)) : null;
   const mismatch = officialValue !== null && ids.length > 0 && !officialValue.minus(sum).abs().lte('0.000001');
   const incomplete = ids.length !== expected || coverage.length > 0 || mismatch;
   const avg = total?.div(expected) ?? null;
@@ -945,11 +957,11 @@ export function computeRevBudgetSummary(rev: Dataset | undefined, baseline: Loca
   const avgDisplay = avg === null ? null : convert(avg);
   const displayedText = total !== null && avgDisplay !== null
     ? formatVnNumber(convert(total), decimals) + ' ' + unit + '; bình quân ' + formatVnNumber(avgDisplay, decimals) + ' ' + unit + '/địa phương'
-    : 'Chưa có số liệu dự toán';
-  const warningIds = mismatch ? ['REV_BUDGET_TOTAL_MISMATCH'] : [];
+    : gate && !gate.ok ? gate.message : 'Chưa có số liệu dự toán';
+  const warningIds = [...(mismatch ? ['REV_BUDGET_TOTAL_MISMATCH'] : []),...(gate&&!gate.ok?[REPORT_BENCHMARK_COVERAGE_RULE]:[])];
   const state: ValueState = avgDisplay === null ? 'MISSING' : avgDisplay.isZero() ? 'ZERO' : 'VALUE';
   const quality: CalculationQuality = total === null ? 'INSUFFICIENT_COMPONENTS' : incomplete ? 'PARTIAL_AGGREGATE' : 'COMPLETE';
-  const totalBasis = officialRef ? 'Tổng số theo ' + officialRef.sheetName + '!' + officialRef.address : 'SUM(dự toán các địa phương có số hợp lệ)';
+  const totalBasis = gate&&!gate.ok ? gate.message : officialRef ? 'Tổng số theo ' + officialRef.sheetName + '!' + officialRef.address : 'SUM(dự toán các địa phương có số hợp lệ)';
   const trace:CalculationTrace = {
     traceId:'TRACE_REV_BUDGET_SUMMARY_'+(rev?.id || 'NO_SOURCE')+'_'+(comparison?.id||'NO_COMPARE'),indicatorId:'REV_BUDGET_SUMMARY',resultKind:'CALCULATED',
     result:{exactDecimal:avgDisplay?.toString() ?? null,displayedText,canonicalUnit:displayUnit,displayUnit:unit,state},
@@ -1060,8 +1072,8 @@ function buildBenchmarkReportCell(params: {
     unitLabel: '%',
     state: bm.trace.result.state,
     qualityStatus: qualityStatus ?? bm.trace.quality.status,
-    hasWarning: bm.trace.quality.status==='PARTIAL_AGGREGATE',
-    warningCount: bm.trace.quality.status==='PARTIAL_AGGREGATE'?1:0,
+    hasWarning: bm.trace.quality.status!=='COMPLETE',
+    warningCount: bm.trace.quality.status!=='COMPLETE'?1:0,
     trace: bm.trace,
   };
 }
@@ -1133,6 +1145,7 @@ export function evaluateLocalityIndicator(params: {
     const bm =
       precomputedBenchmarks?.disbRateBenchmark ??
       computeBenchmarkRatio({
+        requireCompleteCoverage: true,
         indicatorId: 'DISB_BENCHMARK_RATE',
         dataset: disb,
         baselineLocalities,
@@ -1152,6 +1165,7 @@ export function evaluateLocalityIndicator(params: {
     const bm =
       precomputedBenchmarks?.revRateBenchmark ??
       computeBenchmarkRatio({
+        requireCompleteCoverage: true,
         indicatorId: 'REV_RATE_Y',
         dataset: rev,
         baselineLocalities,
@@ -1165,7 +1179,7 @@ export function evaluateLocalityIndicator(params: {
       bm,
       indicatorId: indicator.id,
       locality,
-      qualityStatus: isFullCoverage ? bm.trace.quality.status : 'PARTIAL_AGGREGATE',
+      qualityStatus: bm.trace.quality.status,
     });
   }
 
@@ -1174,6 +1188,7 @@ export function evaluateLocalityIndicator(params: {
     const bm =
       precomputedBenchmarks?.gpmbRateBenchmark ??
       computeBenchmarkRatio({
+        requireCompleteCoverage: true,
         indicatorId: 'GPMB_BENCHMARK_AREA_RATE',
         dataset: gpmb,
         baselineLocalities,
@@ -1187,12 +1202,14 @@ export function evaluateLocalityIndicator(params: {
       bm,
       indicatorId: indicator.id,
       locality,
-      qualityStatus: 'PARTIAL_AGGREGATE',
+      qualityStatus: bm.trace.quality.status,
     });
   }
 
   if (indicator.id === 'DISB_PLAN_PER_UNIT') {
     const disb = datasets.DISB!;
+    const gate=reportBenchmarkCoverage(disb,['adjusted_total_plan']);
+    if(!gate.ok)return unavailableDisbCell(indicator,locality,disb,undefined,['adjusted_total_plan'],'NOT_APPLICABLE','INCOMPARABLE_SCOPE',gate.message);
     const avg =
       precomputedBenchmarks?.disbPlanAvg ??
       computeDisbPlanPerUnitBenchmark(disb, moneyUnit, decMoney);
@@ -1870,6 +1887,8 @@ export function evaluateLocalityIndicator(params: {
     }
 
     if (indicator.id === 'DISB_PLAN_VS_AVG_COMMENT') {
+      const gate=reportBenchmarkCoverage(disb,['adjusted_total_plan']);
+      if(!gate.ok)return unavailableDisbCell(indicator,locality,disb,rec,['adjusted_total_plan'],'NOT_APPLICABLE','INCOMPARABLE_SCOPE',gate.message);
       const fCell = rec.metrics['adjusted_total_plan'];
       const fRef = makeSourceCellRef(disb, fCell);
       const fMillion = new Decimal(fCell.normalizedDecimal || '0');
@@ -2131,6 +2150,7 @@ export function evaluateLocalityIndicator(params: {
       const bm =
         precomputedBenchmarks?.disbRateBenchmark ??
         computeBenchmarkRatio({
+          requireCompleteCoverage: true,
           indicatorId: 'DISB_BENCHMARK_RATE',
           dataset: disb,
           baselineLocalities,
@@ -2747,6 +2767,7 @@ export function evaluateLocalityIndicator(params: {
       const bm =
         precomputedBenchmarks?.gpmbRateBenchmark ??
         computeBenchmarkRatio({
+          requireCompleteCoverage: true,
           indicatorId: 'GPMB_BENCHMARK_AREA_RATE',
           dataset: gpmb,
           baselineLocalities,
@@ -2785,7 +2806,8 @@ export function evaluateLocalityIndicator(params: {
       }
 
       const locPct = new Decimal(locAreaRate.exactDecimal || '0');
-      const bmPct = bm.exactPercent!;
+      if(bm.exactPercent===null)return {...buildBenchmarkReportCell({bm,indicatorId:indicator.id,locality}),excelFormatType:'TEXT'};
+      const bmPct = bm.exactPercent;
       const diffPp = locPct.minus(bmPct);
       const diffFormatted = formatVnNumber(diffPp.abs(), decPct);
 
@@ -3065,7 +3087,8 @@ export function evaluateSessionReport(params: {
   const decMoney = session.settings.decimalsMoney ?? session.settings.decimals ?? 2;
   const decPct = session.settings.decimalsPercent ?? session.settings.decimals ?? 2;
 
-  const disbPlanAvg = datasets.DISB
+  const disbPlanCoverage = datasets.DISB ? reportBenchmarkCoverage(datasets.DISB,['adjusted_total_plan']) : undefined;
+  const disbPlanAvg = datasets.DISB && disbPlanCoverage?.ok
     ? computeDisbPlanPerUnitBenchmark(
         datasets.DISB,
         session.settings.moneyUnit,
@@ -3076,6 +3099,7 @@ export function evaluateSessionReport(params: {
 
   const disbRateBenchmark = datasets.DISB
     ? computeBenchmarkRatio({
+        requireCompleteCoverage: true,
         indicatorId: 'DISB_BENCHMARK_RATE',
         dataset: datasets.DISB,
         baselineLocalities,
@@ -3090,6 +3114,7 @@ export function evaluateSessionReport(params: {
 
   const revRateBenchmark = datasets.REV
     ? computeBenchmarkRatio({
+        requireCompleteCoverage: true,
         indicatorId: 'REV_RATE_Y',
         dataset: datasets.REV,
         baselineLocalities,
@@ -3108,6 +3133,7 @@ export function evaluateSessionReport(params: {
 
   const revLandRateYBenchmark = datasets.REV
     ? computeBenchmarkRatio({
+        requireCompleteCoverage: true,
         indicatorId: 'REV_LAND_RATE_Y',
         dataset: datasets.REV,
         baselineLocalities,
@@ -3125,6 +3151,7 @@ export function evaluateSessionReport(params: {
 
   const revLandRatePBenchmark = datasets.REV
     ? computeBenchmarkRatio({
+        requireCompleteCoverage: true,
         indicatorId: 'REV_LAND_RATE_P',
         dataset: datasets.REV,
         baselineLocalities,
@@ -3142,6 +3169,7 @@ export function evaluateSessionReport(params: {
 
   const gpmbRateBenchmark = datasets.GPMB
     ? computeBenchmarkRatio({
+        requireCompleteCoverage: true,
         indicatorId: 'GPMB_BENCHMARK_AREA_RATE',
         dataset: datasets.GPMB,
         baselineLocalities,
@@ -3157,6 +3185,7 @@ export function evaluateSessionReport(params: {
   const selectedGroupGpmbRate =
     datasets.GPMB && session.selectedLocalityIds.length > 0
       ? computeBenchmarkRatio({
+          requireCompleteCoverage: true,
           indicatorId: 'GPMB_AREA_RATE_SELECTED_GROUP',
           dataset: datasets.GPMB,
           baselineLocalities,
@@ -3181,6 +3210,12 @@ export function evaluateSessionReport(params: {
   const sortedTemplateRows = [...session.templateRows]
     .filter((r) => {
       if (!r.visible) return false;
+      // All exports consume these rows. A saved partial-evaluation override
+      // cannot bypass the coverage gate.
+      if ((r.indicatorId==='DISB_BENCHMARK_RATE'||r.indicatorId==='DISB_COMPARISON_LABEL') && disbRateBenchmark?.exactPercent==null) return false;
+      if ((r.indicatorId==='DISB_PLAN_PER_UNIT'||r.indicatorId==='DISB_PLAN_VS_AVG_COMMENT') && !disbPlanAvg) return false;
+      if ((r.indicatorId==='GPMB_BENCHMARK_AREA_RATE'||r.indicatorId==='GPMB_COMPARISON_LABEL') && gpmbRateBenchmark?.exactPercent==null) return false;
+      if (r.indicatorId==='REV_BENCHMARK_RATE' && revRateBenchmark?.exactPercent==null) return false;
       if (
         !session.settings.showBenchmarkRows &&
         (r.indicatorId === 'DISB_BENCHMARK_RATE' ||
@@ -3214,7 +3249,7 @@ export function evaluateSessionReport(params: {
   });
   if (
     session.settings.showRevBenchmarkRow &&
-    datasets.REV &&
+    datasets.REV && revRateBenchmark?.exactPercent!=null &&
     session.settings.showBenchmarkRows !== false
   ) {
     // When displaying the common revenue rate row, it takes STT "2" while REV_RATE_Y
@@ -3268,6 +3303,12 @@ export function evaluateSessionReport(params: {
     evalRowConfigs.splice(budgetIndex>=0?budgetIndex+1:Math.max(summaryIndex+1,rateIndex),0,realized);
   }
 
+  // A suppressed benchmark must not leave its locality rate unnumbered.
+  for(const [rateId,bmId,ds] of [['DISB_RATE','DISB_BENCHMARK_RATE',datasets.DISB],['GPMB_AREA_RATE','GPMB_BENCHMARK_AREA_RATE',datasets.GPMB]] as const){
+    if(evalRowConfigs.some(r=>r.indicatorId===bmId))continue;
+    const date=formatVnDateText(ds?.asOfDate);
+    evalRowConfigs=evalRowConfigs.map(r=>r.indicatorId===rateId?{...r,sttLabel:r.sttLabel||'1',customLabel:date?r.customLabel.replace(/\s*\(đến ngày[^)]*\)\s*$/i,'')+' (đến ngày '+date+')':r.customLabel}:r);
+  }
   // The new shared row is first; all visible primary rows get consecutive STT.
   const summaryIndex=evalRowConfigs.findIndex(r=>r.indicatorId==='REV_BUDGET_SUMMARY');
   if(summaryIndex>0)evalRowConfigs.unshift(...evalRowConfigs.splice(summaryIndex,1));
@@ -3321,6 +3362,12 @@ export function evaluateSessionReport(params: {
 
   const selectedSet = new Set(session.selectedLocalityIds);
   const sessionIssues: QualityIssue[] = [...annualIssues,...collectRevSourceRateIssues(datasets.REV)];
+  for(const [ds,field,fields] of [[datasets.REV,'REV_BENCHMARK_RATE',['annual_total_budget','actual_total_revenue']],[datasets.DISB,'DISB_BENCHMARK_RATE',['adjusted_total_plan','disbursed_total']],[datasets.GPMB,'GPMB_BENCHMARK_AREA_RATE',['gpmb_declared_area','gpmb_recorded_area']]] as const){
+    if(!ds || ds.sourceType==='MANUAL')continue;
+    const gate=reportBenchmarkCoverage(ds,[...fields]);
+    if(!gate.ok)sessionIssues.push(benchmarkCoverageIssue(ds,field,gate));
+  }
+  if(datasets.DISB&&disbPlanCoverage&&!disbPlanCoverage.ok&&datasets.DISB.sourceType!=='MANUAL')sessionIssues.push(benchmarkCoverageIssue(datasets.DISB,'DISB_PLAN_PER_UNIT',disbPlanCoverage));
   for (const ds of [datasets.DISB, datasets.REV, datasets.GPMB]) {
     if (!ds || !Array.isArray(ds.issues)) continue;
     for (const iss of ds.issues) {
