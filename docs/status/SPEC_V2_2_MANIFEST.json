@@ -3,13 +3,13 @@
   "repository": "cavoixanh638/KTXD-report",
   "specVersion": "2.2 CURRENT",
   "masterSpec": "docs/specs/KTXH_OFFLINE_MASTER_SPEC_V2_2_CURRENT.md",
-  "masterSha256": "a090809a5db16503c08c4afb08cc3d58dc4d342f3bffb8f914ffebd3fd26f954",
+  "masterSha256": "22b8bd32b7c91a136d13ecf81fe79318dab207349d7bbb5ab65cd7125faecc4d",
   "masterLines": 935,
   "subplans": [
     {
       "phase": "PH1",
       "path": "docs/plans/PHASE_1_RESULT_TEMPLATE.md",
-      "sha256": "ae915a291c826b32e777839eb4b522e0a88994a1a9132cd1e0346c6c6d4d9d7d",
+      "sha256": "28d990455829a2ec0df17166f829e4970f5d2b5093ffe6ec3e442f86a02ef2b0",
       "status": "DEC10_BENCHMARK_COVERAGE_CI_PASS_PUBLISHED"
     },
     {
@@ -283,6 +283,18 @@
     "distributionBlob": "05350c1d2f61e832de20e178098fcd5046922e60",
     "distributionSha256": "0992679d3d9040b7be5870e92c3ec9a229d2199dd1adb7bed3592ca25a919068",
     "policy": "INFO_NOTE_OUTSIDE_A4; SEPARATE_MISSING_INVALID; COVERAGE_GATE_UNCHANGED",
+    "windowsVisualCheck": "NOT_RUN"
+  },
+  "revenueBudgetSummaryCurrentOnly": {
+    "date": "2026-12-10",
+    "status": "CI_PASS_PUBLISHED",
+    "policy": "CURRENT_TOTAL_AND_AVERAGE_DIV_114_ONLY; NO_PRIOR_PERIOD_TOTAL_COMPARISON; LOCALITY_COMPARISONS_UNCHANGED",
+    "implementationSha": "589f66ec6219bf3f43bbc74dac2357ac02ca841c",
+    "ciRun": "https://github.com/cavoixanh638/KTXD-report/actions/runs/48578650188",
+    "testsPassed": 65,
+    "testsTotal": 65,
+    "distributionCommit": "03a5ae7ecae5c555bd22ff4e4071c769ff03b3bd",
+    "distributionSha256": "873ca16634ff56139550775fe5df470020720426060cb22a05e5be781d8cac92",
     "windowsVisualCheck": "NOT_RUN"
   }
 }
