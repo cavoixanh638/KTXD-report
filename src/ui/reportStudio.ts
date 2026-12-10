@@ -56,7 +56,7 @@ export function renderReportCellValueHtml(formattedVal: string): string {
   if (match) {
     const mainVal = match[1].trim();
     const subNote = match[2].trim();
-    return `<span class="val-primary">${mainVal}</span> <span class="val-note">${subNote}</span>`;
+    return `<span class="val-primary">${mainVal}</span> <span class="val-note"${/^\(tăng\s/.test(subNote)?' style="color:#166534"':/^\(giảm\s/.test(subNote)?' style="color:#b91c1c"':''}>${subNote}</span>`;
   }
   return `<span class="val-primary">${escaped}</span>`;
 }

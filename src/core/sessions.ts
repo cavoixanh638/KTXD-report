@@ -10,7 +10,7 @@ import {
 import { createLocalityFromName } from './localities';
 import { chooseLatestSources, hasTrustedSourceDate, isValidSourceDate, SOURCE_TYPES, LatestSourcePlan, resolveInitialPlan24, requiresInitialPlan24, initialPlan24Problem, disbScope } from './latestSources';
 import { sourceMappingProblem, assessSourceHistory } from './sourceValidation';
-import { resolveRevAnnualBudget } from './revAnnualBudget';
+import { resolveRevAnnualBudget, revBudgetReportLabel } from './revAnnualBudget';
 import {
   formatVnDateText,
   replaceDateInLabel,
@@ -188,6 +188,7 @@ export function syncReportLabelsWithDatasetDates(workspace: Workspace): void {
     const expectedCount = getSessionLocalitiesBaseline(workspace, session, datasets).length || 114;
     for (const r of session.templateRows) {
       r.customLabel = normalizeLocalityReportLabel(r.indicatorId, r.customLabel);
+      if(r.indicatorId==='REV_BUDGET_Y')r.customLabel=revBudgetReportLabel(r.customLabel,datasets.REV);
       const dateVn = dateByIndicator[r.indicatorId];
       if (dateVn) r.customLabel = replaceDateInLabel(r.customLabel, dateVn);
       if (r.indicatorId === 'DISB_BENCHMARK_RATE' || r.indicatorId === 'GPMB_BENCHMARK_AREA_RATE') {

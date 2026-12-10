@@ -25,3 +25,8 @@
 ## Bổ sung 04/12/2026
 
 - `REV_20261123`: [Bc thu xa den 23.11-bc - (bỏ khách quan)(1).xlsx](corpus/REV_20261123_abff05cf_Bc%20thu%20xa%20den%2023.11-bc%20-%20(b%E1%BB%8F%20kh%C3%A1ch%20quan)(1).xlsx) — 150349 byte, 4 sheet (3 ẩn), SHA-256 `abff05cfe5042b0ffcceca76014f083a1c4f853d03c90bbdddedc22d1da3b75a`, Git blob `c5802f13288e1bb47906151dd16e0f98e10d38c8`. File Excel nguyên byte; sheet `LK den 23.11`, 113 địa phương, ĐVT triệu đồng, ngày chốt 23/11/2026. C/D/E dự toán năm, F/G/H kế hoạch 11 tháng, I thực hiện tổng thu, S thu tiền sử dụng đất, X thu trừ tiền sử dụng đất. Đã đăng ký kiểm thử hồi quy theo cột và golden values độc lập; không nhúng vào HTML. Giữ link ngoài có sẵn trong workbook, không truy cập/làm mới link đó.
+
+## Bổ sung 10/12/2026
+
+- REV_20261130: `data/reference/corpus/REV_20261130_405f90cd_Bc thu xa den 30.11-bc..xlsx`, SHA-256 `405f90cd74c0eac2ca2f2ce754ed22b296f6abfeb96572eeaef24776881d3ac8`; mốc so sánh dự toán. Tỷ lệ thực hiện X/Y/Z; bỏ nhóm yếu tố khách quan AH:AM.
+- REV_20261210: `data/reference/corpus/REV_20261210_aa313ad8_Bc thu xa den 10.12-bc.xlsx`, SHA-256 `aa313ad8581ea186a40a75c32d4cf9b75fc9453b8213fbf0a3fa04726cefe432`; không có kế hoạch kỳ, tỷ lệ thực hiện U/V/W, không dùng AB:AD. Cả hai 113 địa phương, 4 sheet, nguyên byte.

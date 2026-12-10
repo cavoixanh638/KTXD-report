@@ -212,6 +212,100 @@
       ],
       "archiveMethod": "Original bytes; transient Base64 transport, decoded before creating Git blob. Original Git blob SHA verified.",
       "sourceNotes": "One pre-existing external workbook link is preserved in the exact original; do not follow or refresh it. Source values read from existing cached cells. Source contains 113 locality rows, excluding aggregate row 10."
+    },
+    {
+      "id": "REV_20261130",
+      "path": "data/reference/corpus/REV_20261130_405f90cd_Bc thu xa den 30.11-bc..xlsx",
+      "originalName": "Bc thu xa den 30.11-bc..xlsx",
+      "size_bytes": 163517,
+      "sha256": "405f90cd74c0eac2ca2f2ce754ed22b296f6abfeb96572eeaef24776881d3ac8",
+      "git_blob_sha1": "0ccb733309b839fef1d4cfba4693441ad1f644fd",
+      "sheet": "LK den 30.11",
+      "asOfDate": "2026-11-30",
+      "dateEvidence": "A3: đến hết ngày 30/11/2026",
+      "expectedColumns": {
+        "annual_total_budget": "C",
+        "annual_land_budget": "D",
+        "annual_nonland_budget": "E",
+        "period_total_plan": "F",
+        "period_land_plan": "G",
+        "period_nonland_plan": "H",
+        "actual_total_revenue": "I",
+        "actual_land_revenue": "R",
+        "actual_nonland_revenue": "W",
+        "source_rate_total_y": "X",
+        "source_rate_land_y": "Y",
+        "source_rate_nonland_y": "Z",
+        "source_rate_total_p": "AA",
+        "source_rate_land_p": "AB",
+        "source_rate_nonland_p": "AC"
+      },
+      "goldenSums": [
+        {
+          "locality": "Xã Hồng Châu",
+          "field": "annual_total_budget",
+          "value": "32845"
+        },
+        {
+          "locality": "Xã Hồng Châu",
+          "field": "actual_total_revenue",
+          "value": "140826.246916"
+        },
+        {
+          "locality": "Xã Hồng Châu",
+          "field": "source_rate_total_y",
+          "value": "4.287600758593394"
+        }
+      ],
+      "type": "REV",
+      "unitCount": 113,
+      "sheetCount": 4,
+      "hiddenSheetCount": 3,
+      "archiveMethod": "Original bytes verified by Git blob SHA-1"
+    },
+    {
+      "id": "REV_20261210",
+      "path": "data/reference/corpus/REV_20261210_aa313ad8_Bc thu xa den 10.12-bc.xlsx",
+      "originalName": "Bc thu xa den 10.12-bc.xlsx",
+      "size_bytes": 153716,
+      "sha256": "aa313ad8581ea186a40a75c32d4cf9b75fc9453b8213fbf0a3fa04726cefe432",
+      "git_blob_sha1": "3066a3baef103489d2ea8f5ce066f208c37f4913",
+      "sheet": "LK den 10.12",
+      "asOfDate": "2026-12-10",
+      "dateEvidence": "F8: Lũy kế thực hiện đến 10/12/2026",
+      "expectedColumns": {
+        "annual_total_budget": "C",
+        "annual_land_budget": "D",
+        "annual_nonland_budget": "E",
+        "actual_total_revenue": "F",
+        "actual_land_revenue": "O",
+        "actual_nonland_revenue": "T",
+        "source_rate_total_y": "U",
+        "source_rate_land_y": "V",
+        "source_rate_nonland_y": "W"
+      },
+      "goldenSums": [
+        {
+          "locality": "Xã Hồng Châu",
+          "field": "annual_total_budget",
+          "value": "95010.505"
+        },
+        {
+          "locality": "Xã Hồng Châu",
+          "field": "actual_total_revenue",
+          "value": "160725.425313"
+        },
+        {
+          "locality": "Xã Hồng Châu",
+          "field": "source_rate_total_y",
+          "value": "1.6916595203130433"
+        }
+      ],
+      "type": "REV",
+      "unitCount": 113,
+      "sheetCount": 4,
+      "hiddenSheetCount": 3,
+      "archiveMethod": "Original bytes verified by Git blob SHA-1"
     }
   ],
   "pendingOriginals": [

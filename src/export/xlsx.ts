@@ -645,7 +645,7 @@ function buildCellValueRichRuns(
       text: subNote,
       italic,
       sizePt: noteSizePt,
-      colorHex: 'FF334155',
+      colorHex: /^\(tăng\s/.test(subNote)?'FF166534':/^\(giảm\s/.test(subNote)?'FFB91C1C':/^\(giữ nguyên\)/.test(subNote)?'FF000000':'FF334155',
     },
   ];
 }
@@ -1170,7 +1170,7 @@ export function exportSessionReportToXlsxBytes(params: {
       {type:'s',value:issue.ruleId==='REV_ANNUAL_BUDGET_MISMATCH'?(issue.sourceCells?.baseline||'')+' → '+(issue.sourceCells?.current||''):Object.entries(issue.sourceCells||{}).map(([role,addr])=>role+': '+addr).join('; '),styleIndex:ST.TEXT_LEFT_MID},
       {type:'s',value:issue.explanation,styleIndex:ST.TEXT_LEFT_MID},
       {type:'s',value:datasets.REV?.asOfDate||'',styleIndex:ST.PRIMARY_TEXT_CENTER},
-      {type:'s',value:issue.ruleId==='REV_ANNUAL_BUDGET_MISMATCH'?'Giữ dự toán năm nguồn mốc; không tự cập nhật.':'Giữ tỷ lệ ghi trong nguồn hiện hành; không tự tính thay.',styleIndex:ST.TEXT_LEFT_MID},
+      {type:'s',value:issue.ruleId==='REV_ANNUAL_BUDGET_MISMATCH'?'Dùng dự toán mới; mốc 30/11 chỉ để so sánh.':'Giữ tỷ lệ ghi trong nguồn hiện hành; không tự tính thay.',styleIndex:ST.TEXT_LEFT_MID},
     ]);
   }
 
@@ -1187,7 +1187,7 @@ export function exportSessionReportToXlsxBytes(params: {
       { type: 's', value: ds.sourceFilename, styleIndex: ST.TEXT_LEFT_MID },
       { type: 's', value: `Phạm vi ${ds.unitCount ?? 0}/${baselineLocalities.length} địa phương; ${ds.periodLabel || 'Kỳ theo nguồn'}`, styleIndex: ST.TEXT_LEFT_MID },
       { type: 's', value: ds.asOfDate || 'Chưa xác nhận', styleIndex: ST.PRIMARY_TEXT_CENTER },
-      { type: 's', value: kind === 'GPMB' ? 'SUM(I ghi nhận)/SUM(D); không bình quân tỷ lệ dự án' : kind==='DISB_INITIAL_PLAN_24'?'Chỉ lấy vốn giao đầu năm cố định; không thay kế hoạch hiện hành, giải ngân hoặc tỷ lệ của nguồn DISB': kind==='REV_ANNUAL_BUDGET'?'Dự toán năm cố định; thu thực hiện và kế hoạch kỳ từ REV hiện hành': 'Phép tính theo trường nguồn đã xác minh; xem Nhật ký phép tính', styleIndex: ST.TEXT_LEFT_MID },
+      { type: 's', value: kind === 'GPMB' ? 'SUM(I ghi nhận)/SUM(D); không bình quân tỷ lệ dự án' : kind==='DISB_INITIAL_PLAN_24'?'Chỉ lấy vốn giao đầu năm cố định; không thay kế hoạch hiện hành, giải ngân hoặc tỷ lệ của nguồn DISB': kind==='REV_ANNUAL_BUDGET'?'Mốc dự toán 30/11 chỉ dùng so sánh; không dùng tính tỷ lệ hiện tại': 'Phép tính theo trường nguồn đã xác minh; xem Nhật ký phép tính', styleIndex: ST.TEXT_LEFT_MID },
     ]);
   }
   const sheet2Xml = buildWorksheetXml({

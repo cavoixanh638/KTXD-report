@@ -265,3 +265,8 @@ Dòng chung số 1: tổng 25651713 triệu, bình quân /114, độ phủ 113/1
 ### DEC04_REV_OFFICIAL_RATES
 
 Dùng Y/Z/AA của REV_20261123 theo header, đọc ratio nguồn; test tỷ lệ 0.123456 khác phép chia vẫn hiển thị 12,35% và Excel số 0.123456; thiếu/lỗi không tự tính bù, giữ 0 có thật, thực thu thiếu vẫn giữ tỷ lệ nguồn hợp lệ; trace ghi audit, cảnh báo, benchmark SUM/SUM giữ nguyên. Kiểm tra lại DEC04_REV_ANNUAL_FIXED, NOV_FIX_02 và T53/T54. CI chưa xác nhận.
+
+
+### DEC10_REV_COMPARE
+
+Kiểm thử file 30/11 và 10/12 thật, đủ 113 địa phương; cột thường khác nhóm khách quan, kỳ không bắt buộc; QĐ 5203; Hồng Châu 95.010505 tỷ (tăng 62,17 tỷ); tổng giảm 2.500 đồng; benchmark dùng tổng dự toán mới; giữ nguyên, thiếu mốc, trace, XLSX/in, thay cache V3 cùng hash. Kiểm thử corpus và toàn bộ bộ hồi quy trước khi phát hành.

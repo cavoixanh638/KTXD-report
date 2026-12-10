@@ -37,7 +37,8 @@ describe('Original source corpus: independently reviewed field mapping and golde
         for(const rec of dataset.records)expect(rec.metrics[field]?.sourceColumn).toBe(col);
       }
     }
-    if(s.referenceId)expect(sourceMappingProblem(dataset)).toBeUndefined();
+    if(s.referenceId||s.id==='REV_20261130'||s.id==='REV_20261210')expect(sourceMappingProblem(dataset)).toBeUndefined();
+    if(s.id==='REV_20261210')expect(dataset.records[0].metrics.period_total_plan).toBeUndefined();
     if(s.id==='DISB_20261122'){
       expect(initialPlan24Problem(dataset,{...dataset,asOfDate:'2026-11-30',schemaFingerprint:'DISB_TOTAL_LOCALITY_V3'})).toBeUndefined();
       const audit=fs.readFileSync(path.join(root,s.initialPlanAudit),'utf8').trim().split(/\r?\n/).slice(1);

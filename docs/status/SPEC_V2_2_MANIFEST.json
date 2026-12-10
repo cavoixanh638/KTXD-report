@@ -3,14 +3,14 @@
   "repository": "cavoixanh638/KTXD-report",
   "specVersion": "2.2 CURRENT",
   "masterSpec": "docs/specs/KTXH_OFFLINE_MASTER_SPEC_V2_2_CURRENT.md",
-  "masterSha256": "30d8d4bc51b4b88fbc1d3e2632cee3a0e0fde4af8b26968f4b0f8073c054a1a4",
-  "masterLines": 916,
+  "masterSha256": "ef4f2a78cf58eac6a1a90d4aedad952d4afc7f638e19ae0a9b38e421f1d51410",
+  "masterLines": 921,
   "subplans": [
     {
       "phase": "PH1",
       "path": "docs/plans/PHASE_1_RESULT_TEMPLATE.md",
-      "sha256": "b0fcf6e29fb98a397baeb29cc3a363f20e99d8edeee3aa25d81b026eccf61c21",
-      "status": "REV_OFFICIAL_SOURCE_RATES_CI_PENDING"
+      "sha256": "c3899a2288bd51bb8cd2e6112096b13db1ae557fac439ee9681a85782579dc7b",
+      "status": "REV_V4_COMPARE_30_NOV_CI_PENDING"
     },
     {
       "phase": "PH2",
@@ -88,7 +88,7 @@
     "T66"
   ],
   "testCount": 66,
-  "runtimeTestStatus": "REV_OFFICIAL_SOURCE_RATES_CI_PENDING",
+  "runtimeTestStatus": "REV_V4_COMPARE_30_NOV_CI_PENDING",
   "runtimeEvidence": "docs/data_checks/PH1_ACCEPTANCE_EVIDENCE_20261109.json",
   "originalWorkbooks": "data/reference/MANIFEST.json",
   "originalWorkbooksCommitted": true,
@@ -130,8 +130,8 @@
     "sourceCorpus": {
       "manifest": "data/reference/SOURCE_CORPUS.json",
       "existingOriginalWorkbooks": 4,
-      "registeredSourceSamples": 5,
-      "additionalOriginals": 2,
+      "registeredSourceSamples": 7,
+      "additionalOriginals": 4,
       "repositoryVisibilityAtVerification": "public",
       "ownerPublicAuthorization": "2026-11-25",
       "pendingOriginals": 4,
@@ -213,7 +213,7 @@
     ],
     "denominator": 114,
     "test": "DEC04_REV_ANNUAL_FIXED",
-    "status": "CI_PASS_47306645756_PUBLISHED",
+    "status": "SUPERSEDED_BY_DEC10_REV_COMPARE",
     "implementationSha": "cbbd779a4e4a34f43da574f161d760a68b87af82",
     "distributionCommit": "bd33d3293a25a3d56894134975323f16ac7fb7a2"
   },
@@ -227,6 +227,21 @@
     "policy": "DIRECT_SOURCE_VALUE; AUDIT_ONLY_NO_FALLBACK; BENCHMARK_SUM_SUM_FIXED_ANNUAL_BUDGET",
     "auditTolerancePercentagePoints": "0.005",
     "test": "DEC04_REV_OFFICIAL_RATES",
+    "status": "CI_PASS_47320272488_PUBLISHED",
+    "distributionCommit": "e0482921af12cb5c5d4e3dab2cd85b6a83632e26"
+  },
+  "revDecember10": {
+    "date": "2026-12-10",
+    "test": "DEC10_REV_COMPARE",
+    "baseline": "REV_20261130",
+    "baselinePolicy": "COMPARISON_ONLY",
+    "current": "REV_20261210",
+    "totalDifferenceMillion": "-0.0025",
+    "counts": {
+      "increased": 13,
+      "decreased": 9,
+      "unchanged": 91
+    },
     "status": "CI_PENDING"
   }
 }

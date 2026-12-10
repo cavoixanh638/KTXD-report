@@ -309,6 +309,7 @@ export interface SourceValidation {
 export interface Dataset {
   id: string;
   sourceType: 'REV' | 'DISB' | 'GPMB' | 'MANUAL';
+  revBudgetDecision?: string;
   sourceFilename: string;
   sourceHash: string;
   workbookSha256: string;
@@ -417,7 +418,7 @@ export interface ReportSession {
   };
   /** Fixed 22/11/2026 initial annual plan source; independent of current DISB. */
   disbInitialPlan24DatasetId?: string;
-  /** Stable annual REV budget source, independent of current period receipts. */
+  /** Exact 30/11/2026 revenue comparison source; legacy key retained, never used for current budget. */
   revAnnualBudgetDatasetId?: string;
   allowEmptySources?: boolean;
   benchmarkBindings: Record<string, BenchmarkConfig>;

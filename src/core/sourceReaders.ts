@@ -479,7 +479,7 @@ function localityRows(sheet: ParsedWorkbookSheet, column='B'): number[] {
     .map(c => c.row).sort((a,b) => a-b);
 }
 function explicitTitleDate(title: string): string | undefined {
-  const match = title.match(/(?:đến(?:\s+hết)?\s+ngày|tính\s+đến\s+ngày)\s+(\d{1,2})[./-](\d{1,2})[./-](\d{4})/iu);
+  const match = title.match(/(?:đến(?:\s+hết)?(?:\s+ngày)?|tính\s+đến(?:\s+ngày)?)\s+(\d{1,2})[./-](\d{1,2})[./-](\d{4})/iu);
   if (!match) return undefined;
   const [,day,month,year] = match;
   const iso = year + '-' + month.padStart(2,'0') + '-' + day.padStart(2,'0');
@@ -493,6 +493,8 @@ interface RevenueHeaderMapping {
   sttCol:string;
   headerRows:number[];
   titleCell?:string;
+  actualHeaderCell?:string;
+  budgetDecision?:string;
 }
 /** Header-based semantic mapping. Distinguish annual, period, actual and
  * ratio groups by their labels AND their positions relative to group anchors;
@@ -513,57 +515,59 @@ export function resolveRevenueHeader(sheet: ParsedWorkbookSheet): RevenueHeaderM
     // not a rate, budget, plan, or cumulative non-land subtotal.
     const actual = pick(x=>/^(luy ke (thuc hien|thu)|thuc hien luy ke)/.test(x.key) && !/tru|khong|ty le|%/.test(x.key));
     if (!actual) continue;
+    // A period plan and all supporting columns are optional. Identify annual
+    // and actual anchors independently; do not infer fields from column count.
     const period = pick(x=>x.index<actual.index && /^(ke hoach thu|ke hoach tong thu)/.test(x.key) && !/tru|khong|tien.*dat/.test(x.key));
-    if (!period) continue;
-    const annual = pick(x=>x.index<period.index && /^tong thu nsnn/.test(x.key) && !/tru|khong/.test(x.key));
+    const annualEnd=period?.index??actual.index;
+    const annual = pick(x=>x.index<annualEnd && /^tong thu nsnn/.test(x.key) && !/tru|khong/.test(x.key));
+    if(!annual||Math.max(locality.index,stt.index)>=annual.index)continue;
     const isLand = (key:string) => /^(thu )?tien su dung dat(?:\s|$)/.test(key) && !/tru|khong|ke hoach|thue|ty le/.test(key);
     const isNonland = (key:string) => /(?:tru|khong(?: gom| bao gom)?|loai tru)\s+(?:thu\s+)?tien (?:su dung )?dat/.test(key);
-    const annualLand = pick(x=>x.index> (annual?.index??0) && x.index<period.index && isLand(x.key));
-    const annualNonland = pick(x=>x.index>(annual?.index??0) && x.index<period.index && isNonland(x.key));
-    const periodLand = pick(x=>x.index>period.index && x.index<actual.index && /tien su dung dat/.test(x.key) && !isNonland(x.key) && !/thue/.test(x.key));
-    const periodNonland = pick(x=>x.index>period.index && x.index<actual.index && isNonland(x.key));
-    const actualNonland = pick(x=>x.index>actual.index && /luy ke|thuc hien/.test(x.key) && isNonland(x.key));
-    if (!annual || !annualLand || !annualNonland || !periodLand || !periodNonland || !actualNonland) continue;
-    if(Math.max(locality.index,stt.index)>=annual.index)continue;
-    const actualLand = pick(x=>x.index>actual.index && x.index<actualNonland.index && isLand(x.key));
-    if (!actualLand) continue;
-    const result:Record<string,string> = {
-      [annual.col]:'annual_total_budget', [annualLand.col]:'annual_land_budget', [annualNonland.col]:'annual_nonland_budget',
-      [period.col]:'period_total_plan', [periodLand.col]:'period_land_plan', [periodNonland.col]:'period_nonland_plan',
-      [actual.col]:'actual_total_revenue', [actualLand.col]:'actual_land_revenue', [actualNonland.col]:'actual_nonland_revenue',
-    };
+    const annualLand = pick(x=>x.index>annual.index && x.index<annualEnd && isLand(x.key));
+    const annualNonland = pick(x=>x.index>annual.index && x.index<annualEnd && isNonland(x.key));
+    const periodLand = period?pick(x=>x.index>period.index && x.index<actual.index && /tien su dung dat/.test(x.key) && !isNonland(x.key) && !/thue/.test(x.key)):undefined;
+    const periodNonland = period?pick(x=>x.index>period.index && x.index<actual.index && isNonland(x.key)):undefined;
+    // Exclude adjusted/objective variants even if their titles repeat "lũy kế".
+    const actualNonland = pick(x=>x.index>actual.index && /luy ke|thuc hien/.test(x.key) && isNonland(x.key)&&!/khach quan|dieu chinh|loai tru yeu to/.test(x.key));
+    const firstRateAnchor=Math.min(...[r-1,r-2,r-3].filter(n=>n>0).flatMap(n=>headersAt(n).filter(x=>x.index>actual.index&&/^ty le/.test(x.key)).map(x=>x.index)),16385);
+    const actualEnd=actualNonland?.index??firstRateAnchor;
+    const actualLand=pick(x=>x.index>actual.index&&x.index<actualEnd&&isLand(x.key));
+    const result:Record<string,string> = {[annual.col]:'annual_total_budget',[actual.col]:'actual_total_revenue'};
+    for(const [item,field] of [[annualLand,'annual_land_budget'],[annualNonland,'annual_nonland_budget'],[period,'period_total_plan'],[periodLand,'period_land_plan'],[periodNonland,'period_nonland_plan'],[actualLand,'actual_land_revenue'],[actualNonland,'actual_nonland_revenue']] as const)if(item)result[item.col]=field;
     const components:Record<string,RegExp> = {
       actual_nonstate_sector:/thu tu khu vuc kinh te ngoai quoc doanh/,
       tax_vat:/^thue gtgt$/, tax_excise:/^thue ttdb$/, tax_cit:/^thue tndn$/, tax_resource:/^thue tai nguyen$/,
     };
     for (const [field,rx] of Object.entries(components)) {
-      const item=pick(x=>x.index>actual.index&&x.index<actualNonland.index&&rx.test(x.key));
+      const item=pick(x=>x.index>actual.index&&x.index<actualEnd&&rx.test(x.key));
       if (item) result[item.col]=field;
     }
-    // Rates are QA only. A pair of repeated labels is not enough to
-    // distinguish annual-vs-period: require explicit parent group headings.
-    const tail=headers.filter(x=>x.index>actualNonland.index&&x.key);
+    // Only explicit ordinary rate groups are used. Objective-adjusted groups
+    // serve as boundaries but can never be used as report ratios.
     let headerRows=[r];
+    const rateStart=actualNonland?.index??actual.index;
     for(let upper=r-1;upper>=Math.max(1,r-3);upper--){
-      const groupHeads=headersAt(upper).filter(x=>x.index>actualNonland.index&&/^ty le/.test(x.key));
-      const y=groupHeads.filter(x=>/du toan/.test(x.key)&&!/ke hoach/.test(x.key));
-      const p=groupHeads.filter(x=>/ke hoach/.test(x.key)&&!/du toan/.test(x.key));
-      if(y.length!==1||p.length!==1||groupHeads.length!==2)continue;
-      const groups=[{...y[0],suffix:'y'},{...p[0],suffix:'p'}].sort((a,b)=>a.index-b.index);
-      for(let i=0;i<groups.length;i++){
-        const g=groups[i],end=groups[i+1]?.index??16385;
-        const children=tail.filter(c=>c.index>=g.index&&c.index<end);
+      const upperHeads=headersAt(upper).filter(x=>x.index>rateStart);
+      const groupHeads=upperHeads.filter(x=>/^ty le/.test(x.key));
+      const ordinary=groupHeads.filter(x=>!/khach quan|dieu chinh|loai tru yeu to|xem xet/.test(x.key));
+      const y=ordinary.filter(x=>/du toan/.test(x.key)&&!/ke hoach/.test(x.key));
+      const p=ordinary.filter(x=>/ke hoach/.test(x.key)&&!/du toan/.test(x.key));
+      const groups=[...(y.length===1?[{...y[0],suffix:'y'}]:[]),...(p.length===1&&period?[{...p[0],suffix:'p'}]:[])];
+      if(!groups.length)continue;
+      for(const g of groups){
+        const end=upperHeads.find(x=>x.index>g.index)?.index??16385;
+        const children=headers.filter(c=>c.index>=g.index&&c.index<end);
         const roles=[['total',(key:string)=>/^tong thu nsnn$/.test(key)],['land',isLand],['nonland',isNonland]] as const;
         for(const [role,match] of roles){
           const hits=children.filter(c=>match(c.key));
-          if(hits.length===1)result[hits[0].col]='source_rate_'+role+'_'+g.suffix;
+          if(hits.length===1&&!result[hits[0].col])result[hits[0].col]='source_rate_'+role+'_'+g.suffix;
         }
       }
       headerRows=[upper,r];break;
     }
     const titleCandidates=[...sheet.cells.values()].filter(c=>c.row<r&&/thu nsnn|thu ngan sach/.test(headerKey(String(c.value??'')))&&/tong hop|tinh hinh|bao cao/.test(headerKey(String(c.value??''))));
     const titleCell=titleCandidates.length===1?titleCandidates[0].address:undefined;
-    matches.push({colMap:result,row:r,localityCol:locality.col,sttCol:stt.col,headerRows,titleCell});
+    matches.push({colMap:result,row:r,localityCol:locality.col,sttCol:stt.col,headerRows,titleCell,actualHeaderCell:actual.col+r,budgetDecision:annual.key.match(/\b(?:qd|quyet dinh)(?: so)?\s*(\d+)(?:\/|\b)/)?.[1]});
   }
   return matches.length===1?matches[0]:null;
 }
@@ -1234,7 +1238,11 @@ export function importRevenueWorkbook(
   const isOriginalReference = wb.sha256 === 'b41227d1444c581e6f3b65d761fad8918b65aedfbd8114443e6dee9d4938356f' && targetSheet.name==='10T-19.10' && targetSheet.index===0;
   const titleCell=isOriginalReference?'A3':semanticMapping?.titleCell;
   const title = titleCell?getCellText(targetSheet,titleCell):'';
-  const titleDate = explicitTitleDate(title);
+  const actualHeader=semanticMapping?.actualHeaderCell?getCellText(targetSheet,semanticMapping.actualHeaderCell):'';
+  const mainDate=explicitTitleDate(title),actualDate=explicitTitleDate(actualHeader);
+  const titleDate=mainDate&&actualDate&&mainDate!==actualDate?undefined:mainDate||actualDate;
+  const dateCell=mainDate?titleCell:semanticMapping?.actualHeaderCell;
+  const dateText=mainDate?title:actualHeader;
   if (hasUserConfirmedDate && !isValidSourceDate(options.confirmedAsOfDate!.trim())) throw new Error('Ngày chốt không hợp lệ.');
   const asOfDate = hasUserConfirmedDate ? options.confirmedAsOfDate!.trim() : (titleDate || '');
   const asOfStatus: Dataset['asOfStatus'] = hasUserConfirmedDate
@@ -1246,7 +1254,7 @@ export function importRevenueWorkbook(
   if (!semanticMapping && !isOriginalReference) {
     throw new Error('BLOCKER_MAPPING_REQUIRED: Không nhận diện duy nhất tiêu đề các cột dự toán/kế hoạch/thực hiện/thu tiền đất/thu trừ tiền đất; không được lấy theo cột R/W cố định.');
   }
-  const mappingVersion = isOriginalReference ? 'REV_ADAPTER_V2.2' : 'REV_HEADER_SEMANTIC_V3';
+  const mappingVersion = isOriginalReference ? 'REV_ADAPTER_V2.2' : 'REV_HEADER_SEMANTIC_V4';
   const legacyMap: Record<string, string> = {
     C: 'annual_total_budget',
     D: 'annual_land_budget',
@@ -1340,6 +1348,7 @@ export function importRevenueWorkbook(
   const dataset: Dataset = {
     id: datasetId,
     sourceType: 'REV',
+    revBudgetDecision: isOriginalReference?'5055':semanticMapping?.budgetDecision,
     sourceFilename: filename,
     sourceHash: wb.sha256,
     workbookSha256: wb.sha256,
@@ -1359,7 +1368,7 @@ export function importRevenueWorkbook(
     periodEnd: isOriginalReference ? '2026-10-31' : asOfDate || undefined,
     asOfStatus,
     asOfDateEvidence:
-      titleDate ? `Sheet ${targetSheet.name}!${titleCell}: ${title.trim()}` :
+      titleDate ? `Sheet ${targetSheet.name}!${dateCell}: ${dateText.trim()}` :
       `Sheet ${targetSheet.name}!${titleCell||'chưa xác định tiêu đề'}: ${title.trim()}; chưa có ngày chốt cụ thể, yêu cầu người dùng xác nhận.`,
     asOfDateConfirmation: {
       confirmedByUser: hasUserConfirmedDate,

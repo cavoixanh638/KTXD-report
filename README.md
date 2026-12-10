@@ -113,3 +113,8 @@ Dòng STT 1 mới hiển thị tổng dự toán khối địa phương và bìn
 ## Tỷ lệ thu NSNN của từng địa phương
 
 Ba tỷ lệ năm lấy trực tiếp từ cột tỷ lệ của file REV đang gắn, kiểm tra phép chia chỉ cảnh báo. Dự toán năm vẫn cố định; tỷ lệ thu trung bình chung vẫn tính tổng thực thu/tổng dự toán. Ô tỷ lệ thiếu/lỗi không tự tính thay.
+
+
+## 10/12/2026 — Cập nhật dự toán thu
+
+Dự toán và tỷ lệ lấy từ nguồn hiện hành; mốc 30/11 chỉ để so sánh tăng/giảm/giữ nguyên. Mốc gốc 30/11 nhúng offline; nếu phiên đang dùng đúng hash 30/11 cũ thì app tự đọc lại ánh xạ mới, không xóa phiên. Nếu đang dùng bản Excel khác hash và thiếu tỷ lệ, nhập lại đúng file. Nguồn 10/12 có thể nạp trực tiếp, không cần sửa cột hoặc chạy npm.

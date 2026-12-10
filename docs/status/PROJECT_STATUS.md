@@ -244,3 +244,7 @@ Yêu cầu mới: DISB_TOTAL_LOCALITY_V3 giữ F/G/H là kế hoạch cuối cù
 - Theo quyết định chủ dự án, ba tỷ lệ cá thể năm đọc trực tiếp từ REV hiện hành, phép tính chỉ audit. Thêm test nguồn thật 23/11, giữ nguyên tỷ lệ nguồn khi khác phép chia, không tính bù khi trống/lỗi, giữ số 0 hợp lệ, kiểm tra nguồn thiếu tử số và benchmark không bị đổi. Cập nhật inspector, cảnh báo và XLSX audit. CI mới chưa xác nhận; không thay file nguồn.
 
 - CI đầu `47320070936`: typecheck/build/corpus/PH1 PASS; 58/60 test PASS. Hai kỳ vọng cũ được cập nhật: nhóm tỷ lệ không rõ nghĩa phải hiển thị thiếu và cảnh báo (thay vì tự tính bù), thêm đối chứng fixture đã xác minh nhóm và dịch cột AA/AB/AC; mô tả dự toán ghi tên cột động lấy từ địa chỉ ô thật. Chạy lại CI trước khi publish.
+
+### 10/12/2026 — REV nhận diện linh hoạt và dự toán điều chỉnh QĐ 5203
+
+- Lưu nguyên bản 30/11 và 10/12; 113 địa phương khớp, 13 tăng, 9 giảm, 91 giữ nguyên. Tổng C10 25651713 → 25651712.9975 triệu (giảm đúng 2500 đồng). Mốc 30/11 chỉ so sánh, dự toán và benchmark dùng nguồn hiện hành. Cột kỳ tùy chọn, bỏ nhóm khách quan, ngày chốt A3/F8. Bump mapping V4, reparse cùng hash 30/11 nhúng offline, dữ liệu cũ khác hash thiếu tỷ lệ cần nạp lại Excel. Không đổi file gốc, DISB, GPMB. Kiểm thử DEC10_REV_COMPARE và corpus mới; CI chưa xác nhận.

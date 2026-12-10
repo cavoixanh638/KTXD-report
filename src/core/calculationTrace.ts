@@ -32,7 +32,7 @@ import {
   formatRevRealizedRowLabel,
   IndicatorDefinition,
 } from './indicators';
-import { isRevAnnualField, compareRevAnnualBudgets } from './revAnnualBudget';
+import { isRevAnnualField, compareRevAnnualBudgets, annualBudgetValue, revBudgetComparisonRequired, revBudgetReportLabel } from './revAnnualBudget';
 import { directRevRate, auditRevRate, collectRevSourceRateIssues, RevDirectRate, REV_RATE_AUDIT_TOLERANCE } from './revSourceRates';
 import { getUncompletedProjectsForSession } from './uncompletedProjects';
 import { requiresInitialPlan24, initialPlan24Problem, initialPlan24Value } from './latestSources';
@@ -869,7 +869,33 @@ export function computeDisbPlanPerUnitBenchmark(
 /** Whole-locality annual revenue budget, independent of selected localities.
  * The recognized official subtotal is authoritative; reconcile it to distinct
  * locality rows. Never replace a missing record by zero or change /114. */
-export function computeRevBudgetSummary(rev: Dataset | undefined, baseline: Locality[], moneyUnit: 'billion' | 'million', decimals: number): CalculationTrace {
+function budgetAdjustment(diff:Decimal,unit:'billion'|'million',decimals:number):string{
+  if(diff.isZero())return 'giữ nguyên';
+  const abs=diff.abs(),display=unit==='billion'?abs.div(1000):abs;
+  const direction=diff.gt(0)?'tăng ':'giảm ';
+  // Do not display a nonzero difference as zero in the chosen report unit.
+  if(display.toDecimalPlaces(decimals).isZero())return direction+formatVnNumber(abs.mul(1000000),Math.max(0,abs.mul(1000000).decimalPlaces()))+' đồng';
+  return direction+formatVnNumber(display,decimals)+(unit==='billion'?' tỷ':' triệu đồng');
+}
+function appendRevComparison(trace:CalculationTrace,current:Dataset,comparison:Dataset|undefined,currentValue:Decimal,oldCell:MetricCellValue|undefined,moneyUnit:'billion'|'million',decimals:number):string|undefined{
+  if(!revBudgetComparisonRequired(current))return undefined;
+  const old=annualBudgetValue(oldCell);
+  if(!comparison||old===undefined){
+    trace.quality.warningIds.push('REV_COMPARE_30_NOV_MISSING');
+    trace.steps.push({operation:'COMPARE_30_NOV',inputs:[currentValue.toString()],output:null,reason:'Thiếu mốc 30/11 hợp lệ; không tự suy diễn chênh lệch.'});
+    return 'chưa có số liệu so sánh';
+  }
+  const diff=currentValue.minus(old),ref=makeSourceCellRef(comparison,oldCell!);
+  trace.scope.sourceDatasetIds=[...new Set([...trace.scope.sourceDatasetIds,comparison.id])];
+  trace.scope.asOfDates=[...new Set([...trace.scope.asOfDates,comparison.asOfDate])];
+  trace.datasetHashes=[...new Set([...trace.datasetHashes,comparison.workbookSha256])];
+  trace.sourceRefs.push(ref);
+  trace.operands.push({role:'budget_30_nov',fieldId:'annual_total_budget',exactValue:old.toString(),unit:'million_vnd',state:oldCell!.state,sources:[ref]});
+  trace.steps.push({operation:'COMPARE_30_NOV',inputs:[currentValue.toString(),old.toString()],output:diff.toString(),inputUnit:'million_vnd',outputUnit:'million_vnd',reason:'Dự toán hiện hành trừ dự toán ngày 30/11; không dùng mốc làm dự toán hiện hành.'});
+  trace.formula.readableExpression+='; chênh lệch so 30/11 = '+diff.toString()+' triệu đồng ('+ref.sheetName+'!'+ref.address+')';
+  return budgetAdjustment(diff,moneyUnit,decimals);
+}
+export function computeRevBudgetSummary(rev: Dataset | undefined, baseline: Locality[], moneyUnit: 'billion' | 'million', decimals: number,comparison?:Dataset): CalculationTrace {
   const expected = 114;
   const field = 'annual_total_budget';
   const records = rev?.records ?? [];
@@ -920,7 +946,7 @@ export function computeRevBudgetSummary(rev: Dataset | undefined, baseline: Loca
   const state: ValueState = avgDisplay === null ? 'MISSING' : avgDisplay.isZero() ? 'ZERO' : 'VALUE';
   const quality: CalculationQuality = total === null ? 'INSUFFICIENT_COMPONENTS' : incomplete ? 'PARTIAL_AGGREGATE' : 'COMPLETE';
   const totalBasis = officialRef ? 'Tổng số theo ' + officialRef.sheetName + '!' + officialRef.address : 'SUM(dự toán các địa phương có số hợp lệ)';
-  return {
+  const trace:CalculationTrace = {
     traceId:'TRACE_REV_BUDGET_SUMMARY_'+(rev?.id || 'NO_SOURCE'),indicatorId:'REV_BUDGET_SUMMARY',resultKind:'CALCULATED',
     result:{exactDecimal:avgDisplay?.toString() ?? null,displayedText,canonicalUnit:displayUnit,displayUnit:unit,state},
     formula:{formulaId:'REV_BUDGET_SUMMARY',formulaVersion:'2.2',readableExpression:totalBasis+'; bình quân = tổng / 114'+(moneyUnit==='billion'?' / 1000':'')+(mismatch?'; Cảnh báo: tổng nguồn khác tổng các dòng địa phương.':''),expressionTree:{op:'DIV',lhs:totalBasis,rhs:114},method:'MEAN_ABSOLUTE_PER_UNIT',roundingPolicy:'ROUND_HALF_UP_'+decimals,tolerancePolicy:'EXACT_DECIMAL'},
@@ -941,6 +967,11 @@ export function computeRevBudgetSummary(rev: Dataset | undefined, baseline: Loca
     quality:{status:quality,warningIds,coverageRatio:ids.length+'/114'},
     sourceRefs:officialRef?[officialRef,...refs]:refs,createdAt:new Date().toISOString(),engineVersion:'2.2.0',datasetHashes:rev?[rev.workbookSha256]:[],
   };
+  if(rev&&total!==null){
+    const note=appendRevComparison(trace,rev,comparison,total,comparison?.summaryRecord?.metrics[field],moneyUnit,decimals);
+    if(note&&note!=='giữ nguyên')trace.result.displayedText=trace.result.displayedText.replace('; bình quân',' ('+note+'); bình quân');
+  }
+  return trace;
 }
 
 /** Display the official cached ratio, never the audit's calculated ratio. */
@@ -1070,7 +1101,7 @@ export function evaluateLocalityIndicator(params: {
   void manualOverride;
 
   if (indicator.id === 'REV_BUDGET_SUMMARY') {
-    const trace = precomputedBenchmarks?.revBudgetSummary ?? computeRevBudgetSummary(datasets.REV_ANNUAL_BUDGET??datasets.REV, baselineLocalities, moneyUnit, decMoney);
+    const trace = precomputedBenchmarks?.revBudgetSummary ?? computeRevBudgetSummary(datasets.REV, baselineLocalities, moneyUnit, decMoney,datasets.REV_ANNUAL_BUDGET);
     return {traceId:trace.traceId,indicatorId:indicator.id,localityId:locality.id,localityName:locality.canonicalNameNFC,exactDecimal:trace.result.exactDecimal,numericValueForExcel:null,excelFormatType:'TEXT',displayedText:trace.result.displayedText,unitLabel:trace.result.displayUnit,state:trace.result.state,qualityStatus:trace.quality.status,hasWarning:trace.quality.status!=='COMPLETE',warningCount:trace.quality.status==='COMPLETE'?0:1,trace};
   }
 
@@ -1104,8 +1135,7 @@ export function evaluateLocalityIndicator(params: {
         baselineLocalities,
         numeratorField: 'actual_total_revenue',
         denominatorField: 'annual_total_budget',
-        annualBudgetDataset: datasets.REV_ANNUAL_BUDGET,
-        scopeType: isFullCoverage ? 'LOCALITIES_FULL_114' : 'LOCALITIES_AVAILABLE_N',
+                scopeType: isFullCoverage ? 'LOCALITIES_FULL_114' : 'LOCALITIES_AVAILABLE_N',
         decimals: decPct,
       });
 
@@ -1165,7 +1195,7 @@ export function evaluateLocalityIndicator(params: {
   // 2. REV Indicators
   if (indicator.sourceType === 'REV') {
     const revCurrent = datasets.REV!;
-    const revBudget = datasets.REV_ANNUAL_BUDGET??revCurrent;
+    const revBudget = revCurrent; // comparison source never supplies current values
     const rev = isRevAnnualField(indicator.numeratorField) ? revBudget : revCurrent;
     const rec = rev.records.find((r) => r.localityId === locality.id);
     const denDataset=isRevAnnualField(indicator.denominatorField)?revBudget:rev;
@@ -1263,7 +1293,7 @@ export function evaluateLocalityIndicator(params: {
     }
 
     const officialRate=directRevRate(indicator.id);
-    if(officialRate)return evaluateOfficialRevRate(indicator,locality,revCurrent,rec,officialRate,decPct,datasets.REV_ANNUAL_BUDGET);
+    if(officialRate)return evaluateOfficialRevRate(indicator,locality,revCurrent,rec,officialRate,decPct);
 
     // Do not turn a blank/error numerator or denominator into numeric zero.
     const requiredFields = [indicator.numeratorField,indicator.denominatorField].filter((x):x is string=>Boolean(x));
@@ -1400,6 +1430,7 @@ export function evaluateLocalityIndicator(params: {
         datasetHashes: [rev.workbookSha256],
       };
 
+      const adjustmentNote=indicator.id==='REV_BUDGET_Y'?appendRevComparison(trace,rev,datasets.REV_ANNUAL_BUDGET,rawMillion,datasets.REV_ANNUAL_BUDGET?.records.find(r=>r.localityId===locality.id)?.metrics.annual_total_budget,moneyUnit,decMoney):undefined;
       return {
         traceId,
         indicatorId: indicator.id,
@@ -1408,12 +1439,13 @@ export function evaluateLocalityIndicator(params: {
         exactDecimal: converted.toString(),
         numericValueForExcel: converted.toNumber(),
         excelFormatType: 'MONEY',
-        displayedText,
+        displayedText:indicator.id==='REV_BUDGET_Y'&&adjustmentNote?displayedText+(moneyUnit==='billion'?' tỷ':' triệu đồng'):displayedText,
+        adjustmentNote,
         unitLabel,
         state: mCell.state,
         qualityStatus: 'COMPLETE',
-        hasWarning: false,
-        warningCount: 0,
+        hasWarning:adjustmentNote==='chưa có số liệu so sánh',
+        warningCount:adjustmentNote==='chưa có số liệu so sánh'?1:0,
         trace,
       };
     }
@@ -3037,8 +3069,7 @@ export function evaluateSessionReport(params: {
         baselineLocalities,
         numeratorField: 'actual_total_revenue',
         denominatorField: 'annual_total_budget',
-        annualBudgetDataset: datasets.REV_ANNUAL_BUDGET,
-        scopeType:
+                scopeType:
           baselineLocalities.length > 0 &&
           datasets.REV.unitCount >= baselineLocalities.length
             ? 'LOCALITIES_FULL_114'
@@ -3056,8 +3087,7 @@ export function evaluateSessionReport(params: {
         baselineLocalities,
         numeratorField: 'actual_land_revenue',
         denominatorField: 'annual_land_budget',
-        annualBudgetDataset: datasets.REV_ANNUAL_BUDGET,
-        scopeType: 'LOCALITIES_AVAILABLE_N',
+                scopeType: 'LOCALITIES_AVAILABLE_N',
         decimals: decPct,
       })
     : undefined;
@@ -3121,7 +3151,7 @@ export function evaluateSessionReport(params: {
     .map((id) => baselineLocalities.find((l) => l.id === id))
     .filter((l): l is Locality => Boolean(l));
 
-  const revBudgetSummary = computeRevBudgetSummary(datasets.REV_ANNUAL_BUDGET??datasets.REV, baselineLocalities, session.settings.moneyUnit, decMoney);
+  const revBudgetSummary = computeRevBudgetSummary(datasets.REV, baselineLocalities, session.settings.moneyUnit, decMoney,datasets.REV_ANNUAL_BUDGET);
   const sortedTemplateRows = [...session.templateRows]
     .filter((r) => {
       if (!r.visible) return false;
@@ -3222,6 +3252,7 @@ export function evaluateSessionReport(params: {
   const rows: EvaluatedReportRow[] = [];
 
   for (const rowCfg of evalRowConfigs) {
+    if(rowCfg.indicatorId==='REV_BUDGET_Y')rowCfg.customLabel=revBudgetReportLabel(rowCfg.customLabel,datasets.REV);
     const ind = DEFAULT_INDICATORS[rowCfg.indicatorId];
     if (!ind || ind.isQualityCheckOnly) continue;
 
@@ -3263,7 +3294,7 @@ export function evaluateSessionReport(params: {
   }
 
   const selectedSet = new Set(session.selectedLocalityIds);
-  const sessionIssues: QualityIssue[] = [...annualIssues,...collectRevSourceRateIssues(datasets.REV,datasets.REV_ANNUAL_BUDGET)];
+  const sessionIssues: QualityIssue[] = [...annualIssues,...collectRevSourceRateIssues(datasets.REV)];
   for (const ds of [datasets.DISB, datasets.REV, datasets.GPMB]) {
     if (!ds || !Array.isArray(ds.issues)) continue;
     for (const iss of ds.issues) {

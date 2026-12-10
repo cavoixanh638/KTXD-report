@@ -251,7 +251,7 @@ const FIELD_LABELS:Record<string,string>={
 };
 export function sourceFieldLabel(field:string):string{return FIELD_LABELS[field]||field;}
 const CORE:Record<string,string[]> = {
-  DISB:['adjusted_total_plan','disbursed_total'],REV:['annual_total_budget','annual_land_budget','annual_nonland_budget','period_total_plan','period_land_plan','period_nonland_plan','actual_total_revenue','actual_land_revenue','actual_nonland_revenue'],
+  DISB:['adjusted_total_plan','disbursed_total'],REV:['annual_total_budget','actual_total_revenue'],
   GPMB:['gpmb_declared_area','gpmb_recorded_area','gpmb_allocated_budget','gpmb_paid_amount'],
 };
 function unitCheck(ds:Dataset,sheet:ParsedWorkbookSheet,rows:number[],columns:SourceMappingColumn[]):SourceValidationCheck {
@@ -358,8 +358,8 @@ export function attachSourceValidation(ds:Dataset,sheet:ParsedWorkbookSheet,head
       const den=(period==='y'?'annual_'+part+'_budget':'period_'+part+'_plan');
       checks.push(checkRelation(ds,'REV_RATE_'+part+'_'+period,'Tỷ lệ thu '+part+' '+(period==='y'?'so dự toán':'so kế hoạch kỳ'),'source_rate_'+part+'_'+period,['actual_'+part+'_revenue',den],true));
     }
-    const rateCount=cols.filter(c=>c.field.startsWith('source_rate_')).length;
-    if(rateCount!==6)checks.push({code:'REV_RATE_MAPPING',label:'Nhóm tỷ lệ nguồn',checked:6,failed:6-rateCount,severity:'WARNING',detail:'Không xác minh đủ 6 tỷ lệ nguồn theo tiêu đề nhóm dự toán/kế hoạch kỳ. Không suy đoán cột tỷ lệ. Ba tỷ lệ năm cấp địa phương thiếu nguồn thì hiển thị thiếu, không tự tính bù; benchmark vẫn tính tổng/tổng.'});
+    const annualRateCount=cols.filter(c=>/^source_rate_.*_y$/.test(c.field)).length;
+    if(annualRateCount!==3)checks.push({code:'REV_RATE_MAPPING',label:'Nhóm tỷ lệ nguồn',checked:3,failed:3-annualRateCount,severity:'WARNING',detail:'Thiếu tỷ lệ năm đã xác minh; chỉ chỉ tiêu thiếu không hiển thị. Nhập lại Excel nếu dữ liệu cũ; không tự tính bù. Kế hoạch kỳ là tùy chọn.'});
     checks.push(checkTotals(ds,core));
   }else if(ds.sourceType==='DISB'){
     for(const eq of new Set((ds.identityChecks||[]).map(i=>i.equation))){
