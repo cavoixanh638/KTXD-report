@@ -134,6 +134,10 @@ export interface BenchmarkCoverage {
   expectedCount: number;
   presentCount: number;
   missingCount: number;
+  /** A short, human-readable reason for the non-print report note. */
+  shortReason: string;
+  missingRecordCount: number;
+  invalidRecordCount: number;
   message: string;
 }
 
@@ -163,29 +167,48 @@ export function reportBenchmarkCoverage(ds: Dataset, fields: string[]): Benchmar
     : ds.records.length !== new Set(ds.records.map(r => r.id)).size;
   const groupsMismatch = ds.sourceType === 'GPMB' && !!ds.localityGroupSummaries &&
     Object.keys(ds.localityGroupSummaries).some(id => !ids.has(id));
-  const bad = ds.records.filter(r => fields.some(field => !isNumeric(r.metrics[field])));
+  // Distinguish blank operands from invalid/formula-error values. Count each
+  // affected source row once (rows with both problems are classified invalid).
+  const incomplete = ds.records.filter(r => fields.some(field => !isNumeric(r.metrics[field])));
+  const invalid = incomplete.filter(r => fields.some(field => {
+    const cell = r.metrics[field];
+    return !!cell && cell.state !== 'MISSING' && !isNumeric(cell);
+  }));
+  const missingRecords = incomplete.length - invalid.length;
+  const recordLabel = ds.sourceType === 'GPMB' ? 'dòng dự án' : 'dòng địa phương';
   const ok = ds.sourceType !== 'MANUAL' && required.size === ids.size &&
-    missing.length === 0 && outside.length === 0 && !duplicate && !groupsMismatch && bad.length === 0;
+    missing.length === 0 && outside.length === 0 && !duplicate && !groupsMismatch && incomplete.length === 0;
   const name = ds.sourceType === 'REV' ? 'Thu NSNN' : ds.sourceType === 'DISB' ? 'Giải ngân ĐTC' : 'GPMB';
   const details = [
     missing.length ? 'thiếu '+missing.length+' địa phương thuộc danh mục chuẩn' : '',
     outside.length ? 'có '+outside.length+' địa phương ngoài danh mục chuẩn' : '',
     duplicate ? 'có bản ghi trùng' : '',
     groupsMismatch ? 'có địa bàn GPMB không có dòng dự án để kiểm chứng số liệu' : '',
-    bad.length ? 'có '+bad.length+' bản ghi thiếu hoặc lỗi số liệu tính trung bình' : '',
+    missingRecords ? missingRecords+' '+recordLabel+' thiếu số liệu' : '',
+    invalid.length ? invalid.length+' '+recordLabel+' có số liệu không hợp lệ' : '',
     ds.sourceType === 'GPMB' && missing.length ? 'cần xác minh thay đổi danh mục địa phương GPMB trước khi dùng trung bình' : '',
   ].filter(Boolean);
-  const scope = name + ': nguồn có ' + ids.size + '/' + required.size + ' địa phương';
+  const scope = name + ': ' + (missing.length===0 && outside.length===0 ? 'đủ phạm vi ('+ids.size+'/'+required.size+' địa phương)' : 'nguồn có '+ids.size+'/'+required.size+' địa phương');
+  const shortReason = [
+    missing.length ? 'thiếu '+missing.length+' địa phương' : '',
+    outside.length ? outside.length+' địa phương ngoài danh mục' : '',
+    duplicate ? 'có bản ghi trùng' : '',
+    groupsMismatch ? 'có địa bàn thiếu dòng dự án' : '',
+    missingRecords ? missingRecords+' '+recordLabel+' thiếu số liệu' : '',
+    invalid.length ? invalid.length+' '+recordLabel+' có số liệu không hợp lệ' : '',
+  ].filter(Boolean).join('; ') || 'chưa đủ điều kiện tính';
   return {ok, expectedCount:required.size, presentCount:ids.size, missingCount:missing.length,
-    message: scope + (ok ? ', đủ phạm vi và số liệu tính trung bình.' :
-      (details.length ? ' ('+details.join('; ')+')' : '') + '; không thực hiện so sánh với trung bình chung.')};
+    shortReason, missingRecordCount:missingRecords, invalidRecordCount:invalid.length,
+    message: scope + (ok ? ', đủ số liệu tính trung bình.' :
+      (details.length ? '; '+details.join('; ') : '') + '; không thực hiện so sánh với trung bình chung.')};
 }
 
 export function benchmarkCoverageIssue(ds: Dataset, fieldId: string, coverage: BenchmarkCoverage): QualityIssue {
   if (ds.sourceType === 'MANUAL') throw new Error('Nguồn nhập tay không có phạm vi benchmark');
   return {id:REPORT_BENCHMARK_COVERAGE_RULE+'_'+ds.id+'_'+fieldId,
-    ruleId:REPORT_BENCHMARK_COVERAGE_RULE,severity:'WARNING',status:'OPEN',
+    ruleId:REPORT_BENCHMARK_COVERAGE_RULE,severity:'INFO',status:'OPEN',
     datasetId:ds.id,sourceType:ds.sourceType,rowId:'ALL',sourceRow:0,
     localityId:'ALL',localityName:'Toàn bộ phạm vi báo cáo',fieldId,sourceCell:'',
-    observed:coverage.presentCount,expected:coverage.expectedCount,explanation:coverage.message};
+    observed:coverage.presentCount,expected:coverage.expectedCount,explanation:coverage.message,
+    benchmarkSummary:coverage.shortReason};
 }

@@ -1,6 +1,7 @@
 import { EvaluatedSessionReport, EvaluatedReportRow, EvaluatedReportCell } from '../core/calculationTrace';
 import { analyzeSourceCoverage } from '../core/coverage';
-import { Dataset, Locality, ReportSession } from '../core/types';
+import { Dataset, Locality, QualityIssue, ReportSession } from '../core/types';
+import { REPORT_BENCHMARK_COVERAGE_RULE } from '../core/benchmarkCoverage';
 import { escapeHtmlUi } from './cellInspector';
 import {
   getUncompletedProjectsForSession,
@@ -268,6 +269,29 @@ export function computeAutoLayoutMode(params: {
   };
 }
 
+/**
+ * Report-display limitation, not a failed import. Keep it OUTSIDE the A4
+ * viewport: the viewport is a horizontal flex container for the paper only.
+ */
+export function renderBenchmarkStatusHtml(issues: QualityIssue[]): string {
+  const notes = issues.filter(i=>i.ruleId===REPORT_BENCHMARK_COVERAGE_RULE);
+  if(!notes.length)return '';
+  const labels={REV:'Thu NSNN',DISB:'Giải ngân ĐTC',GPMB:'GPMB'};
+  const summary=[...new Set(notes.map(i=>labels[i.sourceType]+(i.benchmarkSummary?' — '+i.benchmarkSummary:'')))].join(' · ');
+  const details=[...new Set(notes.map(i=>i.explanation))];
+  return `<details class="report-comparison-note no-print">
+    <summary>
+      ${uiIcon('info',14)}
+      <span class="report-comparison-note-text"><strong>Chưa hiển thị trung bình chung:</strong> ${escapeHtmlUi(summary)}</span>
+      <span class="report-comparison-note-detail">Chi tiết ${uiIcon('chevron-down',12)}</span>
+    </summary>
+    <div class="report-comparison-note-body">
+      ${details.map(detail=>`<div>${escapeHtmlUi(detail)}</div>`).join('')}
+      <p>Đây là ghi chú về điều kiện so sánh của báo cáo, không phải thông báo nạp file thất bại. Số liệu riêng của các địa phương vẫn được hiển thị theo dữ liệu hiện có.</p>
+    </div>
+  </details>`;
+}
+
 export function renderA4DocumentStudioHtml(params: {
   evaluated: EvaluatedSessionReport;
   baselineLocalities: Locality[];
@@ -346,9 +370,7 @@ export function renderA4DocumentStudioHtml(params: {
 
   const scaleStyle = zoomScale !== 1 ? `transform: scale(${zoomScale}); transform-origin: top center;` : '';
 
-  const coverageNotices=[...new Set(evaluated.sessionIssues.filter(i=>i.ruleId==='REPORT_BENCHMARK_COVERAGE').map(i=>i.explanation))];
   return `<div class="a4-canvas-viewport">
-    ${coverageNotices.length?`<div class="coverage-summary-pills no-print" role="status">${coverageNotices.map(message=>`<div class="cov-pill">${escapeHtmlUi(message)}</div>`).join('')}</div>`:''}
     <div class="a4-canvas-canvas" style="${scaleStyle}">
       ${sheetsHtml}
     </div>

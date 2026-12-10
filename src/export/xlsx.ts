@@ -1167,7 +1167,7 @@ export function exportSessionReportToXlsxBytes(params: {
       {type:'s',value:issue.localityName,styleIndex:ST.TEXT_LEFT_MID},
       {type:'s',value:issue.sourceType,styleIndex:ST.PRIMARY_TEXT_CENTER},
       {type:'s',value:issue.fieldId,styleIndex:ST.TEXT_LEFT_MID},
-      {type:'s',value:'WARNING',styleIndex:ST.PRIMARY_TEXT_CENTER},
+      {type:'s',value:issue.severity,styleIndex:ST.PRIMARY_TEXT_CENTER},
       {type:'s',value:issue.ruleId==='REV_ANNUAL_BUDGET_MISMATCH'?(issue.sourceCells?.baseline||'')+' → '+(issue.sourceCells?.current||''):Object.entries(issue.sourceCells||{}).map(([role,addr])=>role+': '+addr).join('; '),styleIndex:ST.TEXT_LEFT_MID},
       {type:'s',value:issue.explanation,styleIndex:ST.TEXT_LEFT_MID},
       {type:'s',value:datasets[issue.sourceType]?.asOfDate||'',styleIndex:ST.PRIMARY_TEXT_CENTER},

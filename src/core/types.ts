@@ -248,6 +248,8 @@ export interface QualityIssue {
   delta?: string | number | null;
   threshold?: string | number | null;
   explanation: string;
+  /** Presentation-only report note; raw source-quality issues remain separate. */
+  benchmarkSummary?: string;
   acknowledgedAt?: string;
 }
 

@@ -39,7 +39,8 @@ import { collectRevSourceRateIssues } from '../core/revSourceRates';
 import { REFERENCE_SHA } from '../core/sourceValidation';
 import { filterWarningsForSession } from '../core/warnings';
 import { searchLocalities } from '../core/localities';
-import { renderA4DocumentStudioHtml, computeAutoLayoutMode } from '../ui/reportStudio';
+import { renderA4DocumentStudioHtml, computeAutoLayoutMode, renderBenchmarkStatusHtml } from '../ui/reportStudio';
+import { REPORT_BENCHMARK_COVERAGE_RULE } from '../core/benchmarkCoverage';
 import {
   renderTraceInspectorHtml,
   renderCellTracePopoverHtml,
@@ -1489,7 +1490,7 @@ export class KtxhOfflineApp {
       indicatorCount: evaluatedReport.rows.length,
     });
     const currentLayoutPref = activeSession.settings.tableLayoutMode || 'AUTO';
-    const warnCount = evaluatedReport.sessionIssues.length;
+    const warnCount = evaluatedReport.sessionIssues.filter(i=>i.ruleId!==REPORT_BENCHMARK_COVERAGE_RULE).length;
 
     const toolbarHtml = `<div class="studio-canvas-toolbar no-print">
       <div class="toolbar-left">
@@ -1538,6 +1539,7 @@ export class KtxhOfflineApp {
 
     return `<div class="studio-document-container">
       ${toolbarHtml}
+      ${renderBenchmarkStatusHtml(evaluatedReport.sessionIssues)}
       <div class="studio-canvas-scroll" id="studio-canvas-scroll">
         ${a4DocumentHtml}
       </div>
@@ -1576,7 +1578,7 @@ export class KtxhOfflineApp {
         }" data-open-panel-mode="TRACE">Truy vết ô</button>
         <button type="button" class="context-tab-btn ${
           mode === 'WARNINGS' ? 'active' : ''
-        }" data-open-panel-mode="WARNINGS">Cảnh báo (${evaluatedReport?.sessionIssues.length ?? 0})</button>
+        }" data-open-panel-mode="WARNINGS">Cảnh báo (${evaluatedReport?.sessionIssues.filter(i=>i.ruleId!==REPORT_BENCHMARK_COVERAGE_RULE).length ?? 0})</button>
       </div>
       <div class="context-panel-body">
         ${panelContent}
@@ -1591,7 +1593,7 @@ export class KtxhOfflineApp {
   ): string {
     const sessionWarnList = evaluatedReport
       ? filterWarningsForSession(
-          evaluatedReport.sessionIssues,
+          evaluatedReport.sessionIssues.filter(i=>i.ruleId!==REPORT_BENCHMARK_COVERAGE_RULE),
           activeSession?.selectedLocalityIds || []
         )
       : [];
@@ -1607,6 +1609,7 @@ export class KtxhOfflineApp {
           ${uiIcon('shield-check', 12)} Kiểm toán nguồn
         </button>
       </div>
+      ${renderBenchmarkStatusHtml(evaluatedReport?.sessionIssues || [])}
       <h4>Cảnh báo các xã đang chọn (${sessionWarnList.length})</h4>
       <div class="warnings-scroll-list">
         ${

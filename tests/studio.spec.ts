@@ -45,6 +45,7 @@ import {
   horizontalFit,
   horizontalPageCapacity,
   renderA4DocumentStudioHtml,
+  renderBenchmarkStatusHtml,
   formatReportCellValue,
   renderReportCellValueHtml,
   renderUncompletedProjectsTableHtml,
@@ -524,7 +525,10 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     expect(evaluated.benchmarks.disbRateBenchmark?.trace.quality.coverageRatio).toBe('12/114');
     expect(evaluated.benchmarks.disbRateBenchmark?.trace.quality.status).toBe('INCOMPARABLE_SCOPE');
     const args={evaluated,baselineLocalities:effective,datasets:resolveSessionDatasets(ws,session)};
-    expect(renderA4DocumentStudioHtml(args)).toContain('12/114 địa phương');
+    expect(renderBenchmarkStatusHtml(evaluated.sessionIssues)).toContain('12/114 địa phương');
+    const preview=renderA4DocumentStudioHtml(args);
+    expect(preview).not.toContain('report-comparison-note');
+    expect(preview).toMatch(/class="a4-canvas-viewport">\s*<div class="a4-canvas-canvas"/);
     expect(generatePrintableReportHtml({...args,includeAppendix:false})).not.toContain('Tỷ lệ giải ngân trung bình');
     const output=unzipSync(exportSessionReportToXlsxBytes(args));
     expect(strFromU8(output['xl/worksheets/sheet1.xml'])).not.toContain('Tỷ lệ giải ngân trung bình');
@@ -758,8 +762,26 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     expect(reportBenchmarkCoverage(duplicate,['adjusted_total_plan']).ok).toBe(false);
     const bad:Dataset=JSON.parse(JSON.stringify(complete));
     bad.records[0].metrics.gpmb_recorded_area.state='MISSING';bad.records[0].metrics.gpmb_recorded_area.normalizedDecimal=null;
-    expect(reportBenchmarkCoverage(bad,['gpmb_declared_area','gpmb_recorded_area']).ok).toBe(false);
-    expect(evaluate(disbDataset,revDataset,bad).benchmarks.gpmbRateBenchmark?.exactPercent).toBeNull();
+    const missingGate=reportBenchmarkCoverage(bad,['gpmb_declared_area','gpmb_recorded_area']);
+    expect(missingGate.ok).toBe(false);
+    expect(missingGate.shortReason).toBe('1 dòng dự án thiếu số liệu');
+    expect(missingGate.missingRecordCount).toBe(1);
+    expect(missingGate.invalidRecordCount).toBe(0);
+    const missingReport=evaluate(disbDataset,revDataset,bad);
+    expect(missingReport.benchmarks.gpmbRateBenchmark?.exactPercent).toBeNull();
+    const note=renderBenchmarkStatusHtml(missingReport.sessionIssues);
+    expect(note).toContain('Chưa hiển thị trung bình chung:');
+    expect(note).toContain('GPMB — 1 dòng dự án thiếu số liệu');
+    expect(note).toContain('đủ phạm vi (108/108 địa phương)');
+    expect(note).toContain('không phải thông báo nạp file thất bại');
+    expect(missingReport.sessionIssues.find(i=>i.ruleId==='REPORT_BENCHMARK_COVERAGE'&&i.sourceType==='GPMB')?.severity).toBe('INFO');
+    expect(renderA4DocumentStudioHtml({evaluated:missingReport,baselineLocalities,datasets:{DISB:disbDataset,REV:revDataset,GPMB:bad}})).not.toContain('report-comparison-note');
+    bad.records[0].metrics.gpmb_recorded_area.state='FORMULA_ERROR';
+    const invalidGate=reportBenchmarkCoverage(bad,['gpmb_declared_area','gpmb_recorded_area']);
+    expect(invalidGate.shortReason).toBe('1 dòng dự án có số liệu không hợp lệ');
+    expect(invalidGate.invalidRecordCount).toBe(1);
+    expect(invalidGate.missingRecordCount).toBe(0);
+    expect(renderBenchmarkStatusHtml([])).toBe('');
     bad.records[0].metrics.gpmb_recorded_area.state='ZERO';bad.records[0].metrics.gpmb_recorded_area.normalizedDecimal='0';
     expect(reportBenchmarkCoverage(bad,['gpmb_declared_area','gpmb_recorded_area']).ok).toBe(true);
     expect(evaluate(disbDataset,revDataset,complete).benchmarks.gpmbRateBenchmark?.exactPercent).not.toBeNull();
