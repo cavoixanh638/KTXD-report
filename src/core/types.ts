@@ -248,6 +248,8 @@ export interface QualityIssue {
   delta?: string | number | null;
   threshold?: string | number | null;
   explanation: string;
+  /** Presentation-only report note; raw source-quality issues remain separate. */
+  benchmarkSummary?: string;
   acknowledgedAt?: string;
 }
 
@@ -271,9 +273,45 @@ export interface IdentityCheckResult {
   trace: CalculationTrace;
 }
 
+export interface SourceMappingColumn {
+  field: string;
+  column: string;
+  header: string;
+  unit: string;
+}
+export interface SourceValidationCheck {
+  code: string;
+  label: string;
+  checked: number;
+  failed: number;
+  severity: 'INFO' | 'WARNING' | 'REVIEW';
+  detail: string;
+  examples?: string[];
+}
+export interface SourceValidation {
+  version: 'SCHEMA_GUARD_V1';
+  workbookSha256: string;
+  sheet: string;
+  schemaSignature: string;
+  headerRows: number[];
+  columnCount: number;
+  headerColumnCount: number;
+  columns: SourceMappingColumn[];
+  status: 'VERIFIED' | 'NEEDS_REVIEW';
+  checks: SourceValidationCheck[];
+  checkedAt: string;
+  reviewedAt?: string;
+  reviewReason?: string;
+  historicalDatasetId?: string;
+  historicalDate?: string;
+  previousColumnCount?: number;
+  changedColumns?: Array<{field:string; before:string; after:string}>;
+}
+
 export interface Dataset {
   id: string;
   sourceType: 'REV' | 'DISB' | 'GPMB' | 'MANUAL';
+  revBudgetDecision?: string;
   sourceFilename: string;
   sourceHash: string;
   workbookSha256: string;
@@ -285,6 +323,9 @@ export interface Dataset {
   manualSelectionReason?: string;
   mappingVersion: string;
   calculationPolicyVersion: string;
+  sourceValidation?: SourceValidation;
+  /** Real workbook addresses for an independently resolved DISB layout. */
+  disbLayout?: DisbResolvedLayout;
   unitCount: number;
   projectRowCount?: number;
   asOfDate: string; // YYYY-MM-DD
@@ -304,7 +345,7 @@ export interface Dataset {
   summaryRecord?: SourceRecord;
   citySummaryRecord?: SourceRecord;
   unplannedDisbursementRecord?: SourceRecord;
-  localityGroupSummaries?: Record<string, { row: number; rawM: string | number | null; formulaM?: string }>;
+  localityGroupSummaries?: Record<string, { row: number; rawM: string | number | null; formulaM?: string; columnM?:string }>;
   issues: QualityIssue[];
   identityChecks?: IdentityCheckResult[];
   allSheetsMeta: Array<{ index: number; name: string; state: 'visible' | 'hidden' | 'veryHidden' }>;
@@ -377,6 +418,10 @@ export interface ReportSession {
     DISB?: string;
     GPMB?: string;
   };
+  /** Fixed 22/11/2026 initial annual plan source; independent of current DISB. */
+  disbInitialPlan24DatasetId?: string;
+  /** Exact 30/11/2026 revenue comparison source; legacy key retained, never used for current budget. */
+  revAnnualBudgetDatasetId?: string;
   allowEmptySources?: boolean;
   benchmarkBindings: Record<string, BenchmarkConfig>;
   comparisonRules: ComparisonRuleConfig;
@@ -454,6 +499,8 @@ export interface ReportSession {
       deadline?: string;
       isHidden?: boolean;
     }>;
+    showRevRealizedRow?: boolean;
+    revRealizedRowCustomLabel?: string;
     showRevBenchmarkRow?: boolean;
     revBenchmarkRowCustomLabel?: string;
   };
@@ -487,7 +534,23 @@ export interface Workspace {
 export type DisbSchemaFingerprint =
   | 'DISB_V1'
   | 'DISB_PHAN_CAP_XA_V1'
-  | 'DISB_PHAN_CAP_XA_V2';
+  | 'DISB_PHAN_CAP_XA_V2'
+  | 'DISB_TOTAL_LOCALITY_V2'
+  | 'DISB_TOTAL_LOCALITY_V3'
+  | 'DISB_TOTAL_SINGLE_PLAN';
+
+export interface DisbResolvedLayout {
+  fingerprint: DisbSchemaFingerprint;
+  /** Canonical profile role (A, B, C...) -> actual workbook column. */
+  columns: Record<string,string>;
+  headerRows: number[];
+  dataRows: number[];
+  summaryRow: number;
+  citySummaryRow?: number;
+  unplannedRow?: number;
+  titleCell: string;
+  actualHeaderCell?:string;
+}
 
 export interface DisbIdentityEqDef {
   eq: IdentityCheckResult['equation'];
@@ -582,6 +645,139 @@ export const DISB_SCHEMA_PROFILES: Record<DisbSchemaFingerprint, DisbSchemaProfi
           { col: 'N', field: 'disbursed_other' },
         ],
       },
+    ],
+  },
+  // Compact locality-only sheet: initial/adjusted/paid totals, two component
+  // columns each, rate before/after adjustment, and official note. No city
+  // summary row or L/M/N construction/GPMB breakdown exists in this schema.
+  DISB_TOTAL_LOCALITY_V2: {
+    fingerprint: 'DISB_TOTAL_LOCALITY_V2',
+    isPhanCapXa: false,
+    hasInitialPlan: true,
+    mappingVersion: 'DISB_TOTAL_LOCALITY_HEADERS_V2',
+    rowStart: 8,
+    defaultRowEnd: 121,
+    summaryRow: 0,
+    hasCitySummary: false,
+    hasUnplannedRow: false,
+    planCol: 'F',
+    disbCol: 'I',
+    rateCol: 'M',
+    noteCol: 'N',
+    markerCol: null,
+    colMap: {
+      C: 'initial_total_plan',
+      D: 'initial_city_component',
+      E: 'initial_local_component',
+      F: 'adjusted_total_plan',
+      G: 'adjusted_city_component',
+      H: 'adjusted_local_component',
+      I: 'disbursed_total',
+      J: 'disbursed_city_component',
+      K: 'disbursed_local_component',
+      M: 'source_disbursed_rate',
+    },
+    componentCols: [
+      { field: 'adjusted_city_component', col: 'G' },
+      { field: 'disbursed_city_component', col: 'J' },
+    ],
+    eqDefs: [
+      {
+        eq: 'C=D+E',
+        totalField: 'initial_total_plan',
+        totalCol: 'C',
+        compCols: [{ col: 'D', field: 'initial_city_component' }, { col: 'E', field: 'initial_local_component' }],
+      },
+      {
+        eq: 'F=G+H',
+        totalField: 'adjusted_total_plan',
+        totalCol: 'F',
+        compCols: [{ col: 'G', field: 'adjusted_city_component' }, { col: 'H', field: 'adjusted_local_component' }],
+      },
+      {
+        eq: 'I=J+K',
+        totalField: 'disbursed_total',
+        totalCol: 'I',
+        compCols: [{ col: 'J', field: 'disbursed_city_component' }, { col: 'K', field: 'disbursed_local_component' }],
+      },
+    ],
+  },
+  // 30/11/2026: C is before the adjustment period, not the start-of-year plan.
+  // L is actual/current plan; M is a separately reported exclusion scenario.
+  DISB_TOTAL_LOCALITY_V3: {
+    fingerprint: 'DISB_TOTAL_LOCALITY_V3',
+    isPhanCapXa: false,
+    hasInitialPlan: false,
+    mappingVersion: 'DISB_TOTAL_LOCALITY_HEADERS_V3',
+    rowStart: 8,
+    defaultRowEnd: 121,
+    summaryRow: 0,
+    hasCitySummary: false,
+    hasUnplannedRow: false,
+    planCol: 'F',
+    disbCol: 'I',
+    rateCol: 'L',
+    noteCol: 'N',
+    markerCol: null,
+    colMap: {
+      C: 'pre_adjustment_total_plan',
+      D: 'pre_adjustment_city_component',
+      E: 'pre_adjustment_local_component',
+      F: 'adjusted_total_plan',
+      G: 'adjusted_city_component',
+      H: 'adjusted_local_component',
+      I: 'disbursed_total',
+      J: 'disbursed_city_component',
+      K: 'disbursed_local_component',
+      L: 'source_disbursed_rate',
+      M: 'source_disbursed_rate_excluding_objective',
+    },
+    componentCols: [
+      { field: 'adjusted_city_component', col: 'G' },
+      { field: 'disbursed_city_component', col: 'J' },
+    ],
+    eqDefs: [
+      {
+        eq: 'C=D+E',
+        totalField: 'pre_adjustment_total_plan',
+        totalCol: 'C',
+        compCols: [{ col: 'D', field: 'pre_adjustment_city_component' }, { col: 'E', field: 'pre_adjustment_local_component' }],
+      },
+      {
+        eq: 'F=G+H',
+        totalField: 'adjusted_total_plan',
+        totalCol: 'F',
+        compCols: [{ col: 'G', field: 'adjusted_city_component' }, { col: 'H', field: 'adjusted_local_component' }],
+      },
+      {
+        eq: 'I=J+K',
+        totalField: 'disbursed_total',
+        totalCol: 'I',
+        compCols: [{ col: 'J', field: 'disbursed_city_component' }, { col: 'K', field: 'disbursed_local_component' }],
+      },
+    ],
+  },
+  // One ordinary annual/current total-plan group, with no separate original
+  // assignment; child details/rate/note are optional and mapped by semantics.
+  DISB_TOTAL_SINGLE_PLAN: {
+    fingerprint:'DISB_TOTAL_SINGLE_PLAN',isPhanCapXa:false,hasInitialPlan:false,
+    mappingVersion:'DISB_TOTAL_SINGLE_PLAN',rowStart:8,defaultRowEnd:121,
+    summaryRow:0,hasCitySummary:false,hasUnplannedRow:false,
+    planCol:'C',disbCol:'I',rateCol:'O',noteCol:'P',markerCol:null,
+    colMap:{
+      C:'adjusted_total_plan',D:'adjusted_city_component',E:'adjusted_local_component',
+      F:'plan_land_use_fee',G:'plan_targeted_support',H:'plan_revenue_increase',
+      I:'disbursed_total',J:'disbursed_city_component',K:'disbursed_local_component',
+      L:'disbursed_land_use_fee',M:'disbursed_targeted_support',N:'disbursed_revenue_increase',
+      O:'source_disbursed_rate',
+    },
+    componentCols:[
+      {field:'adjusted_city_component',col:'D'},{field:'adjusted_local_component',col:'E'},
+      {field:'disbursed_city_component',col:'J'},{field:'disbursed_local_component',col:'K'},
+    ],
+    eqDefs:[
+      {eq:'C=D+E',totalField:'adjusted_total_plan',totalCol:'C',compCols:[{col:'D',field:'adjusted_city_component'},{col:'E',field:'adjusted_local_component'}]},
+      {eq:'I=J+K',totalField:'disbursed_total',totalCol:'I',compCols:[{col:'J',field:'disbursed_city_component'},{col:'K',field:'disbursed_local_component'}]},
     ],
   },
   DISB_PHAN_CAP_XA_V1: {
@@ -716,6 +912,9 @@ export const DISB_SCHEMA_PROFILES: Record<DisbSchemaFingerprint, DisbSchemaProfi
 
 /** Returns schema metadata for a DISB workbook variant (defaults to DISB_V1). */
 export function getDisbSchemaProfile(schemaFingerprint?: string): DisbSchemaProfile {
+  if (schemaFingerprint === 'DISB_TOTAL_SINGLE_PLAN') return DISB_SCHEMA_PROFILES.DISB_TOTAL_SINGLE_PLAN;
+  if (schemaFingerprint === 'DISB_TOTAL_LOCALITY_V3') return DISB_SCHEMA_PROFILES.DISB_TOTAL_LOCALITY_V3;
+  if (schemaFingerprint === 'DISB_TOTAL_LOCALITY_V2') return DISB_SCHEMA_PROFILES.DISB_TOTAL_LOCALITY_V2;
   if (schemaFingerprint === 'DISB_PHAN_CAP_XA_V1') return DISB_SCHEMA_PROFILES.DISB_PHAN_CAP_XA_V1;
   if (schemaFingerprint === 'DISB_PHAN_CAP_XA_V2') return DISB_SCHEMA_PROFILES.DISB_PHAN_CAP_XA_V2;
   return DISB_SCHEMA_PROFILES.DISB_V1;
@@ -725,4 +924,43 @@ export function getDisbSchemaProfile(schemaFingerprint?: string): DisbSchemaProf
 export function formatDisbRange(col: string, profile: DisbSchemaProfile, count = 114): string {
   const endRow = profile.rowStart + Math.max(count, 1) - 1;
   return `${col}${profile.rowStart}:${col}${endRow}`;
+}
+
+/** Keep field IDs and equation IDs stable, but expose actual source addresses. */
+export function remapDisbProfile(layout:DisbResolvedLayout):DisbSchemaProfile {
+  const base=getDisbSchemaProfile(layout.fingerprint);
+  const flexible=layout.fingerprint==='DISB_TOTAL_SINGLE_PLAN';
+  const col=(c:string)=>layout.columns[c]||(flexible?'':c);
+  return {
+    ...base,
+    rowStart:layout.dataRows[0]??base.rowStart,
+    defaultRowEnd:layout.dataRows[layout.dataRows.length-1]??base.defaultRowEnd,
+    summaryRow:layout.summaryRow,
+    hasCitySummary:layout.citySummaryRow!==undefined,
+    hasUnplannedRow:layout.unplannedRow!==undefined,
+    planCol:col(base.planCol),disbCol:col(base.disbCol),rateCol:col(base.rateCol),
+    noteCol:col(base.noteCol),markerCol:base.markerCol?layout.columns[base.markerCol]||null:null,
+    colMap:Object.fromEntries(Object.entries(base.colMap).filter(([c])=>!!col(c)).map(([c,field])=>[col(c),field])),
+    componentCols:base.componentCols.filter(c=>!!col(c.col)).map(c=>({...c,col:col(c.col)})),
+    eqDefs:base.eqDefs.filter(e=>!!col(e.totalCol)&&e.compCols.every(c=>!!col(c.col))).map(e=>({...e,totalCol:col(e.totalCol),compCols:e.compCols.map(c=>({...c,col:col(c.col)}))})),
+  };
+}
+/** A deliberately limited single-plan appendix is not the citywide universe. */
+export function isDisbLimitedSource(ds?:Dataset):boolean {
+  return !!ds&&ds.sourceType==='DISB'&&ds.schemaFingerprint==='DISB_TOTAL_SINGLE_PLAN'&&ds.unitCount<114;
+}
+export function getDisbDatasetProfile(ds:Dataset):DisbSchemaProfile {
+  return ds.disbLayout?remapDisbProfile(ds.disbLayout):getDisbSchemaProfile(ds.schemaFingerprint);
+}
+/** Use exact records, not an invented continuous range when rows are sparse. */
+export function formatDisbDatasetRange(ds:Dataset,field:string):string {
+  const refs=ds.records.map(r=>r.metrics[field]).filter((m):m is MetricCellValue=>!!m);
+  if(!refs.length)return '(không có dòng nguồn)';
+  const col=refs[0].sourceColumn;
+  const rows=[...new Set(refs.map(m=>m.sourceRow))].sort((a,b)=>a-b);
+  if(refs.some(m=>m.sourceColumn!==col))return refs.map(m=>m.provenance.cell).join(', ');
+  const ranges:string[]=[];
+  for(let i=0;i<rows.length;){let j=i;while(j+1<rows.length&&rows[j+1]===rows[j]+1)j++;
+    ranges.push(col+rows[i]+(j===i?'':':'+col+rows[j]));i=j+1;}
+  return ranges.join(', ');
 }

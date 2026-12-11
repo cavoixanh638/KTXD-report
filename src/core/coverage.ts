@@ -1,7 +1,7 @@
 import {
   CoverageDetail,
   Dataset,
-  getDisbSchemaProfile,
+  getDisbDatasetProfile,
   Locality,
 } from './types';
 
@@ -55,7 +55,7 @@ export function analyzeSourceCoverage(
     }
 
     const fieldMissingDetails: CoverageDetail[] = [];
-    const compCols = getDisbSchemaProfile(disb.schemaFingerprint).componentCols;
+    const compCols = getDisbDatasetProfile(disb).componentCols;
     for (const rec of disb.records) {
       for (const { field, col } of compCols) {
         const cell = rec.metrics[field];

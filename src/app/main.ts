@@ -1,7 +1,8 @@
 import {
   createEmptyWorkspace,
   registerDatasetInWorkspace,
-  confirmDatasetAsOfDate,
+  pinInitialPlan24,
+  applyLatestSources,
   createReportSession,
   cloneReportSession,
   renameReportSession,
@@ -31,9 +32,15 @@ import {
   computeBenchmarkRatio,
 } from '../core/calculationTrace';
 import { analyzeSourceCoverage } from '../core/coverage';
+import { chooseLatestSources, hasTrustedSourceDate, disbScope, LatestSourcePlan, requiresInitialPlan24, initialPlan24Problem, initialPlan24Value } from '../core/latestSources';
+import { assessSourceHistory, confirmSourceValidation, sourceMappingProblem, sourceFieldLabel } from '../core/sourceValidation';
+import { compareRevAnnualBudgets, REV_COMPARE_SHA, revBudgetComparisonRequired } from '../core/revAnnualBudget';
+import { collectRevSourceRateIssues } from '../core/revSourceRates';
+import { REFERENCE_SHA } from '../core/sourceValidation';
 import { filterWarningsForSession } from '../core/warnings';
 import { searchLocalities } from '../core/localities';
-import { renderA4DocumentStudioHtml, computeAutoLayoutMode } from '../ui/reportStudio';
+import { renderA4DocumentStudioHtml, computeAutoLayoutMode, renderBenchmarkStatusHtml } from '../ui/reportStudio';
+import { REPORT_BENCHMARK_COVERAGE_RULE } from '../core/benchmarkCoverage';
 import {
   renderTraceInspectorHtml,
   renderCellTracePopoverHtml,
@@ -56,9 +63,12 @@ import {
   Dataset,
   Locality,
   getDisbSchemaProfile,
+  isDisbLimitedSource,
 } from '../core/types';
 import {
   formatRevBenchmarkRowLabel,
+  formatRevRealizedRowLabel,
+  reportMainStt,
   TEMPLATE_14_ROWS_DEFAULT,
 } from '../core/indicators';
 import {
@@ -71,6 +81,7 @@ declare global {
     __EMBEDDED_REFERENCE_FIXTURES__?: {
       DISB_B64: string;
       REV_B64: string;
+      REV_COMPARE_30_B64?:string;
       GPMB_B64: string;
     };
     __KTXH_APP__?: KtxhOfflineApp;
@@ -107,8 +118,9 @@ export class KtxhOfflineApp {
 
   // Modals
   public showNewSessionModal = false;
+  private latestSourcesPreview: { sessionId: string; plan: LatestSourcePlan } | null = null;
   public newSessionNameDraft = 'Báo cáo KTXH phiên mới';
-  public newSessionSourceMode: 'CURRENT' | 'EMBEDDED' | 'EMPTY' = 'CURRENT';
+  public newSessionSourceMode: 'CURRENT' | 'LATEST' | 'EMPTY' = 'CURRENT';
   public showRenameSessionModal = false;
   public renameSessionNameDraft = '';
   public showCoverageModal = false;
@@ -190,12 +202,13 @@ export class KtxhOfflineApp {
       this.showNewSessionModal ||
       this.showRenameSessionModal ||
       this.showCoverageModal ||
-      this.showIndicatorsModal
+      this.showIndicatorsModal || this.latestSourcesPreview
     ) {
       this.showNewSessionModal = false;
       this.showRenameSessionModal = false;
       this.showCoverageModal = false;
       this.showIndicatorsModal = false;
+      this.latestSourcesPreview = null;
       this.render();
       return true;
     }
@@ -278,11 +291,13 @@ export class KtxhOfflineApp {
     sanitizeWorkspace(this.workspace);
     const hasDisb = this.workspace.datasets.some((d) => d.sourceType === 'DISB');
     const hasRev = this.workspace.datasets.some((d) => d.sourceType === 'REV');
+    const hasRevAnnualReference = this.workspace.datasets.some(d=>d.sourceType==='REV'&&d.workbookSha256===REFERENCE_SHA.REV&&d.asOfDate?.slice(0,4)==='2026'&&hasTrustedSourceDate(d)&&!sourceMappingProblem(d));
+    const hasComparison=this.workspace.datasets.some(d=>d.workbookSha256===REV_COMPARE_SHA&&d.mappingVersion==='REV_HEADER_SEMANTIC_V4'&&!sourceMappingProblem(d));
     const hasGpmb = this.workspace.datasets.some((d) => d.sourceType === 'GPMB');
     const needsLocalities = this.workspace.localities.length === 0;
 
     if (
-      (!hasDisb || !hasRev || !hasGpmb || needsLocalities) &&
+      (!hasDisb || !hasRev || !hasRevAnnualReference || !hasComparison || !hasGpmb || needsLocalities) &&
       typeof window !== 'undefined' &&
       window.__EMBEDDED_REFERENCE_FIXTURES__
     ) {
@@ -301,7 +316,7 @@ export class KtxhOfflineApp {
         }
       }
 
-      if (!hasRev) {
+      if (!hasRev || !hasRevAnnualReference) {
         const revBytes = base64ToUint8Array(fixtures.REV_B64);
         const { dataset: revDs } = importRevenueWorkbook(
           revBytes,
@@ -314,6 +329,12 @@ export class KtxhOfflineApp {
         registerDatasetInWorkspace(this.workspace, revDs);
       }
 
+      // Exact archived 30/11 workbook also reparses an old cached GUARD1 dataset
+      // under V4 without changing the source ID or valid session bindings.
+      if(!hasComparison&&fixtures.REV_COMPARE_30_B64){
+        const {dataset:comparison}=importRevenueWorkbook(base64ToUint8Array(fixtures.REV_COMPARE_30_B64),'Bc thu xa den 30.11-bc..xlsx');
+        if(comparison.workbookSha256===REV_COMPARE_SHA&&comparison.asOfDate==='2026-11-30'&&!sourceMappingProblem(comparison))registerDatasetInWorkspace(this.workspace,comparison);
+      }
       if (!hasGpmb) {
         const gpmbBytes = base64ToUint8Array(fixtures.GPMB_B64);
         const { dataset: gpmbDs } = importGpmbWorkbook(
@@ -465,7 +486,8 @@ export class KtxhOfflineApp {
    */
   private async importSelectedFiles(
     fileList: FileList | File[],
-    expectedSourceType?: 'DISB' | 'REV' | 'GPMB'
+    expectedSourceType?: 'DISB' | 'REV' | 'GPMB',
+    initialPlan24=false
   ): Promise<void> {
     const entries = await Promise.all(
       Array.from(fileList).map(async (f) => ({
@@ -474,14 +496,33 @@ export class KtxhOfflineApp {
       }))
     );
     for (const entry of entries) {
-      this.handleWorkbookBytesUpload(entry.bytes, entry.name, expectedSourceType);
+      this.handleWorkbookBytesUpload(entry.bytes, entry.name, expectedSourceType, initialPlan24);
     }
+  }
+
+  private reviewImportedSource(dataset:Dataset):boolean {
+    const existing=this.workspace.datasets.find(d=>d.id===dataset.id&&!sourceMappingProblem(d)&&d.sourceValidation?.schemaSignature===dataset.sourceValidation?.schemaSignature);
+    if(existing)return true;
+    assessSourceHistory(dataset,this.workspace);
+    return this.confirmPendingSource(dataset);
+  }
+  private confirmPendingSource(dataset:Dataset):boolean {
+    const v=dataset.sourceValidation;
+    if(!v)return false;
+    if(v.status==='VERIFIED')return true;
+    const review=v.checks.filter(c=>c.severity==='REVIEW');
+    const prior=new Map((v.changedColumns||[]).map(c=>[c.field,c.before]));
+    const fields=v.columns.map(c=>sourceFieldLabel(c.field)+': '+(prior.has(c.field)?prior.get(c.field)+' → ':'')+c.column+' | '+c.header+' | '+c.unit);
+    const message=['CẦN XÁC MINH NGUỒN: '+dataset.sourceFilename,'Đã kiểm tra tiêu đề; có bất thường cần đối chiếu Excel gốc.',...review.map(c=>c.label+': '+c.detail+(c.examples?.length?'\n'+c.examples.slice(0,3).join('\n'):'')),'Ánh xạ cột (cột trước → cột mới nếu đổi):',...fields,'Chỉ chọn OK nếu đã kiểm tra đúng cột, đơn vị và số liệu. Hủy sẽ không phê duyệt nguồn.'].join('\n');
+    if(typeof window==='undefined'||!window.confirm(message))return false;
+    confirmSourceValidation(dataset,'Người dùng đã đối chiếu Excel gốc và xác nhận cảnh báo khi nhập.');return true;
   }
 
   public handleWorkbookBytesUpload(
     bytes: Uint8Array,
     filename: string,
-    expectedSourceType?: 'DISB' | 'REV' | 'GPMB'
+    expectedSourceType?: 'DISB' | 'REV' | 'GPMB',
+    initialPlan24=false
   ): void {
     const activeSession = this.getActiveSession();
     if (!activeSession) {
@@ -491,11 +532,21 @@ export class KtxhOfflineApp {
 
     try {
       const wb = parseWorkbookBytes(bytes, filename);
-      const visibleSheets = wb.sheets.filter((s) => s.state === 'visible');
-      for (const s of visibleSheets) {
-        const fp = detectSheetFingerprint(s);
+      const visibleSheets = wb.sheets.filter((s) => s.state === 'visible').map(sheet=>({sheet,fp:detectSheetFingerprint(sheet)}));
+      const sourceType=(fp:string)=>fp.startsWith('DISB_')?'DISB':fp==='REV_V1'?'REV':fp==='GPMB_V1'||fp==='GPMB_FLAT'?'GPMB':undefined;
+      const recognized=visibleSheets.filter(x=>sourceType(x.fp));
+      const kinds=new Set(recognized.map(x=>sourceType(x.fp)));
+      if(!expectedSourceType&&kinds.size>1){
+        this.setStatus('Tệp chứa nhiều loại nguồn hợp lệ. Hãy nhập tại ô nguồn cụ thể để tránh chọn nhầm sheet.','warning');return;
+      }
+      const matching=expectedSourceType?recognized.filter(x=>sourceType(x.fp)===expectedSourceType):recognized;
+      const candidates=matching.length?matching:recognized.length?recognized:visibleSheets;
+      for (const {fp} of candidates) {
         if (
           fp === 'DISB_V1' ||
+          fp === 'DISB_TOTAL_LOCALITY_V2' ||
+          fp === 'DISB_TOTAL_LOCALITY_V3' ||
+          fp === 'DISB_TOTAL_SINGLE_PLAN' ||
           fp === 'DISB_PHAN_CAP_XA_V1' ||
           fp === 'DISB_PHAN_CAP_XA_V2'
         ) {
@@ -506,17 +557,27 @@ export class KtxhOfflineApp {
             );
             return;
           }
-          const { dataset, localities } = importDisbursementWorkbook(bytes, filename);
-          registerDatasetInWorkspace(this.workspace, dataset, localities);
+          const { dataset: parsed, localities } = importDisbursementWorkbook(bytes, filename);
+          if(!this.reviewImportedSource(parsed)){this.setStatus('Chưa xác minh nguồn mới; giữ nguyên nguồn phiên hiện tại.','warning');return;}
+          if(initialPlan24){
+            const current=this.workspace.datasets.find(d=>d.id===activeSession.dataBindings.DISB);
+            const problem=current&&requiresInitialPlan24(current)?initialPlan24Problem(parsed,current):'Chưa gắn nguồn giải ngân hiện hành từ 30/11.';
+            if(problem){this.setStatus(problem+' Giữ nguyên nguồn hiện hành và mốc cũ.','warning');return;}
+            const dataset=registerDatasetInWorkspace(this.workspace,parsed,localities);
+            pinInitialPlan24(this.workspace,activeSession.id,dataset.id);
+            this.triggerAutosave();
+            this.setStatus('Đã ghim vốn giao đầu năm từ '+filename+' (22/11/2026); nguồn giải ngân hiện hành không thay đổi.','success');return;
+          }
+          const dataset = registerDatasetInWorkspace(this.workspace, parsed, localities);
           rebindSessionDataset(this.workspace, activeSession.id, 'DISB', dataset.id);
           this.triggerAutosave();
           this.setStatus(
             fp === 'DISB_PHAN_CAP_XA_V2'
-              ? `Đã cập nhật nguồn Giải ngân (Phân cấp xã · 15 cột) "${filename}" cho riêng phiên "${activeSession.name}" (${dataset.unitCount} ĐP, chốt ${formatVnDate(dataset.asOfDate)}).`
+              ? `Đã cập nhật nguồn Giải ngân (Phân cấp xã · có vốn đầu năm) "${filename}" cho riêng phiên "${activeSession.name}" (${dataset.unitCount} ĐP, chốt ${formatVnDate(dataset.asOfDate)}).`
               : fp === 'DISB_PHAN_CAP_XA_V1'
-              ? `Đã cập nhật nguồn Giải ngân (Phân cấp xã · 12 cột) "${filename}" cho riêng phiên "${activeSession.name}" (${dataset.unitCount} ĐP, chốt ${formatVnDate(dataset.asOfDate)}).`
-              : `Đã cập nhật nguồn Giải ngân "${filename}" cho riêng phiên "${activeSession.name}" (${dataset.unitCount} ĐP, chốt ${formatVnDate(dataset.asOfDate)}).`,
-            'success'
+              ? `Đã cập nhật nguồn Giải ngân (Phân cấp xã) "${filename}" cho riêng phiên "${activeSession.name}" (${dataset.unitCount} ĐP, chốt ${formatVnDate(dataset.asOfDate)}).`
+              : `Đã cập nhật nguồn Giải ngân "${filename}" cho riêng phiên "${activeSession.name}" (${dataset.unitCount} ĐP, chốt ${formatVnDate(dataset.asOfDate)}).`+(isDisbLimitedSource(dataset)?' Phụ lục '+dataset.unitCount+'/114 địa phương; tỷ lệ chung chỉ tính trên phạm vi có số liệu.':''),
+            hasTrustedSourceDate(dataset) && !isDisbLimitedSource(dataset) ? 'success' : 'warning'
           );
           return;
         }
@@ -528,13 +589,17 @@ export class KtxhOfflineApp {
             );
             return;
           }
-          const { dataset } = importRevenueWorkbook(bytes, filename);
-          registerDatasetInWorkspace(this.workspace, dataset);
+          const { dataset: parsed } = importRevenueWorkbook(bytes, filename);
+          if(!this.reviewImportedSource(parsed)){this.setStatus('Chưa xác minh nguồn mới; giữ nguyên nguồn phiên hiện tại.','warning');return;}
+          const dataset = registerDatasetInWorkspace(this.workspace, parsed);
           rebindSessionDataset(this.workspace, activeSession.id, 'REV', dataset.id);
           this.triggerAutosave();
+          const annualBudget=resolveSessionDatasets(this.workspace,activeSession).REV_ANNUAL_BUDGET;
+          const annualIssues=compareRevAnnualBudgets(dataset,annualBudget);
+          const rateIssues=collectRevSourceRateIssues(dataset);
           this.setStatus(
-            `Đã cập nhật nguồn Thu NSNN "${filename}" cho riêng phiên "${activeSession.name}" (${dataset.unitCount} ĐP, chốt ${formatVnDate(dataset.asOfDate) || 'chưa rõ'}).`,
-            dataset.asOfStatus === 'REQUIRES_USER_CONFIRMATION' ? 'warning' : 'success'
+            `Đã cập nhật nguồn Thu NSNN "${filename}" cho riêng phiên "${activeSession.name}" (${dataset.unitCount} ĐP, chốt ${formatVnDate(dataset.asOfDate) || 'chưa rõ'}).`+(annualIssues.length?' Cảnh báo: '+annualIssues.length+' chênh lệch/thiếu dự toán so 30/11; dùng dự toán mới. Xem Khối 1 và Cảnh báo.':'')+(rateIssues.length?' Cảnh báo tỷ lệ nguồn: '+rateIssues.length+' trường cần đối chiếu; không tự tính thay.':''),
+            dataset.asOfStatus === 'REQUIRES_USER_CONFIRMATION' || annualIssues.length || rateIssues.length ? 'warning' : 'success'
           );
           return;
         }
@@ -546,13 +611,14 @@ export class KtxhOfflineApp {
             );
             return;
           }
-          const { dataset } = importGpmbWorkbook(bytes, filename);
-          registerDatasetInWorkspace(this.workspace, dataset);
+          const { dataset: parsed } = importGpmbWorkbook(bytes, filename);
+          if(!this.reviewImportedSource(parsed)){this.setStatus('Chưa xác minh nguồn mới; giữ nguyên nguồn phiên hiện tại.','warning');return;}
+          const dataset = registerDatasetInWorkspace(this.workspace, parsed);
           rebindSessionDataset(this.workspace, activeSession.id, 'GPMB', dataset.id);
           this.triggerAutosave();
           this.setStatus(
             `Đã cập nhật nguồn GPMB (${fp === 'GPMB_FLAT' ? 'bảng phẳng' : 'phân nhóm'}) "${filename}" cho riêng phiên "${activeSession.name}" (${dataset.unitCount} địa bàn, ${dataset.projectRowCount} DA).`,
-            'success'
+            hasTrustedSourceDate(dataset) ? 'success' : 'warning'
           );
           return;
         }
@@ -577,7 +643,7 @@ export class KtxhOfflineApp {
     return this.workspace.sessions.find((s) => s.id === this.workspace.activeSessionId);
   }
 
-  public getLatestDatasetsMap(): { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset } {
+  public getLatestDatasetsMap(): { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset } {
     const activeSession = this.getActiveSession();
     if (activeSession) {
       return resolveSessionDatasets(this.workspace, activeSession);
@@ -591,14 +657,25 @@ export class KtxhOfflineApp {
 
   public getEffectiveBaselineLocalities(
     activeSession: ReportSession | undefined,
-    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset }
+    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset }
   ): Locality[] {
     return getSessionLocalitiesBaseline(this.workspace, activeSession, datasets);
   }
 
+  private legacyImportNeedsReview(datasets:{REV?:Dataset;DISB?:Dataset;GPMB?:Dataset}):string[] {
+    const warnings:string[]=[];
+    for(const ds of [datasets.REV,datasets.DISB,datasets.GPMB]){
+      if(!ds)continue;
+      const issue=sourceMappingProblem(ds);
+      if(issue)warnings.push(ds.sourceType+': '+issue);
+      else if(!hasTrustedSourceDate(ds))warnings.push(ds.sourceType+': cần xác nhận ngày chốt tại Khối 1.');
+    }
+    return warnings;
+  }
+
   private evaluateActiveContext(): {
     activeSession: ReportSession | undefined;
-    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset };
+    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset };
     effectiveLocalities: Locality[];
     hasAllThreeSources: boolean;
     evaluatedReport: EvaluatedSessionReport | null;
@@ -606,7 +683,7 @@ export class KtxhOfflineApp {
     const activeSession = this.getActiveSession();
     const datasets = this.getLatestDatasetsMap();
     const effectiveLocalities = this.getEffectiveBaselineLocalities(activeSession, datasets);
-    const hasAllThreeSources = Boolean(datasets.DISB && datasets.REV && datasets.GPMB);
+    const hasAllThreeSources = Boolean(datasets.DISB && datasets.REV && datasets.GPMB && !this.legacyImportNeedsReview(datasets).length);
     let evaluatedReport: EvaluatedSessionReport | null = null;
     if (activeSession && hasAllThreeSources) {
       evaluatedReport = evaluateSessionReport({
@@ -696,6 +773,7 @@ export class KtxhOfflineApp {
       ${projectModalHtml}
       ${nq11ModalHtml}
       ${newSessionModalHtml}
+      ${this.renderLatestSourcesModal()}
       ${renameSessionModalHtml}
       ${coverageModalHtml}
       ${indicatorsModalHtml}
@@ -857,7 +935,7 @@ export class KtxhOfflineApp {
 
   private renderCellPopoverHtml(
     evaluatedReport: EvaluatedSessionReport | null,
-    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset }
+    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset }
   ): string {
     if (!this.popoverCell || !evaluatedReport) return '';
     const trace = evaluatedReport.tracesById.get(this.popoverCell.traceId);
@@ -972,7 +1050,7 @@ export class KtxhOfflineApp {
 
   private renderLeftControlSidebar(
     activeSession: ReportSession | undefined,
-    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset },
+    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset },
     effectiveLocalities: Locality[]
   ): string {
     const collapsedCls = this.isSidebarCollapsed ? 'collapsed' : '';
@@ -1023,17 +1101,13 @@ export class KtxhOfflineApp {
         let metaHtml = '';
         if (!ds) {
           metaHtml = `<div class="session-source-empty">Phiên này chưa gắn tệp ${type}. Chọn tệp bên dưới để nạp riêng cho phiên.</div>`;
-        } else if (ds.asOfStatus === 'REQUIRES_USER_CONFIRMATION') {
+        } else if (!hasTrustedSourceDate(ds)) {
           metaHtml = `
             <div class="rev-date-warn-box">
               <span>Cần xác nhận ngày chốt:</span>
               <div class="rev-date-warn-controls">
-                <input type="date" id="input-confirm-rev-date" value="${
-                  formatIsoDate(ds.asOfDate) || '2026-10-19'
-                }" class="input-dataset-asof-date"/>
-                <button type="button" class="btn btn-xs btn-primary" id="btn-confirm-rev-date" data-dataset-id="${escapeHtmlUi(
-                  ds.id
-                )}">Xác nhận</button>
+                <input type="date" id="input-asof-date-${escapeHtmlUi(ds.id)}" value="" class="input-dataset-asof-date" aria-label="Ngày chốt ${type}"/>
+                <button type="button" class="btn btn-xs btn-primary btn-save-asof-date" data-dataset-id="${escapeHtmlUi(ds.id)}">Xác nhận</button>
               </div>
             </div>
           `;
@@ -1059,6 +1133,39 @@ export class KtxhOfflineApp {
           `;
         }
 
+        if(type==='DISB'&&isDisbLimitedSource(ds))metaHtml+='<div class="latest-source-warning">Phụ lục '+ds!.unitCount+'/114 địa phương. Tỷ lệ chung chỉ tính trên các địa phương có dữ liệu, không đại diện toàn thành phố. Các địa phương khác không có số liệu trong file này.</div>';
+        if(type==='DISB'&&ds&&requiresInitialPlan24(ds)){
+          const baseline=datasets.DISB_INITIAL_PLAN_24;
+          const available=baseline?ds.records.filter(r=>initialPlan24Value(baseline,r.localityId)).length:0;
+          metaHtml+=baseline
+            ? '<div class="muted-xs">Mốc vốn giao đầu năm cố định 22/11: '+escapeHtmlUi(baseline.sourceFilename)+' · '+available+'/'+ds.unitCount+' địa phương có số liệu đầu năm.</div>'+
+              (available<ds.unitCount?'<div class="latest-source-warning">Thiếu mốc đầu năm một số địa phương; không tính tăng/giảm cho các địa phương đó.</div>':'')
+            : '<div class="latest-source-warning">Chưa có mốc giao vốn đầu năm 22/11/2026 hợp lệ và cùng phạm vi (hoặc có nhiều phiên bản chưa chọn). Vẫn hiện kế hoạch cuối cùng; không dùng C tháng 11 hoặc file tháng 10 để suy diễn chênh lệch.</div>';
+          const eligible=this.workspace.datasets.filter(d=>!initialPlan24Problem(d,ds));
+          if(eligible.length)metaHtml+='<div class="session-source-picker-row"><select class="select-initial-plan-24" title="Chọn nguồn vốn đầu năm 22/11 riêng cho phiên"><option value="">-- Chọn mốc 22/11 --</option>'+
+            eligible.map(d=>'<option value="'+escapeHtmlUi(d.id)+'" '+(d.id===baseline?.id?'selected':'')+'>'+escapeHtmlUi(d.sourceFilename)+'</option>').join('')+'</select></div>';
+          metaHtml+='<label class="btn btn-xs btn-outline-primary btn-slot-upload">Nạp file mốc 22/11<input type="file" class="input-slot-xlsx" data-slot-type="DISB" data-initial-plan-24="true" accept=".xlsx,.csv" style="display:none"/></label>';
+        }
+        if(type==='REV'&&ds){
+          const annual=datasets.REV_ANNUAL_BUDGET;
+          const issues=compareRevAnnualBudgets(ds,annual);
+          const rateIssues=collectRevSourceRateIssues(ds);
+          metaHtml+=annual?'<div class="muted-xs">Mốc so sánh dự toán 30/11: '+escapeHtmlUi(annual.sourceFilename)+'. Dự toán và thực thu lấy nguồn hiện hành.</div>':revBudgetComparisonRequired(ds)?'<div class="latest-source-warning">Thiếu nguồn mốc 30/11; vẫn hiện dự toán mới, không tự tính chênh lệch.</div>':'';
+          if(ds.mappingVersion==='REV_HEADER_SEMANTIC_V3'&&ds.records.some(r=>!r.metrics.source_rate_total_y||!r.metrics.source_rate_land_y||!r.metrics.source_rate_nonland_y))metaHtml+='<div class="latest-source-warning">Nguồn đã nhập bằng bộ nhận diện cũ thiếu cột tỷ lệ. Nạp lại chính file Excel gốc để cập nhật ánh xạ V4, không phải xóa phiên.</div>';
+          if(issues.length)metaHtml+='<details class="latest-source-warning"><summary>'+issues.length+' chênh lệch/thiếu dự toán so 30/11 — dùng số mới</summary>'+issues.map(i=>'<div>'+escapeHtmlUi(i.explanation)+'</div>').join('')+'</details>';
+          if(rateIssues.length)metaHtml+='<details class="latest-source-warning"><summary>'+rateIssues.length+' tỷ lệ nguồn cần đối chiếu — giữ tỷ lệ nguồn</summary>'+rateIssues.map(i=>'<div>'+escapeHtmlUi(i.localityName+' · '+i.explanation)+'</div>').join('')+'</details>';
+        }
+        const validation=ds?.sourceValidation;
+        if(ds){
+          const problem=sourceMappingProblem(ds);
+          metaHtml+=problem?'<div class="latest-source-warning">'+escapeHtmlUi(problem)+'</div>'+
+            (validation?.status==='NEEDS_REVIEW'?'<button type="button" class="btn btn-xs btn-primary btn-review-pending-source" data-dataset-id="'+escapeHtmlUi(ds.id)+'">Đối chiếu &amp; xác nhận nguồn</button>':''):'';
+          metaHtml+=validation?
+            '<details class="source-validation-details"><summary>Kiểm tra cột: '+(validation.status==='NEEDS_REVIEW'?'Cần đối chiếu':validation.reviewedAt?'Đã đối chiếu':'Đã kiểm tra')+' · '+validation.columnCount+' cột có nội dung</summary>'+
+            (validation.historicalDate?'<div>Đối chiếu lịch sử '+escapeHtmlUi(validation.historicalDate)+'</div>':'')+
+            validation.checks.map(c=>'<div class="source-validation-check '+(c.severity==='INFO'?'':'latest-source-warning')+'"><strong>'+escapeHtmlUi(c.label)+'</strong>: '+escapeHtmlUi(c.detail)+'</div>').join('')+
+            '<div class="source-validation-columns">'+validation.columns.map(c=>'<div>'+escapeHtmlUi(c.column+' · '+sourceFieldLabel(c.field)+' · '+c.unit)+'</div>').join('')+'</div></details>':!problem?'<div class="muted-xs">Workbook tham chiếu đã kiểm tra SHA gốc.</div>':'';
+        }
         const cardTitleTip = ds
           ? `${ds.sourceFilename} · Sheet: ${ds.sourceSheet} · SHA: ${ds.workbookSha256}`
           : `Chưa gắn nguồn ${type}`;
@@ -1125,8 +1232,8 @@ export class KtxhOfflineApp {
               <button type="button" class="btn-link-subtle" id="btn-open-coverage-modal">
                 ${uiIcon('shield-check', 13)} Kiểm toán nguồn thiếu
               </button>
-              <button type="button" class="btn-link-subtle" id="btn-load-embedded-confirmed" title="Gắn 3 file Excel tham chiếu mặc định vào phiên hiện tại">
-                ${uiIcon('undo', 13)} Nạp 3 file mẫu
+              <button type="button" class="btn-link-subtle" id="btn-load-latest-sources" title="Chọn nguồn có ngày chốt mới nhất trong kho dữ liệu đã nhập">
+                ${uiIcon('undo', 13)} Nạp 3 file mới nhất
               </button>
             </div>
           </div>
@@ -1232,21 +1339,25 @@ export class KtxhOfflineApp {
               <div class="setting-group-heading">Bật / tắt dòng hiển thị</div>
 
               <label class="toggle-switch-row">
-                <span>Dòng Tỷ lệ thu NSNN chung (STT 2)</span>
+                <span>Kết quả thu NSNN lũy kế (STT 2)</span>
+                <input type="checkbox" id="setting-show-rev-realized-row" class="chk-live-setting" ${s.showRevRealizedRow ? 'checked' : ''} />
+              </label>
+              <label class="toggle-switch-row">
+                <span>Dòng Tỷ lệ thu NSNN trung bình (STT ${reportMainStt(activeSession,'2')})</span>
                 <input type="checkbox" id="setting-show-rev-benchmark-row" class="chk-live-setting" ${
                   s.showRevBenchmarkRow ? 'checked' : ''
                 } />
               </label>
 
               <label class="toggle-switch-row">
-                <span>So sánh KHV ĐTC đầu năm (Dòng 3)</span>
+                <span>So sánh KHV ĐTC đầu năm (Dòng ${reportMainStt(activeSession,'3')})</span>
                 <input type="checkbox" id="setting-show-disb-adjustment" class="chk-live-setting" ${
                   s.showDisbPlanAdjustmentComparison !== false ? 'checked' : ''
                 } />
               </label>
 
               <label class="toggle-switch-row">
-                <span>Dòng 8: Dự án GPMB chưa hoàn thành</span>
+                <span>Dòng ${reportMainStt(activeSession,'8')}: Dự án GPMB chưa hoàn thành</span>
                 <input type="checkbox" id="setting-show-uncompleted-summary" class="chk-live-setting" ${
                   s.showUncompletedSummaryRow !== false ? 'checked' : ''
                 } />
@@ -1260,7 +1371,7 @@ export class KtxhOfflineApp {
               </label>
 
               <label class="toggle-switch-row">
-                <span>Dòng 9: Dự án theo NQ 11</span>
+                <span>Dòng ${reportMainStt(activeSession,'9')}: Dự án theo NQ 11</span>
                 <input type="checkbox" id="setting-show-nq11-row" class="chk-live-setting" ${
                   s.showNq11Row !== false ? 'checked' : ''
                 } />
@@ -1312,7 +1423,7 @@ export class KtxhOfflineApp {
 
               <div class="setting-footer-actions">
                 <button type="button" class="btn btn-sm btn-secondary" id="btn-open-indicators-modal" style="width:100%;">
-                  ${uiIcon('list', 13)} Tùy chỉnh nhãn &amp; ẩn/hiện 14 dòng mẫu
+                  ${uiIcon('list', 13)} Tùy chỉnh nhãn &amp; ẩn/hiện 15 dòng mẫu
                 </button>
               </div>
             </form>
@@ -1325,7 +1436,7 @@ export class KtxhOfflineApp {
   private renderCenterCanvasArea(
     activeSession: ReportSession | undefined,
     evaluatedReport: EvaluatedSessionReport | null,
-    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset },
+    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset },
     effectiveLocalities: Locality[]
   ): string {
     if (!activeSession) {
@@ -1333,6 +1444,8 @@ export class KtxhOfflineApp {
     }
 
     if (!evaluatedReport) {
+      const stale=this.legacyImportNeedsReview(datasets);
+      if (stale.length) return `<div class="studio-canvas-scroll"><div class="card empty-state-card"><h3>Cần xác minh nguồn Excel trước khi lập báo cáo</h3><p>${escapeHtmlUi(stale.join(' '))}</p><p>Dữ liệu cũ được giữ nguyên; hãy xác nhận ngày chốt hoặc nhập lại file gốc ở Khối 1.</p></div></div>`;
       const missingList = (['DISB', 'REV', 'GPMB'] as const)
         .filter((t) => !datasets[t])
         .map((t) =>
@@ -1355,11 +1468,11 @@ export class KtxhOfflineApp {
             <div class="empty-studio-icon">${uiIcon('database', 32)}</div>
             <h3 class="empty-studio-title">Phiên "${escapeHtmlUi(activeSession.name)}" đang thiếu ${missingList.length} nguồn: ${escapeHtmlUi(missingList.join(', '))}</h3>
             <p class="empty-studio-desc">
-              Mỗi phiên lưu nguồn Excel độc lập. Bạn có thể chọn/nạp từng file Excel ở thanh bên trái cho riêng phiên này, hoặc nạp bộ 3 file tham chiếu mặc định để xem ngay bảng báo cáo.
+              Mỗi phiên lưu nguồn Excel độc lập. Bạn có thể chọn/nạp từng file Excel ở thanh bên trái cho riêng phiên này, hoặc nạp 3 nguồn mới nhất từ kho dữ liệu đã nhập.
             </p>
             <div class="empty-studio-presets">
-              <button type="button" class="btn btn-primary" id="btn-center-load-embedded">
-                ${uiIcon('database', 14)} Nạp 3 file tham chiếu cho phiên này
+              <button type="button" class="btn btn-primary" id="btn-center-load-latest-sources">
+                ${uiIcon('database', 14)} Nạp 3 file mới nhất
               </button>
               <label class="btn btn-secondary">
                 ${uiIcon('upload', 14)} Chọn file Excel từ máy tính
@@ -1377,7 +1490,7 @@ export class KtxhOfflineApp {
       indicatorCount: evaluatedReport.rows.length,
     });
     const currentLayoutPref = activeSession.settings.tableLayoutMode || 'AUTO';
-    const warnCount = evaluatedReport.sessionIssues.length;
+    const warnCount = evaluatedReport.sessionIssues.filter(i=>i.ruleId!==REPORT_BENCHMARK_COVERAGE_RULE).length;
 
     const toolbarHtml = `<div class="studio-canvas-toolbar no-print">
       <div class="toolbar-left">
@@ -1426,6 +1539,7 @@ export class KtxhOfflineApp {
 
     return `<div class="studio-document-container">
       ${toolbarHtml}
+      ${renderBenchmarkStatusHtml(evaluatedReport.sessionIssues)}
       <div class="studio-canvas-scroll" id="studio-canvas-scroll">
         ${a4DocumentHtml}
       </div>
@@ -1435,7 +1549,7 @@ export class KtxhOfflineApp {
   private renderRightContextPanel(
     activeSession: ReportSession | undefined,
     evaluatedReport: EvaluatedSessionReport | null,
-    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset }
+    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset }
   ): string {
     if (this.rightPanelMode === 'NONE') {
       return '';
@@ -1464,7 +1578,7 @@ export class KtxhOfflineApp {
         }" data-open-panel-mode="TRACE">Truy vết ô</button>
         <button type="button" class="context-tab-btn ${
           mode === 'WARNINGS' ? 'active' : ''
-        }" data-open-panel-mode="WARNINGS">Cảnh báo (${evaluatedReport?.sessionIssues.length ?? 0})</button>
+        }" data-open-panel-mode="WARNINGS">Cảnh báo (${evaluatedReport?.sessionIssues.filter(i=>i.ruleId!==REPORT_BENCHMARK_COVERAGE_RULE).length ?? 0})</button>
       </div>
       <div class="context-panel-body">
         ${panelContent}
@@ -1475,11 +1589,11 @@ export class KtxhOfflineApp {
   private renderQualityWarningsList(
     activeSession: ReportSession | undefined,
     evaluatedReport: EvaluatedSessionReport | null,
-    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset }
+    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset }
   ): string {
     const sessionWarnList = evaluatedReport
       ? filterWarningsForSession(
-          evaluatedReport.sessionIssues,
+          evaluatedReport.sessionIssues.filter(i=>i.ruleId!==REPORT_BENCHMARK_COVERAGE_RULE),
           activeSession?.selectedLocalityIds || []
         )
       : [];
@@ -1495,6 +1609,7 @@ export class KtxhOfflineApp {
           ${uiIcon('shield-check', 12)} Kiểm toán nguồn
         </button>
       </div>
+      ${renderBenchmarkStatusHtml(evaluatedReport?.sessionIssues || [])}
       <h4>Cảnh báo các xã đang chọn (${sessionWarnList.length})</h4>
       <div class="warnings-scroll-list">
         ${
@@ -1559,7 +1674,7 @@ export class KtxhOfflineApp {
 
   private renderLocalityItemsHtml(
     activeSession: ReportSession,
-    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset },
+    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset },
     effectiveLocalities: Locality[]
   ): string {
     const filtered = searchLocalities(
@@ -1657,9 +1772,52 @@ export class KtxhOfflineApp {
       .join('');
   }
 
-  private renderNewSessionModal(datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset }): string {
+  private openLatestSourcesModal(): void {
+    const active = this.getActiveSession();
+    if (!active) return;
+    this.latestSourcesPreview = {sessionId: active.id, plan: chooseLatestSources(this.workspace, active)};
+    this.render();
+  }
+
+  private latestSourceCards(plan: LatestSourcePlan): string {
+    const titles = {DISB:'Giải ngân đầu tư công', REV:'Thu NSNN', GPMB:'Giải phóng mặt bằng'};
+    return plan.choices.map(c => {
+      const d = c.dataset;
+      const scope = d && c.type === 'DISB' ? (disbScope(d) === 'ALLOCATED' ? ' · Vốn phân cấp cấp xã' : ' · Tổng vốn') : '';
+      const notes = [
+        c.referenceFallback ? 'Đang dùng nguồn mẫu tham chiếu (chưa có nguồn thực tế tương thích).' : '',
+        c.sameDateVersions > 1 ? 'Có ' + c.sameDateVersions + ' bản khác nội dung cùng ngày chốt; ưu tiên bản được nhập lần đầu gần nhất. Hãy kiểm tra tên file trước khi nạp.' : '',
+      ].filter(Boolean).map(x => '<div class="latest-source-warning">' + escapeHtmlUi(x) + '</div>').join('');
+      const skipped = c.skipped.length ? '<details class="latest-source-skipped"><summary>' + c.skipped.length + ' nguồn không được tự chọn</summary>' +
+        c.skipped.map(x => '<div>' + escapeHtmlUi(x.dataset.sourceFilename + ' — ' + x.reason) + '</div>').join('') + '</details>' : '';
+      return '<div class="latest-source-card"><strong>' + titles[c.type] + '</strong>' +
+        (d ? '<div class="latest-source-name">' + escapeHtmlUi(d.sourceFilename) + '</div><div>Chốt ' + escapeHtmlUi(formatVnDate(d.asOfDate)) + ' · ' + d.unitCount + ' địa phương' + escapeHtmlUi(scope) + '</div>' :
+          '<div class="latest-source-warning">Chưa có nguồn đủ điều kiện. Chọn hoặc nhập file rồi xác nhận ngày chốt.</div>') + notes + skipped + '</div>';
+    }).join('');
+  }
+
+  private renderLatestSourcesModal(): string {
+    const preview = this.latestSourcesPreview;
+    if (!preview) return '';
+    const active = this.workspace.sessions.find(s => s.id === preview.sessionId);
+    if (!active) return '';
+    return `<div class="proj-modal-backdrop no-print" id="latest-sources-backdrop">
+      <div class="proj-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="latest-sources-title">
+        <div class="proj-modal-header"><h3 class="proj-modal-title" id="latest-sources-title">Nạp 3 file mới nhất</h3><button type="button" class="proj-modal-close" id="btn-close-latest-sources" aria-label="Đóng">&times;</button></div>
+        <div class="proj-modal-body">
+          <p>Chọn theo ngày chốt đã xác nhận, không theo ngày nhập lại file. Chỉ cập nhật phiên “${escapeHtmlUi(active.name)}”.</p>
+          ${this.latestSourceCards(preview.plan)}
+          <p class="muted-xs">Các nguồn có thể có ngày chốt khác nhau. Xác nhận ngày chưa rõ ở Khối 1; không tự thay đổi phạm vi vốn giải ngân. Các phiên khác giữ nguyên.</p>
+        </div>
+        <div class="proj-modal-footer"><button type="button" class="btn btn-secondary" id="btn-cancel-latest-sources">Hủy</button><button type="button" class="btn btn-primary" id="btn-confirm-latest-sources" ${preview.plan.complete ? '' : 'disabled'}>Nạp 3 nguồn</button></div>
+      </div>
+    </div>`;
+  }
+
+  private renderNewSessionModal(datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset }): string {
     if (!this.showNewSessionModal) return '';
     const active = this.getActiveSession();
+    const latestPlan = chooseLatestSources(this.workspace, active);
     const curNames = [
       datasets.DISB ? `DISB: ${datasets.DISB.sourceFilename}` : 'DISB: (trống)',
       datasets.REV ? `REV: ${datasets.REV.sourceFilename}` : 'REV: (trống)',
@@ -1707,12 +1865,13 @@ export class KtxhOfflineApp {
                 </label>
 
                 <label class="source-mode-radio-item">
-                  <input type="radio" name="new-session-source-mode" value="EMBEDDED" ${
-                    this.newSessionSourceMode === 'EMBEDDED' ? 'checked' : ''
-                  } />
+                  <input type="radio" name="new-session-source-mode" value="LATEST" ${
+                    this.newSessionSourceMode === 'LATEST' ? 'checked' : ''
+                  } ${latestPlan.complete ? '' : 'disabled'} />
                   <div>
-                    <strong>Gắn 3 file Excel tham chiếu mặc định (DISB/REV/GPMB)</strong>
-                    <div class="muted-xs">Khởi tạo nhanh từ 3 file tham chiếu đóng gói sẵn trong ứng dụng.</div>
+                    <strong>Gắn 3 file mới nhất (DISB/REV/GPMB)</strong>
+                    <div class="muted-xs">Chọn theo ngày chốt đã xác nhận; cùng phạm vi giải ngân của phiên đang mở.</div>
+                    ${this.latestSourceCards(latestPlan)}
                   </div>
                 </label>
               </div>
@@ -1761,7 +1920,7 @@ export class KtxhOfflineApp {
 
   private renderCoverageModal(
     activeSession: ReportSession | undefined,
-    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset },
+    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset },
     effectiveLocalities: Locality[]
   ): string {
     if (!this.showCoverageModal || !activeSession) return '';
@@ -1788,12 +1947,13 @@ export class KtxhOfflineApp {
 
     const revBmText = datasets.REV
       ? computeBenchmarkRatio({
+          requireCompleteCoverage: true,
           indicatorId: 'REV_RATE_Y',
           dataset: datasets.REV,
           baselineLocalities: effectiveLocalities,
           numeratorField: 'actual_total_revenue',
           denominatorField: 'annual_total_budget',
-          scopeType: 'LOCALITIES_AVAILABLE_N',
+                    scopeType: 'LOCALITIES_AVAILABLE_N',
           decimals: 2,
         }).displayedText
       : '—';
@@ -1835,7 +1995,7 @@ export class KtxhOfflineApp {
                   ? 'Chưa gắn nguồn GPMB cho phiên này.'
                   : gpmbMissingNames.length === 0
                   ? `Đủ ${totalExpected}/${totalExpected} địa bàn có dự án.`
-                  : `Ghi nhận không có nhiệm vụ GPMB tại ${gpmbMissingNames.length} đơn vị: <em>${escapeHtmlUi(gpmbMissingNames.join(', '))}</em>.`
+                  : `Không có bản ghi GPMB tại ${gpmbMissingNames.length} đơn vị: <em>${escapeHtmlUi(gpmbMissingNames.join(', '))}</em>.`
               }
             </div>
           </div>
@@ -1883,7 +2043,7 @@ export class KtxhOfflineApp {
 
   private renderIndicatorsModal(
     activeSession: ReportSession | undefined,
-    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset }
+    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset }
   ): string {
     if (!this.showIndicatorsModal || !activeSession) return '';
 
@@ -1923,7 +2083,7 @@ export class KtxhOfflineApp {
     return `<div class="proj-modal-backdrop no-print" id="indicators-modal-backdrop">
       <div class="proj-modal-dialog proj-modal-lg" role="dialog" aria-modal="true" aria-labelledby="indicators-modal-title">
         <div class="proj-modal-header">
-          <h3 class="proj-modal-title" id="indicators-modal-title">Tùy chỉnh nhãn &amp; ẩn/hiện 14 dòng chỉ tiêu mẫu</h3>
+          <h3 class="proj-modal-title" id="indicators-modal-title">Tùy chỉnh nhãn &amp; ẩn/hiện 15 dòng chỉ tiêu mẫu</h3>
           <button type="button" class="proj-modal-close" id="btn-close-indicators-modal" aria-label="Đóng">&times;</button>
         </div>
         <div class="proj-modal-body indicators-modal-body">
@@ -2190,14 +2350,14 @@ export class KtxhOfflineApp {
 
   private bindCanvasInteractiveEvents(
     evaluatedReport: EvaluatedSessionReport | null,
-    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset }
+    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset }
   ): void {
     document.getElementById('btn-open-coverage-modal-top')?.addEventListener('click', () => {
       this.showCoverageModal = true;
       this.render();
     });
-    document.getElementById('btn-center-load-embedded')?.addEventListener('click', () => {
-      this.loadEmbeddedReferenceWorkbooks('2026-10-19');
+    document.getElementById('btn-center-load-latest-sources')?.addEventListener('click', () => {
+      this.openLatestSourcesModal();
     });
     const centerUpload = document.getElementById('input-center-xlsx-upload') as HTMLInputElement | null;
     centerUpload?.addEventListener('change', () => {
@@ -2273,6 +2433,17 @@ export class KtxhOfflineApp {
         const rowNum = Number(btn.getAttribute('data-row-number'));
         const activeSession = this.getActiveSession();
         if (!activeSession) return;
+
+        if (indId === 'REV_REALIZED') {
+          const currentLabel=formatRevRealizedRowLabel({customLabel:activeSession.settings.revRealizedRowCustomLabel,asOfDate:datasets.REV?.asOfDate});
+          const nextLabel=window.prompt('Đổi tên hiển thị dòng kết quả thu NSNN:',currentLabel);
+          if (nextLabel?.trim()) {
+            activeSession.settings.revRealizedRowCustomLabel=nextLabel.trim();
+            this.triggerAutosave();
+            this.render();
+          }
+          return;
+        }
 
         if (indId === 'REV_BENCHMARK_RATE') {
           const { effectiveLocalities } = this.evaluateActiveContext();
@@ -2469,7 +2640,7 @@ export class KtxhOfflineApp {
 
   private bindDomEvents(
     evaluatedReport: EvaluatedSessionReport | null,
-    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset },
+    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset },
     effectiveLocalities: Locality[]
   ): void {
     this.bindCanvasInteractiveEvents(evaluatedReport, datasets);
@@ -2582,6 +2753,7 @@ export class KtxhOfflineApp {
 
     // Topbar Print / PDF
     document.getElementById('btn-topbar-print')?.addEventListener('click', () => {
+      if(!this.evaluateActiveContext().evaluatedReport){this.setStatus('Chưa có báo cáo hợp lệ; hãy nhập lại hoặc bổ sung nguồn Excel.','warning');return;}
       window.print();
     });
 
@@ -2641,6 +2813,9 @@ export class KtxhOfflineApp {
             'info'
           );
         } else {
+          const candidate=this.workspace.datasets.find(d=>d.id===val&&d.sourceType===sourceType);
+          const problem=candidate?sourceMappingProblem(candidate):'Không tìm thấy nguồn';
+          if(problem){this.setStatus(problem+' Nguồn phiên hiện tại giữ nguyên.','warning');return;}
           rebindSessionDataset(this.workspace, activeSession.id, sourceType, val);
           this.triggerAutosave();
           this.setStatus(
@@ -2651,13 +2826,20 @@ export class KtxhOfflineApp {
       });
     });
 
+    document.querySelectorAll('.select-initial-plan-24').forEach(sel=>sel.addEventListener('change',()=>{
+      const session=this.getActiveSession(),id=(sel as HTMLSelectElement).value;
+      if(!session||!id)return;
+      try{pinInitialPlan24(this.workspace,session.id,id);this.triggerAutosave();this.setStatus('Đã ghim mốc vốn đầu năm 22/11; giữ nguyên nguồn hiện hành.','success');}
+      catch(err){this.setStatus((err as Error).message,'warning');}
+    }));
+
     // Per-slot direct file upload inside source card
     document.querySelectorAll('.input-slot-xlsx').forEach((inp) => {
       inp.addEventListener('change', () => {
         const input = inp as HTMLInputElement;
         const slot = input.getAttribute('data-slot-type') as 'DISB' | 'REV' | 'GPMB';
         if (input.files && input.files.length > 0) {
-          void this.importSelectedFiles(input.files, slot);
+          void this.importSelectedFiles(input.files, slot, input.getAttribute('data-initial-plan-24')==='true');
         }
       });
     });
@@ -2697,6 +2879,12 @@ export class KtxhOfflineApp {
       }
     });
 
+    document.querySelectorAll('.btn-review-pending-source').forEach(el=>el.addEventListener('click',()=>{
+      const id=el.getAttribute('data-dataset-id');const ds=this.workspace.datasets.find(d=>d.id===id);
+      if(!ds||!ds.sourceValidation||ds.sourceValidation.status!=='NEEDS_REVIEW')return;
+      if(this.confirmPendingSource(ds)){this.triggerAutosave();this.setStatus('Đã xác nhận nguồn sau khi đối chiếu.','success');}
+    }));
+
     // Save asOfDate per-session (auto-clones dataset if shared with another session)
     document.querySelectorAll('.btn-save-asof-date').forEach((btnEl) => {
       btnEl.addEventListener('click', () => {
@@ -2715,6 +2903,9 @@ export class KtxhOfflineApp {
             inputEl.value
           );
           this.triggerAutosave();
+          if(updated.sourceValidation?.status==='NEEDS_REVIEW'){
+            this.setStatus('Đã lưu ngày chốt. Kiểm tra lịch sử phát hiện bất thường; hãy đối chiếu nguồn tại Khối 1 trước khi lập báo cáo.','warning');return;
+          }
           this.setStatus(
             `Đã cập nhật ngày chốt nguồn ${updated.sourceType} thành ${formatVnDate(
               updated.asOfDate
@@ -2727,37 +2918,28 @@ export class KtxhOfflineApp {
       });
     });
 
-    // Confirm REV date
-    document.getElementById('btn-confirm-rev-date')?.addEventListener('click', (e) => {
-      const btn = e.currentTarget as HTMLElement;
-      const dsId = btn.getAttribute('data-dataset-id') || '';
-      const activeSession = this.getActiveSession();
-      const dateEl = document.getElementById('input-confirm-rev-date') as HTMLInputElement | null;
-      if (!activeSession) return;
-      try {
-        updateDatasetAsOfDateForSession(
-          this.workspace,
-          activeSession.id,
-          dsId,
-          dateEl?.value || '2026-10-19',
-          'Xác nhận ngày chốt thực tế'
-        );
-        this.triggerAutosave();
-        this.setStatus('Đã xác nhận ngày chốt cho nguồn Thu NSNN của phiên này.', 'success');
-      } catch (err) {
-        confirmDatasetAsOfDate(
-          this.workspace,
-          dsId,
-          dateEl?.value || '2026-10-19',
-          'Xác nhận ngày chốt thực tế'
-        );
-        this.triggerAutosave();
-        this.setStatus('Đã xác nhận ngày chốt cho nguồn Thu NSNN.', 'success');
-      }
+    document.getElementById('btn-load-latest-sources')?.addEventListener('click', () => {
+      this.openLatestSourcesModal();
     });
-
-    document.getElementById('btn-load-embedded-confirmed')?.addEventListener('click', () => {
-      this.loadEmbeddedReferenceWorkbooks('2026-10-19');
+    const closeLatest = () => { this.latestSourcesPreview = null; this.render(); };
+    document.getElementById('btn-close-latest-sources')?.addEventListener('click', closeLatest);
+    document.getElementById('btn-cancel-latest-sources')?.addEventListener('click', closeLatest);
+    document.getElementById('latest-sources-backdrop')?.addEventListener('click', e => {
+      if (e.target === document.getElementById('latest-sources-backdrop')) closeLatest();
+    });
+    document.getElementById('btn-confirm-latest-sources')?.addEventListener('click', () => {
+      const preview = this.latestSourcesPreview;
+      if (!preview || this.getActiveSession()?.id !== preview.sessionId) return closeLatest();
+      try {
+        const s = applyLatestSources(this.workspace, preview.sessionId, preview.plan);
+        this.latestSourcesPreview = null;
+        this.clearCellSelection(true);
+        this.triggerAutosave();
+        this.setStatus(`Đã nạp 3 nguồn mới nhất cho riêng phiên "${s.name}". Các phiên khác giữ nguyên.`, 'success');
+      } catch (err) {
+        this.latestSourcesPreview = null;
+        this.setStatus((err as Error).message, 'warning');
+      }
     });
 
     // Modals: Coverage & Indicators
@@ -2797,6 +2979,12 @@ export class KtxhOfflineApp {
       applyLiveTitleAndTextSettings();
     });
 
+    document.getElementById('setting-show-rev-realized-row')?.addEventListener('change',(e)=>{
+      if (!activeSession) return;
+      activeSession.settings.showRevRealizedRow=(e.target as HTMLInputElement).checked;
+      this.triggerAutosave();
+      this.render();
+    });
     document.getElementById('setting-show-rev-benchmark-row')?.addEventListener('change', (e) => {
       if (!activeSession) return;
       activeSession.settings.showRevBenchmarkRow = (e.target as HTMLInputElement).checked;
@@ -2924,7 +3112,7 @@ export class KtxhOfflineApp {
     });
     document.querySelectorAll('input[name="new-session-source-mode"]').forEach((rEl) => {
       rEl.addEventListener('change', () => {
-        const val = (rEl as HTMLInputElement).value as 'CURRENT' | 'EMBEDDED' | 'EMPTY';
+        const val = (rEl as HTMLInputElement).value as 'CURRENT' | 'LATEST' | 'EMPTY';
         if (val) this.newSessionSourceMode = val;
       });
     });
@@ -2935,7 +3123,7 @@ export class KtxhOfflineApp {
       const checkedRadio = document.querySelector(
         'input[name="new-session-source-mode"]:checked'
       ) as HTMLInputElement | null;
-      const mode = (checkedRadio?.value || this.newSessionSourceMode) as 'CURRENT' | 'EMBEDDED' | 'EMPTY';
+      const mode = (checkedRadio?.value || this.newSessionSourceMode) as 'CURRENT' | 'LATEST' | 'EMPTY';
       const prevSession = this.getActiveSession();
 
       let newSess: ReportSession;
@@ -2950,14 +3138,15 @@ export class KtxhOfflineApp {
           dataBindings: { ...prevSession.dataBindings },
           exactBindings: true,
         });
-      } else {
-        newSess = createReportSession(this.workspace, { name: sessionName });
-        if (mode === 'EMBEDDED' && window.__EMBEDDED_REFERENCE_FIXTURES__) {
-          this.showNewSessionModal = false;
-          this.clearCellSelection(true);
-          this.loadEmbeddedReferenceWorkbooks('2026-10-19');
+      } else if (mode === 'LATEST') {
+        const latest = chooseLatestSources(this.workspace, prevSession);
+        if (!latest.complete) {
+          this.setStatus('Chưa đủ 3 nguồn hợp lệ; hãy chọn nguồn và xác nhận ngày chốt trước.', 'warning');
           return;
         }
+        newSess = createReportSession(this.workspace, {name:sessionName, dataBindings:latest.bindings, exactBindings:true});
+      } else {
+        newSess = createReportSession(this.workspace, { name: sessionName });
       }
 
       this.workspace.activeSessionId = newSess.id;
@@ -3218,7 +3407,7 @@ export class KtxhOfflineApp {
 
   private updateLocalityListView(
     activeSession: ReportSession,
-    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset },
+    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset },
     effectiveLocalities: Locality[]
   ): void {
     const selBar = document.getElementById('unified-selection-bar');
@@ -3239,7 +3428,7 @@ export class KtxhOfflineApp {
 
   private bindLocalityReorderEvents(
     activeSession: ReportSession,
-    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset },
+    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset },
     effectiveLocalities: Locality[]
   ): void {
     const handleMove = (locId: string, dir: 'up' | 'down') => {
@@ -3300,7 +3489,7 @@ export class KtxhOfflineApp {
 
   private bindLocalityCheckboxes(
     activeSession: ReportSession,
-    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset },
+    datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset },
     effectiveLocalities: Locality[]
   ): void {
     const itemsBox = document.getElementById('unified-locality-items-box');

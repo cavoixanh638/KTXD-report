@@ -1,8 +1,8 @@
 # CHECKPOINT — WebApp KTXH Offline (MASTER V2.2)
 
-- **Ngày cập nhật:** 2026-11-14
+- **Ngày cập nhật:** 2026-11-24
 - **Repository:** `cavoixanh638/KTXD-report` (Private)
-- **Nhánh triển khai:** `gemini` (Dual-Pane Live Studio Phương án 5, cô lập nguồn dữ liệu theo từng phiên, tổ chức hệ thống tài liệu chuẩn hóa)
+- **Nhánh triển khai hiện tại:** `ai/november-source-report-fix-20261124` (kế thừa `gemini`; không merge main)
 - **Tài liệu có hiệu lực:** [`MASTER V2.2`](../specs/KTXH_OFFLINE_MASTER_SPEC_V2_2_CURRENT.md), [`PH1`](../plans/PHASE_1_RESULT_TEMPLATE.md), [`PH2`](../plans/PHASE_2_EXTENSIBILITY.md).
 - **Trạng thái tổng:** `MASTER_V2.2 / PH1_DOCUMENT_STUDIO_WYSIWYG_IMPLEMENTED / PH2_NOT_STARTED`.
 - **Hệ thống Tài liệu Mới:**
@@ -36,7 +36,7 @@
 ## KẾT QUẢ KIỂM THỬ RUNTIME (`T01`–`T66` & STUDIO SUITE)
 
 - **Lệnh kiểm thử:** `npm run typecheck; npm test; npm run build` (kèm kiểm chứng Edge Headless CDP trên `file:///.../dist/index.html`)
-- **Bộ kiểm thử runtime:** 3 test suites, **43/43 tests PASS** (`tests/ph1.spec.ts` 18 tests, `tests/studio.spec.ts` 24 tests, `tests/export-evidence.spec.ts` 1 test).
+- **Bộ kiểm thử runtime tại checkpoint 14/11 (lịch sử):** 3 test suites, **43/43 tests PASS** (`tests/ph1.spec.ts` 18 tests, `tests/studio.spec.ts` 24 tests, `tests/export-evidence.spec.ts` 1 test).
 - **Tinh chỉnh giao diện, tìm kiếm và công thức tính đã hoàn thiện:**
   1. Loại bỏ hoàn toàn khối cơ quan chủ quản (Sở KH&ĐT), quốc hiệu tiêu ngữ và dòng ngày chốt số liệu meta ở đầu trang báo cáo.
   2. Loại bỏ phụ đề và huy hiệu phiên ở đầu báo cáo; căn giữa tiêu đề chính `TÌNH HÌNH THỰC HIỆN MỘT SỐ CHỈ TIÊU KINH TẾ - XÃ HỘI CỦA CÁC ĐỊA PHƯƠNG`.
@@ -131,3 +131,158 @@
 | PH2-04 | Bộ mẫu mở rộng, chọn hiển thị nâng cao | `DEFERRED_BY_SCOPE (PH2)` |
 | PH2-05 | QC/trace nâng cao, kịch bản ghi chú Q có xác nhận tử/mẫu (`T49`) | `DEFERRED_BY_SCOPE (PH2)` |
 | PH2-06 | Xuất nâng cao, hồi quy tất cả T01–T66 100% PASS, nghiệm thu PH2 | `DEFERRED_BY_SCOPE (PH2)` |
+
+
+## 2026-11-24 — nhánh sửa yêu cầu báo cáo tháng 11 (tách từ `gemini`)
+
+- Người dùng phát hiện 109/114 địa phương và hai tỷ lệ thu đất/không đất sai vì ánh xạ cột mẫu tháng 10. Đã thêm nhận diện cấu trúc tổng hợp giải ngân tháng 11 và ánh xạ REV theo ngữ nghĩa tiêu đề; chặn schema không rõ thay vì suy đoán. Không commit hai workbook mới do chưa được phép; chỉ thêm fixture tổng hợp giả lập.
+- A4 ngang 11 địa phương, co cột có giới hạn, xuất/in cùng quy tắc; tùy chọn `showRevRealizedRow` mặc định tắt, dòng số 2 lấy thực thu lũy kế và đánh lại số thứ tự trên cả ba đầu ra. Dữ liệu cũ có nguy cơ phải nhập lại, không âm thầm sửa giá trị nguồn.
+- Bằng chứng kiểm thử nhánh trước chỉnh sửa ô gộp: SHA `2a4606ad652dc1b3c89514ed99fa209f096e4523`, [workflow 45323195268](https://github.com/cavoixanh638/KTXD-report/actions/runs/45323195268) SUCCESS. Không coi là PASS cho SHA mới.
+
+### 24/11/2026 — Cập nhật bảng và tài liệu hệ thống
+
+- Mã thay đổi: `b4288a96dcfb55e72e632d19bd9c56cea6cf7295`, nhánh `ai/november-source-report-fix-20261124`.
+- Files: src/core/indicators.ts, src/ui/reportStudio.ts, src/ui/reportGrid.ts, src/export/print.ts, src/export/xlsx.ts, tests/studio.spec.ts; đồng bộ MASTER, PH1, SOURCE_MAPPINGS, CALCULATION_RULES, DATA_DICTIONARY, TEST_CASES, hướng dẫn, design, manifest và AGENTS.
+- Gộp 2 benchmark REV/GPMB (colspan nhóm, rowspan Studio dọc, merge Excel). Bỏ footer nguồn trên bảng chính; sheet 2 giữ metadata phạm vi động, không xóa audit. Kiểm thử mới NOV_FIX_03.
+- [CI 45343442429](https://github.com/cavoixanh638/KTXD-report/actions/runs/45343442429): SUCCESS (job 138272250471): 4/4 workbook SHA/ZIP PASS, typecheck PASS, build PASS, 3/3 suites và 46/46 tests PASS, artifact dist/index.html đã được upload. Bằng chứng chỉ áp dụng SHA mã `b4288a96dcfb55e72e632d19bd9c56cea6cf7295`; commit tài liệu `278932808c8ab7d2acdb4212d30ed58a0823f798` không đổi runtime. Windows Chrome/Edge in thực tế: NOT_RUN. Không đổi dữ liệu tham chiếu/SHA workbook; không đưa tệp tháng 11 vào repo.
+- PH2 không bắt đầu; nghiệm thu chính thức PH1 vẫn cần chủ dự án kiểm tra.
+
+### 24/11/2026 — Chốt bảy tên chỉ tiêu và đồng bộ tài liệu
+
+- Nhánh `ai/november-source-report-fix-20261124`; SHA mã nguồn đã kiểm thử `ee22c0a29d997d4ccd6861bad7997ec845168d90`. Đổi tên bảy chỉ tiêu theo MASTER mục 3; migration phiên cũ, giữ nhãn tùy chỉnh, ngày và độ phủ động; không sửa công thức. Files runtime: indicators.ts, sessions.ts, calculationTrace.ts, main.ts, tests/studio.spec.ts.
+- [CI 45344789386](https://github.com/cavoixanh638/KTXD-report/actions/runs/45344789386), job 138276626023: **47/47 tests PASS**, 3/3 suites, typecheck/build PASS, 4/4 source workbooks SHA/ZIP PASS; artifact `KTXH-offline-November-fix` ID 14897019361 đã upload. NOV_FIX_04 kiểm thử nhãn và ba đầu ra, không xác nhận độ phủ của file tháng 11 thực tế (fixture metadata mô phỏng).
+- Đồng bộ MASTER/PH1, checksum manifest, từ điển, quy tắc tính, test cases, hướng dẫn, UI/UX, AGENTS và mục lục. Các checkpoint, review và bằng chứng cũ giữ nguyên tính lịch sử. Commit tài liệu nối tiếp SHA trên không thay đổi runtime; không kế thừa PASS cho thay đổi runtime về sau.
+- Windows Chrome/Edge in trực tiếp và nghiệm thu với workbook tháng 11 thực tế: NOT_RUN trong lần CI này. Không đổi/commit thêm workbook. PH2 chưa bắt đầu, chưa merge main.
+
+### Điều chỉnh trình bày tỷ lệ trung bình (yêu cầu tiếp theo của chủ dự án)
+
+- SHA runtime: `c29a056c815421cd02a56a2e5e3cebcc25e586c8`, nhánh `ai/november-source-report-fix-20261124`. Ba nhãn benchmark mặc định cố định 114 địa phương, ngày chốt động; migration tự sửa nhãn cũ theo độ phủ. Độ phủ thực tế vẫn lưu ở trace/nguồn/audit, không đổi công thức. Tăng cỡ chữ giá trị benchmark 10% (web, PDF), 11 pt (XLSX). Giữ nguyên ô gộp REV/GPMB và tiêu đề/cỡ chữ khác.
+- CI [45442571960](https://github.com/cavoixanh638/KTXD-report/actions/runs/45442571960): 47/47 tests PASS; 3/3 suites, typecheck/build PASS, 4/4 source workbooks PASS. Job 138617443634. Artifact 14943004728. NOV_FIX_04 đã được mở rộng để kiểm tra nhãn cố định, độ phủ audit, style font, các đầu ra. In thực tế Windows: NOT_RUN; workbook tháng 11 thực tế chưa nghiệm thu trong CI. Không merge main.
+
+### Bổ sung gộp DISB và bản phân phối chạy sẵn
+
+- Bổ sung `DISB_BENCHMARK_RATE` vào `isSharedReportIndicator` để cả ba tỷ lệ trung bình dùng ô gộp trên Studio/grid, bản in, XLSX; cập nhật NOV_FIX_03/04 cho 1/9/11/12 địa phương, dọc/ngang, giá trị và trace chung, font, audit.
+- Theo dõi duy nhất `dist/index.html` trong Git. CI hiện tại publish HTML sau kiểm thử; không tự tạo vòng lặp hoặc force-push. Đã kiểm chứng GitHub Actions publish thành công; xem bằng chứng tiếp theo. Windows thực tế NOT_RUN; không merge main.
+
+#### Bằng chứng 25/11/2026
+
+- SHA triển khai và kiểm thử: `25f27edf7aeda0acfb95c0751b33620a3dbdd740`; [CI 45584135248](https://github.com/cavoixanh638/KTXD-report/actions/runs/45584135248), job 139101284007: SUCCESS, 47/47 tests PASS, 3/3 suites, typecheck/build PASS, 4/4 workbook PASS.
+- GitHub Actions đã push commit `f8f2f98b215c161fe682962650437983c6b6deb4` chỉ chứa `dist/index.html`; kiểm chứng file tồn tại trong tree, kích thước 2.295.061 byte, Git blob `12c1a67a7c6f4d84d0442dad5c1e775850258a11`, SHA-256 từ build log `1689d28108f231a1cab4f15ed8119cfca7bc417a9ba6ae1ed0a10fdbdb845c6b`. Artifact 15007133001. Không cần npm khi clone/pull nhánh phân phối. Chỉ commit tài liệu sau bản chạy không thay đổi runtime.
+- Trạng thái: CI_PASS_OFFLINE_BUNDLE_PUBLISHED; Windows/Edge in trực tiếp và nghiệm thu dữ liệu tháng 11 của người dùng NOT_RUN. Chưa merge main. Nếu người dùng có bản HTML local bị sửa, sao lưu rồi bỏ thay đổi local riêng tệp đó trước khi pull; không xóa hồ sơ phiên hoặc workbook cá nhân.
+
+### Chuẩn hóa nhãn kinh phí GPMB của phiên cũ
+
+- Nhãn chuẩn đã có trong MASTER và template. Bổ sung alias chính xác `Kinh phí phân bổ GPMB cho từng phường` trong `normalizeLocalityReportLabel` cho GPMB_BUDGET, không thay đổi phép tính hoặc dữ liệu. Kiểm thử NOV_FIX_04 mở rộng kiểm tra nhãn phiên cũ và ba đầu ra; giữ nhãn tùy chỉnh khác.
+- CI [45586482726](https://github.com/cavoixanh638/KTXD-report/actions/runs/45586482726), SHA `c1ad458304c4ab167fc86663b786cc29ed8afc31`: SUCCESS; 47/47 test PASS, 4/4 workbook PASS, typecheck/build PASS. HTML tự publish tại `0339b9fdcd8203bf3fdb4afc7243543f3bfd8f3a`, SHA-256 `cccb9be41332273a0de0ac8bcb200cf28f72811dde563a2dcfec60f25014b702`. Đã kiểm tra tree có file `dist/index.html` (2.295.223 byte). Windows in trực tiếp: NOT_RUN. Chỉ cần Pull origin, không chạy npm.
+
+### Nạp 3 file mới nhất (25/11/2026)
+
+Nút Nạp 3 file mới nhất chọn độc lập DISB/REV/GPMB trong kho dataset của workspace theo ngày chốt hợp lệ đã xác nhận; không quét ổ đĩa. DISB giữ phạm vi tổng vốn hoặc phân cấp của phiên hiện tại; nếu chưa có DISB mặc định tổng vốn. Loại nguồn sai mapping, ngày chưa xác minh, lỗi BLOCKER hoặc ERROR trường tính chính; không loại chỉ vì thiếu vài địa phương. Ưu tiên nguồn thực tế; chỉ dùng mẫu SHA gốc nếu chưa có nguồn thực tế tương thích. Cùng ngày và chưa có metadata phiên bản chính thức, chọn nội dung khác SHA được nhập lần đầu gần nhất, cảnh báo nhiều bản; nhập lại cùng SHA không làm mới thứ hạng. Cùng SHA có ngày chốt xác nhận mâu thuẫn thì không tự chọn. Tên file không quyết định ngày chốt. Preview tên file, ngày, độ phủ, phạm vi, nguồn mẫu/cảnh báo; chỉ nạp khi đủ ba nguồn và người dùng xác nhận. Không thay dữ liệu các phiên khác. Tạo phiên mới có tùy chọn 3 nguồn mới nhất; không thay đổi mặc định dùng nguồn phiên đang mở. Ngày chốt DISB/GPMB không còn fallback tháng 10/tên file; nguồn cũ có bằng chứng A1 không đủ phải xác nhận tại Khối 1. Không tự suy ngày từ hạn dự án CSV.
+
+- Mã: latestSources.ts, sourceReaders.ts, sessions.ts, main.ts, CSS, NOV_FIX_05. CI và publish HTML: PENDING.
+
+- CI đầu tiên của `a3860a578bb49eba58ef39b7df0894cf991666d3`: [45595093052](https://github.com/cavoixanh638/KTXD-report/actions/runs/45595093052) SUCCESS, 48/48 PASS, 4/4 workbook PASS, HTML `9e567b96a925772d55c591ed6d226cd7fae9486a`. Bổ sung gia cố trùng SHA/ngày xác nhận và đồng bộ MASTER/PH1, checksum. CI gia cố [45595464837](https://github.com/cavoixanh638/KTXD-report/actions/runs/45595464837) tại `0fc745421ed72bb592094759308b28358dee2586`: SUCCESS, 48/48 tests PASS (NOV_FIX_05 bao gồm trùng SHA và xác nhận ngày), 3/3 suites, 4/4 workbook PASS, typecheck/build PASS.
+
+- HTML tự publish tại `25234ec65f98f93f72e5c62ddbc4f7950b9f2be2`; tree xác nhận `dist/index.html` 2.307.605 byte, SHA-256 `91ed08fddd008e9a9727bd5c6ac2ae2e3b50be6e248fbd80394211319f7419ae`, artifact 15012891402. MASTER/PH1 và hướng dẫn đồng bộ. Người dùng chỉ Pull origin và mở lại HTML. Nghiệm thu thao tác trực tiếp trên Windows và bộ nguồn riêng của người dùng: NOT_RUN; không có metadata phiên bản điều chỉnh chính thức nên dùng ngày chốt + first-import/SHA, cảnh báo khi cùng ngày. Chưa merge main.
+
+### Source Schema Guard V1 (đang kiểm thử)
+
+Kiểm tra đầy đủ vai trò tiêu đề profile DISB/GPMB phân nhóm; REV và GPMB phẳng ánh xạ theo tiêu đề duy nhất. Lưu số cột có nội dung, header fingerprint, map, đơn vị, kiểm tra chéo và lịch sử nguồn đã xác minh cùng năm/phạm vi. Không dùng % biến động cố định, không đoán cột; chặn cấu trúc không xác minh, cảnh báo nguồn cần đối chiếu, giữ phiên cũ. Bỏ giới hạn GPMB 422 dự án. Bản cũ chưa có guard cần nhập lại gốc (trừ fixture SHA/sheet chính xác). NOV_FIX_06/07, CI PENDING. Không thêm workbook thực tế vào repo đang public.
+
+- CI guard đợt 1 `03f5688c1da1ae99589ffe634397ec78bc0abe57`: [45642877918](https://github.com/cavoixanh638/KTXD-report/actions/runs/45642877918), SUCCESS 50/50; HTML `49d0f83d5854af997d9f0c67103adb529ca07a7f`. Tiếp tục remap GPMB phân nhóm theo vai trò, kiểm tra tổng địa bàn, recheck lịch sử khi xác nhận ngày, và corpus test riêng. Repo API xác nhận public; không thêm file thật mới. CI đợt 2 đã đạt; xem bằng chứng dưới đây.
+
+- CI cuối [45643547137](https://github.com/cavoixanh638/KTXD-report/actions/runs/45643547137) tại `c50d1f947dc6d8a617edd62aa1d65c0de7733fc4`: SUCCESS, 53/53 tests, 4/4 suites, 4/4 original workbooks, corpus 3 nguồn + 1 mẫu kết quả, typecheck/build PASS. HTML publish `c52f0274016880fa09563a2afe7dee46e40c21b5` (tree có `dist/index.html`, 2348897 byte, blob `a8946ff07af4003163174c20ed40cc7c89af02f2`, SHA-256 `be9a588d5d42f977aa80e1701d84af6833c35a5e8a0fdd732753c46e3370e7e1`), artifact 15037135540. MASTER/PH1, hướng dẫn và quy tắc lưu mẫu đồng bộ. Lưu ý: DISB vẫn fail-closed khi đổi bố cục chính chưa có profile; Wizard tùy ý chưa triển khai. Windows thao tác/in thực tế, bộ nguồn tháng 11 chưa truy cập, chưa nghiệm thu. Repo public đã xác minh; bốn file cũ nguyên vẹn, không thêm file thật mới. Không merge main.
+
+### Hoàn thiện ánh xạ giải ngân & kho mẫu (25/11/2026)
+
+Chủ dự án xác nhận repo Public và cho phép lưu mẫu nguồn của dự án. Giữ nguyên 4 workbook hiện hữu; rà soát cả 5 nhánh chỉ có 4 file đó. Đã tìm được metadata của 5 Excel nguồn khác trong thư viện, nhưng đọc/materialize bị từ chối vì không có đường dẫn raw bytes được cấp quyền. Danh sách `pendingOriginals` trong SOURCE_CORPUS.json; không lưu tên giả, không lấy file kết quả xuất làm nguồn. 
+Nâng cấp resolver DISB theo nhóm tiêu đề duy nhất, thành phần cùng phạm vi, địa chỉ thực, hỗ trợ chèn cột và đảo thành phần rõ nghĩa ở bốn profile. Không tự đoán khi đảo phá nhóm hoặc thiếu/trùng vai trò. Trace dùng cột và dòng thực; kiểm tra cả tỷ lệ vốn đầu năm mẫu compact. CI lần đầu xem bên dưới.
+
+- CI đầu `c98593ec4f854c007be7401222982f2cebfaf6a4`: [45645499084](https://github.com/cavoixanh638/KTXD-report/actions/runs/45645499084), 52/53 PASS; NOV_FIX_05 sai metadata fixture do copy layout DISB khác profile, gate từ chối đúng; không publish HTML. Đã chỉnh fixture và thêm test reject scope mismatch. Gia cố REV nhận diện cả cột định danh và tiêu đề nhóm tỷ lệ, bỏ giới hạn 100 cột; nhận diện đơn vị ĐVT/mâu thuẫn nhiều đơn vị, cảnh báo hệ số sai đơn vị ở chỉ tiêu neo (không ngưỡng % biến động), tránh tự chọn khi workbook có nhiều loại nguồn. CI mới đã đạt; xem bằng chứng tiếp theo.
+
+- CI cuối [45645990437](https://github.com/cavoixanh638/KTXD-report/actions/runs/45645990437), implementation SHA `2fcd2403684c2d2dc55dc90ad813debaf2af51ae`: SUCCESS, **53/53 PASS**, 4/4 suites, 4/4 original workbook PASS, 3/3 nguồn corpus; typecheck/build PASS. HTML tự publish `1fc79a2a105f0b787d1e73fc06abf3f87a4ef8da`, `dist/index.html` 2355134 byte, blob `f7285b38a5f32436cf668f7c4c1a2d7b919a2bf8`, SHA-256 `ed242a2a999f1e29b007d7689525340d7e3d3a67453c684e879292691dcccc21`, artifact 15037817410. Tài liệu MASTER/PH1 và quy tắc Public đã đồng bộ. Còn 5 tệp mẫu pending vì thư viện từ chối raw bytes (không phải do Public); chưa nghiệm thu thao tác Windows và file tháng 11 thật. Không merge main. Người dùng chỉ Fetch/Pull và mở HTML.
+
+### 03/12/2026 — Khôi phục nhận diện 30/11 và mốc đầu năm cố định 24/11
+
+Yêu cầu mới: DISB_TOTAL_LOCALITY_V3 giữ F/G/H là kế hoạch cuối cùng sau điều chỉnh, C/D/E là vốn trước điều chỉnh tháng 9, không phải đầu năm. I/J/K thực hiện, L đối chiếu tỷ lệ thực I/F, M loại trừ khách quan lưu riêng. Mốc so sánh đầu năm của kỳ 30/11–31/12/2026 lấy **chỉ** từ dataset giải ngân xác minh đúng 24/11/2026 cùng phạm vi, header đầu năm rõ nghĩa; ghim ID riêng phiên, không dùng tháng 10/22/11/C của V3. Số hiện hành và bình quân vốn vẫn từ nguồn hiện hành; chênh lệch ngoặc = kế hoạch cuối cùng trừ initial_total_plan của địa phương cùng ID ở mốc 24/11. Thiếu mốc/ô hoặc nhiều phiên bản chưa chọn thì không tính chênh lệch; hiện cảnh báo và giữ số cuối cùng. Nút nạp mốc riêng không đổi nguồn hiện hành. Trace lưu cả hai file/ô/ngày/SHA. File 30/11 tìm thấy metadata nhưng không mở được trong lượt này; chưa tìm thấy workbook giải ngân 24/11, không gán nhầm file 22/11. Dùng fixture V3 đã được kiểm thử trước rollback và fixture 24/11 mô phỏng, không ghi nhận là file gốc. CI đợt đầu đã đạt.
+
+- CI đợt đầu [47047460953](https://github.com/cavoixanh638/KTXD-report/actions/runs/47047460953): 55/55 PASS; HTML `2c092c0`. Bổ sung nguồn mốc vào sheet phạm vi/nhật ký XLSX, giới hạn chính sách đúng 30/11–31/12/2026, test không áp dụng mốc 2026 cho năm 2027. CI cuối đã đạt.
+
+- CI cuối [47047653162](https://github.com/cavoixanh638/KTXD-report/actions/runs/47047653162), implementation `e7b40f55565e1660f39f430d0292381c756b848e`: SUCCESS, 55/55 tests, 4/4 suites, 4/4 workbook nguyên bản, corpus 3 nguồn, typecheck/build PASS. HTML publish `c2d6ed588f18115fbb09899cbc630977cac6759b`, 2370898 byte, blob `4b71cb721af1b22bddd0c4954404017ad581efe2`, SHA-256 `0bd2b667ab928fba9cc5afa18c365ac68235de2156bc71c6d48d80a24b44465e`, artifact 15691096976. MASTER/PH1 và hướng dẫn đồng bộ. File 30/11 gốc không mở được, file giải ngân 24/11 chưa tìm thấy; cần nạp đúng file và nghiệm thu thực tế. Không merge main. Không chạy lại npm ở máy người dùng.
+
+### 03/12/2026 — Chủ dự án chốt thay mốc đầu năm 24/11 bằng 22/11
+
+- Đọc trực tiếp workbook `Báo cáo giải ngân 22.11 xã phường(1).xlsx`, 984930 byte, SHA-256 `5336851d0dadfaa32fab4316893095fc2183058f4858db7cd258d4b677d76ae2`, Git blob `2aedd9fdcbca1d66543eb2ba5fbce298affcad41`. Sheet Tổng hợp: A1 xác nhận ngày 22/11/2026, C4:C5 kế hoạch vốn năm/tổng số, L4 tỷ lệ giao đầu năm, F4 kế hoạch sau điều chỉnh. C8:C121 có đủ 114 giá trị, tổng 15126519.937658732680 triệu đồng. Lưu bản trích độc lập tại `docs/data_checks/DISB_INITIAL_PLAN_20261122.csv`; **chưa lưu được byte Excel gốc**, không phải workbook đã đăng ký corpus. File 30/11 và các nguồn còn thiếu vẫn pending.
+- Mốc 22/11 thay chính sách 24/11; tên key lưu session giữ vì tương thích. Không đổi kế hoạch cuối cùng, giải ngân, tỷ lệ và benchmark hiện hành. Bổ sung test migration pin 24/11 cũ. CI mới: chưa xác nhận; HTML đã phát hành trước đó chưa có chính sách mới.
+
+### 03/12/2026 — Lưu workbook 22/11 nguyên bản
+
+- Giải quyết trở ngại truyền file bằng Base64 đánh số đoạn, giải mã trực tiếp khi tạo blob Git. Blob xác minh trùng byte gốc: `2aedd9fdcbca1d66543eb2ba5fbce298affcad41`; SHA-256 gốc `5336851d0dadfaa32fab4316893095fc2183058f4858db7cd258d4b677d76ae2`; 984930 byte, ZIP hợp lệ, 12 sheet (11 ẩn). Lưu `data/reference/corpus/DISB_20261122_5336851d_Báo cáo giải ngân 22.11 xã phường(1).xlsx`, không lưu bản Base64 trùng lặp. SOURCE_CORPUS có thêm DISB_20261122; 4 file tham chiếu ban đầu giữ nguyên. Thêm kiểm thử mốc trên file thật, so sánh 114 giá trị độc lập với CSV audit. Các file không có byte vẫn pending. Repo public theo xác nhận chủ dự án. CI lần này chưa xác nhận.
+- Trước cập nhật corpus, CI cho chính sách 22/11 tại [47055701279](https://github.com/cavoixanh638/KTXD-report/actions/runs/47055701279) đã SUCCESS, HTML `ad2f6078bffc825eb4b76abf2071de6aed0425d3`; lần kiểm thử mới tách biệt.
+
+### 04/12/2026 — Bổ sung workbook thu NSNN 23/11 nguyên bản
+
+- CI của commit `a066895cccb8f67d858a6df2081a21b3ad35af4d` đã SUCCESS ([47073037132](https://github.com/cavoixanh638/KTXD-report/actions/runs/47073037132)), bao gồm kiểm thử mốc vốn 22/11 thật.
+- Lưu `data/reference/corpus/REV_20261123_abff05cf_Bc thu xa den 23.11-bc - (bỏ khách quan)(1).xlsx`, 150349 byte, SHA-256 `abff05cfe5042b0ffcceca76014f083a1c4f853d03c90bbdddedc22d1da3b75a`, Git blob `c5802f13288e1bb47906151dd16e0f98e10d38c8` trùng nguyên bản, kiểm tra ZIP hợp lệ. Sheet `LK den 23.11`: 113 địa phương, ngày chốt 23/11/2026, đơn vị triệu đồng. Ánh xạ theo header C/D/E, F/G/H, I/S/X; không dùng R/W như mẫu tháng 10. Golden values đọc từ giá trị cache Excel gốc, không refresh link ngoài. Bổ sung `REV_20261123` trong SOURCE_CORPUS.json. Giữ nguyên các file cũ; 6 workbook gồm 5 nguồn và 1 mẫu kết quả. Không sửa logic app. CI cho corpus mới chưa xác nhận.
+
+
+### 04/12/2026 — Dòng 1 tổng dự toán thu NSNN / bình quân 114 địa phương
+
+- Đã đối chiếu trực tiếp workbook REV_20261123: sheet LK den 23.11, C10 = 25651713 triệu đồng, 113 dòng chi tiết cộng đúng tổng. Mẫu số cố định 114; bình quân 225015.026315789... triệu. Không quy thiếu Bạch Long Vĩ thành 0.
+- Thêm chỉ tiêu REV_BUDGET_SUMMARY đầu template, tính toán/trace, migrate phiên, gộp ô, đánh lại STT thực tế và kiểm thử Studio/in/XLSX. Không sửa workbook gốc hoặc các chỉ tiêu còn lại. CI của gói mới đang chờ xác nhận; CI trước đó 47259718110 đã SUCCESS.
+
+
+### 04/12/2026 — Dự toán giao thu năm cố định và cảnh báo nguồn mới
+
+- Bản dòng tổng/bình quân trước đã SUCCESS CI 47295220170, phát hành HTML `574d0c7d887f9a75aeee7464d9d991f0079a522a`.
+- Cố định mốc dự toán thu năm 2026 từ workbook REV tháng 10 đã kiểm tra SHA; nguồn thu kỳ mới độc lập. Cảnh báo từng trường/chênh lệch/thiếu dữ liệu, cả nguồn tổng và địa phương ngoài nhóm đang chọn, trong Khối 1, panel cảnh báo và sheet audit XLSX. Tỷ lệ năm dùng thu thực tế hiện hành và mẫu số mốc; tỷ lệ kỳ vẫn dùng nguồn hiện hành. Bổ sung test dữ liệu thật tháng 10/23-11, thay đổi mô phỏng bù trừ, năm khác, trace và xuất file. CI của gói mới chưa xác nhận.
+
+
+### 04/12/2026 — Ba tỷ lệ thu lấy trực tiếp từ nguồn
+
+- Gói cố định dự toán năm trước đó đã SUCCESS CI [47306645756](https://github.com/cavoixanh638/KTXD-report/actions/runs/47306645756), HTML `bd33d3293a25a3d56894134975323f16ac7fb7a2`.
+- Theo quyết định chủ dự án, ba tỷ lệ cá thể năm đọc trực tiếp từ REV hiện hành, phép tính chỉ audit. Thêm test nguồn thật 23/11, giữ nguyên tỷ lệ nguồn khi khác phép chia, không tính bù khi trống/lỗi, giữ số 0 hợp lệ, kiểm tra nguồn thiếu tử số và benchmark không bị đổi. Cập nhật inspector, cảnh báo và XLSX audit. CI mới chưa xác nhận; không thay file nguồn.
+
+- CI đầu `47320070936`: typecheck/build/corpus/PH1 PASS; 58/60 test PASS. Hai kỳ vọng cũ được cập nhật: nhóm tỷ lệ không rõ nghĩa phải hiển thị thiếu và cảnh báo (thay vì tự tính bù), thêm đối chứng fixture đã xác minh nhóm và dịch cột AA/AB/AC; mô tả dự toán ghi tên cột động lấy từ địa chỉ ô thật. Chạy lại CI trước khi publish.
+
+### 10/12/2026 — REV nhận diện linh hoạt và dự toán điều chỉnh QĐ 5203
+
+- Lưu nguyên bản 30/11 và 10/12; 113 địa phương khớp, 13 tăng, 9 giảm, 91 giữ nguyên. Tổng C10 25651713 → 25651712.9975 triệu (giảm đúng 2500 đồng). Mốc 30/11 chỉ so sánh, dự toán và benchmark dùng nguồn hiện hành. Cột kỳ tùy chọn, bỏ nhóm khách quan, ngày chốt A3/F8. Bump mapping V4, reparse cùng hash 30/11 nhúng offline, dữ liệu cũ khác hash thiếu tỷ lệ cần nạp lại Excel. Không đổi file gốc, DISB, GPMB. Kiểm thử DEC10_REV_COMPARE và corpus mới; CI chưa xác nhận.
+
+- CI `48507197053`: xác minh 8 workbook gốc, typecheck/build, PH1, source-corpus (7/7) và DEC10_REV_COMPARE PASS; 60/62 tests PASS. Sửa tương thích nhãn phiên chưa gắn nguồn và giới hạn màu tăng/giảm vào dự toán REV (giữ kiểu DISB cũ). Bổ sung kiểm tra SHA/ngày mốc ngay tại phép so sánh. Chạy lại toàn bộ CI.
+
+### 10/12/2026 — DISB một nhóm kế hoạch và phụ lục phạm vi hẹp
+
+- File thật 12 địa phương có một nhóm kế hoạch vốn C, giải ngân I, tỷ lệ O (hàng 4), ghi chú P; C không phải vốn giao đầu năm. Thêm nhận diện DISB_TOTAL_SINGLE_PLAN theo header, optional cột phụ, tỷ lệ nguồn, ghi chú; không bắt số cột/số địa phương; giữ từ chối nếu tổng/phạm vi/đơn vị mơ hồ. Tỷ lệ I/C; tổng/tổng phạm vi 12, không nhãn 114. Không tự thay nguồn đầy đủ bằng phụ lục phạm vi hẹp; nguồn thiếu địa phương/ô số không biến thành 0 hoặc crash. Lưu nguyên workbook và đăng ký hồi quy DEC10_DISB_SINGLE. CI chưa xác nhận.
+
+- CI `48519132054`: nguyên bản SHA, TypeScript, build, corpus 8/8 và DEC10_DISB_SINGLE PASS; 63/64 tests PASS. Một kiểm thử cũ yêu cầu nguyên văn 'Chưa có số liệu' cho ô trống; giữ lại cách hiển thị đó, phân biệt ô công thức lỗi và giá trị không hợp lệ, chạy lại toàn bộ.
+
+
+### 10/12/2026 — DEC10_BENCHMARK_COVERAGE (quy phạm mới, thay quy định hiển thị mốc một phần/nhãn 114 cố định)
+
+- Phạm vi độc lập theo danh mục 114 địa phương DISB ngày 22/11/2026: thu NSNN đủ đúng 113 địa phương (các nguồn đã kiểm chứng thiếu Đặc khu Bạch Long Vĩ), hoặc đủ cả 114 nếu nguồn có; giải ngân ĐTC đủ đúng 114; GPMB theo danh mục 108 địa phương kiểm chứng từ file chủ dự án gửi 10/12/2026. GPMB chấp nhận địa phương phát sinh thêm trong danh mục 114, nhưng không dùng địa phương thêm để bù địa phương chuẩn bị thiếu. Mẫu tháng 10 dùng danh mục lịch sử theo SHA gốc. Không coi số dòng hoặc số địa phương được chọn là phạm vi chuẩn.
+- File GPMB bao-cao-gpmb-all (8).xlsx: 462 dòng dự án, 108 địa phương, 6 dự án thiếu số liệu diện tích đã thu hồi cột S và tỷ lệ cột T. Dữ liệu kiểm chứng tại `docs/data_checks/GPMB_COVERAGE_UPLOAD_20261210.json`. Không tự suy ngày chốt từ ngày gửi hoặc hạn dự án. 108 địa phương có bản ghi không đồng nghĩa nguồn đã đủ mọi toán hạng.
+- Chỉ hiển thị/tính mốc so sánh chung nếu đúng danh mục, không trùng bản ghi, đủ tất cả tử số và mẫu số dùng cho phép tính. Số 0 hợp lệ không phải ô trống. Không dùng nguồn kỳ cũ hoặc tự tính mốc từ phụ lục nhóm nhỏ; tùy chọn chấp nhận so sánh một phần không được vượt qua gate. Mốc tỷ lệ = tổng tử số / tổng mẫu số; giữ mốc nội bộ kiểm toán tách biệt với benchmark báo cáo.
+- Khi thiếu phạm vi hoặc toán hạng: ẩn dòng mốc chung, nhận xét/chênh lệch và bình quân vốn tương ứng; giữ số cá thể và so sánh dự toán trước/sau điều chỉnh, ngày chốt, STT liên tục. Dòng tổng dự toán thu NSNN giữ mẫu số hành chính 114 theo quyết định trước, chỉ tính khi đủ phạm vi dự toán đã xác minh và không lệch tổng nguồn/chi tiết. Nhãn mốc tỷ lệ ghi đúng số địa phương thực sự tham gia. Khi đầy đủ, tự hiện lại theo cấu hình phiên. Studio, in/PDF, XLSX cùng engine; cảnh báo trên màn hình và sheet audit, không thêm footer nguồn vào bảng chính.
+- Dữ liệu GPMB thuộc địa phương không có bản ghi trong phụ lục thiếu phạm vi hiển thị thiếu nguồn, không suy diễn là không có nhiệm vụ. Không sửa số nguồn hoặc dữ liệu các phiên.
+
+- CI [48563757598](https://github.com/cavoixanh638/KTXD-report/actions/runs/48563757598) tại implementation `eb0622d8acfeaea64eeb692ee090f83c37418f99`: SUCCESS, 65/65 tests PASS, 4/4 suites, typecheck/build PASS, 4/4 workbook gốc PASS, corpus 8 nguồn đăng ký PASS. Job 149212782523, artifact 16413872287.
+- Bản HTML đã phát hành `56fde31f96901eaab39eed219e42041e90664f4b`, blob `c1b246aa2421878302481dcc47ec861b61084146`, 2668223 byte, SHA-256 `fb4215a48118fc4ad6a74f09d8f02c7f0b637650580889ec8e3cc719dea9d08a`. Không merge main. Nghiệm thu trực tiếp Windows/PDF vật lý NOT_RUN. File GPMB mới được đọc toàn bộ và lưu audit, chưa lưu nguyên byte workbook mới vào corpus; test hồi quy dùng fixture synthetic và các nguồn thật đã đăng ký.
+
+
+### 10/12/2026 — Phân biệt ghi chú điều kiện so sánh với lỗi nguồn; sửa bố cục A4
+
+- Khắc phục việc đặt khối ghi chú độ phủ vào `a4-canvas-viewport` (flex ngang khiến giấy A4 bị đẩy sang bên). Ghi chú thu gọn `report-comparison-note` nằm ngay dưới toolbar, ngoài vùng cuộn/giấy A4; có Chi tiết mở/đóng và không xuất vào báo cáo in.
+- Tách thiếu phạm vi, dòng thiếu số liệu và dòng chứa số liệu không hợp lệ; mỗi dòng bị tính một lần, ưu tiên phân loại không hợp lệ nếu có cả hai. GPMB đếm dòng dự án, REV/DISB đếm dòng địa phương. Đủ 109/109 có thể hợp lệ về danh mục, nếu thêm một địa phương so với danh mục 108 đã kiểm chứng. Không đổi điều kiện chặn so sánh. Trạng thái `REPORT_BENCHMARK_COVERAGE` là INFO, không tính vào nút Cảnh báo lỗi chất lượng; ghi chú vẫn truy cập được trong panel, audit XLSX và trace. Các lỗi dữ liệu thực tiếp tục hiển thị riêng.
+- CI [48577497080](https://github.com/cavoixanh638/KTXD-report/actions/runs/48577497080): 65/65 tests PASS, 4/4 suites, typecheck/build PASS, kiểm tra nguồn và phát hành PASS. Implementation `e87b156414d458d47c444f6cc6fb7f415d4b65b8`; HTML `26cd61884dac5a981e7feabb7856b1a474ab3591`; blob `05350c1d2f61e832de20e178098fcd5046922e60`, 2672298 bytes, SHA256 `0992679d3d9040b7be5870e92c3ec9a229d2199dd1adb7bed3592ca25a919068`. Kiểm thử bổ sung xác nhận ghi chú nằm ngoài A4, phân biệt missing/invalid và nguồn đủ phạm vi nhưng thiếu toán hạng. Chưa xác minh bố cục trực tiếp trên máy Windows của chủ dự án.
+
+
+### 10/12/2026 — Tổng dự toán thu NSNN không so sánh với kỳ trước
+
+- Theo yêu cầu chủ dự án, dòng `REV_BUDGET_SUMMARY` chỉ hiển thị tổng dự toán hiện hành và bình quân = tổng/114. Không dùng mốc 30/11 cho dòng tổng, không ghi ngoặc tăng/giảm/giữ nguyên/thiếu mốc, không gắn cảnh báo hoặc trace so sánh kỳ trước vào dòng này. Bỏ so sánh tổng giữa hai kỳ ở audit; vẫn đối chiếu tổng với chi tiết cùng nguồn hiện hành và giữ điều kiện đủ phạm vi. Giữ nguyên so sánh dự toán từng địa phương với 30/11, không sửa dữ liệu gốc hoặc các chỉ tiêu khác.
+- Kiểm thử DEC10_REV_COMPARE trên hai workbook thật; xác nhận kết quả hiển thị/print/XLSX và trace chỉ dùng nguồn hiện hành cho dòng tổng, độc lập có/không có mốc so sánh; nhận xét cá thể giữ nguyên. CI [48578650188](https://github.com/cavoixanh638/KTXD-report/actions/runs/48578650188) SUCCESS, 65/65 tests PASS, 4/4 suites, typecheck/build/nguồn/phát hành PASS. Implementation `589f66ec6219bf3f43bbc74dac2357ac02ca841c`; HTML `03a5ae7ecae5c555bd22ff4e4071c769ff03b3bd`; SHA256 `873ca16634ff56139550775fe5df470020720426060cb22a05e5be781d8cac92`. Chưa kiểm tra trực tiếp trên máy Windows của chủ dự án.
+
+### 10/12/2026 — Làm tròn dòng tổng dự toán NSNN
+
+- Dòng REV_BUDGET_SUMMARY hiển thị tổng hiện hành và bình quân /114, cả hai làm tròn HALF_UP đến hàng đơn vị (0 chữ số thập phân) theo đơn vị tiền đang chọn. Dữ liệu gốc, phép chia, đối chiếu tổng/chi tiết và trace exactDecimal giữ nguyên; không thay đổi độ chính xác của các dòng khác. Không so sánh tổng với kỳ trước. Ví dụ tỷ đồng: 25.652 tỷ đồng; bình quân 225 tỷ đồng/địa phương. Kiểm thử cả triệu đồng, web/in/XLSX và giá trị chính xác trước làm tròn.
+- CI [48581201029](https://github.com/cavoixanh638/KTXD-report/actions/runs/48581201029) SUCCESS; 65/65 tests, 4/4 suites, typecheck/build/nguồn/phát hành PASS. Implementation `9bea9a7c4751d7d0f4742b4a21f059a2bd02550f`; HTML `2169cda0524a6b85dba957863d2ef7bef7ef955c`; SHA256 `64adcd614ffd9cca71eac37f7540ad5f91d2caaf9a28f6af7883df0e76dd19a8`. Windows visual check NOT_RUN.

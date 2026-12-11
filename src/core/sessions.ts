@@ -6,11 +6,17 @@ import {
   ReportSession,
   TemplateRowCustomConfig,
   Workspace,
+  isDisbLimitedSource,
 } from './types';
 import { createLocalityFromName } from './localities';
+import { chooseLatestSources, hasTrustedSourceDate, isValidSourceDate, SOURCE_TYPES, LatestSourcePlan, resolveInitialPlan24, requiresInitialPlan24, initialPlan24Problem, disbScope } from './latestSources';
+import { sourceMappingProblem, assessSourceHistory } from './sourceValidation';
+import { resolveRevAnnualBudget, revBudgetReportLabel } from './revAnnualBudget';
 import {
   formatVnDateText,
   replaceDateInLabel,
+  normalizeLocalityReportLabel,
+  formatBenchmarkReportLabel,
   TEMPLATE_14_ROWS_DEFAULT,
 } from './indicators';
 
@@ -47,6 +53,23 @@ export function registerDatasetInWorkspace(
     workspace.datasets.push(dataset);
   } else {
     // Only update if confirming asOfDate on the exact same dataset hash
+    const previous = workspace.datasets[existingIdx];
+    // A repeat import of identical workbook content must not win a same-date tie.
+    if (previous.workbookSha256 === dataset.workbookSha256 && previous.importedAt) {
+      dataset.importedAt = previous.importedAt;
+      const sameMapping = previous.sourceType === dataset.sourceType &&
+        previous.mappingVersion === dataset.mappingVersion &&
+        previous.schemaFingerprint === dataset.schemaFingerprint &&
+        previous.sourceSheet === dataset.sourceSheet;
+      // Reuse a confirmed dataset with identical content/mapping, especially a
+      // manually dated CSV. Never erase its date merely because it is reimported.
+      // A genuinely different mapping still follows the existing reparse path.
+      if (sameMapping && !sourceMappingProblem(previous) && hasTrustedSourceDate(previous) &&
+          (previous.asOfStatus === 'MANUAL_CONFIRMED' ||
+           !hasTrustedSourceDate(dataset) || previous.asOfDate === dataset.asOfDate)) {
+        dataset = previous;
+      }
+    }
     workspace.datasets[existingIdx] = dataset;
   }
 
@@ -80,6 +103,19 @@ export function registerDatasetInWorkspace(
   return dataset;
 }
 
+/** Synchronize metadata/provenance after an explicit cutoff confirmation. */
+function updateConfirmedPeriodMetadata(ds: Dataset): void {
+  if (ds.sourceType === 'DISB' || ds.sourceType === 'GPMB' || ds.sourceType === 'REV') {
+    const label = 'Đến ngày ' + formatVnDate(ds.asOfDate);
+    if (!ds.periodLabel || /^(?:Chưa xác nhận|Đến|Lũy kế đến)/i.test(ds.periodLabel)) ds.periodLabel = label;
+    if (!ds.reportPeriodLabel || /^(?:Chưa xác nhận|Đến|Lũy kế đến)/i.test(ds.reportPeriodLabel)) ds.reportPeriodLabel = label;
+  }
+  for (const rec of [...ds.records, ds.summaryRecord, ds.citySummaryRecord, ds.unplannedDisbursementRecord]) {
+    if (!rec) continue;
+    for (const metric of Object.values(rec.metrics)) metric.provenance.asOfDate = ds.asOfDate;
+  }
+}
+
 export function confirmDatasetAsOfDate(
   workspace: Workspace,
   datasetId: string,
@@ -90,12 +126,14 @@ export function confirmDatasetAsOfDate(
   if (!ds) {
     throw new Error(`Dataset ${datasetId} not found`);
   }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(confirmedDate.trim())) {
+  if (!isValidSourceDate(confirmedDate.trim())) {
     throw new Error('Ngày chốt phải có định dạng YYYY-MM-DD hợp lệ.');
   }
 
   ds.asOfDate = confirmedDate.trim();
   ds.asOfStatus = 'MANUAL_CONFIRMED';
+  ds.periodEnd = ds.asOfDate;
+  ds.periodStart = ds.asOfDate.slice(0,4)+'-01-01';
   ds.asOfDateConfirmation = {
     confirmedByUser: true,
     confirmedAt: new Date().toISOString(),
@@ -104,12 +142,8 @@ export function confirmDatasetAsOfDate(
   // Clear blocker issue for missing asOfDate
   ds.issues = ds.issues.filter((i) => i.ruleId !== 'MISSING_CONFIRMED_AS_OF_DATE');
 
-  // Update provenance asOfDate in records
-  for (const rec of ds.records) {
-    for (const m of Object.values(rec.metrics)) {
-      m.provenance.asOfDate = ds.asOfDate;
-    }
-  }
+  updateConfirmedPeriodMetadata(ds);
+  assessSourceHistory(ds,workspace);
 
   syncReportLabelsWithDatasetDates(workspace);
   workspace.updatedAt = new Date().toISOString();
@@ -152,18 +186,26 @@ export function syncReportLabelsWithDatasetDates(workspace: Workspace): void {
       GPMB_BENCHMARK_AREA_RATE: formatVnDate(datasets.GPMB?.asOfDate),
     };
 
+    const expectedCount = getSessionLocalitiesBaseline(workspace, session, datasets).length || 114;
     for (const r of session.templateRows) {
+      r.customLabel = normalizeLocalityReportLabel(r.indicatorId, r.customLabel);
+      if(r.indicatorId==='REV_BUDGET_Y')r.customLabel=revBudgetReportLabel(r.customLabel,datasets.REV);
       const dateVn = dateByIndicator[r.indicatorId];
-      if (dateVn) {
-        r.customLabel = replaceDateInLabel(r.customLabel, dateVn);
+      if (dateVn) r.customLabel = replaceDateInLabel(r.customLabel, dateVn);
+      if (r.indicatorId === 'DISB_BENCHMARK_RATE' || r.indicatorId === 'GPMB_BENCHMARK_AREA_RATE') {
+        const ds = r.indicatorId === 'DISB_BENCHMARK_RATE' ? datasets.DISB : datasets.GPMB;
+        r.customLabel = formatBenchmarkReportLabel({
+          indicatorId: r.indicatorId, customLabel: r.customLabel,
+          unitCount: ds?.unitCount, expectedCount, asOfDate: ds?.asOfDate, limitedSource:r.indicatorId==='DISB_BENCHMARK_RATE'&&isDisbLimitedSource(ds),
+        });
       }
     }
-
-    if (session.settings.revBenchmarkRowCustomLabel && dateByIndicator.REV_RATE_Y) {
-      session.settings.revBenchmarkRowCustomLabel = replaceDateInLabel(
-        session.settings.revBenchmarkRowCustomLabel,
-        dateByIndicator.REV_RATE_Y
-      );
+    if (session.settings.revBenchmarkRowCustomLabel) {
+      session.settings.revBenchmarkRowCustomLabel = formatBenchmarkReportLabel({
+        indicatorId: 'REV_BENCHMARK_RATE',
+        customLabel: session.settings.revBenchmarkRowCustomLabel,
+        unitCount: datasets.REV?.unitCount, expectedCount, asOfDate: datasets.REV?.asOfDate,
+      });
     }
   }
 }
@@ -191,10 +233,17 @@ export function sanitizeWorkspace(workspace: Workspace): void {
       if (!Array.isArray(s.templateRows) || s.templateRows.length === 0) {
         s.templateRows = TEMPLATE_14_ROWS_DEFAULT.map((r) => ({ ...r }));
       }
+      if (!s.templateRows.some(r => r.indicatorId === 'REV_BUDGET_SUMMARY')) {
+        s.templateRows.unshift({ ...TEMPLATE_14_ROWS_DEFAULT.find(r => r.indicatorId === 'REV_BUDGET_SUMMARY')! });
+      }
       if (!Array.isArray(s.indicatorIds)) {
         s.indicatorIds = s.templateRows.map((r) => r.indicatorId);
+      } else if (!s.indicatorIds.includes('REV_BUDGET_SUMMARY')) {
+        s.indicatorIds.unshift('REV_BUDGET_SUMMARY');
       }
       if (!s.dataBindings) s.dataBindings = {};
+      {const current=workspace.datasets.find(d=>d.id===s.dataBindings.DISB);const pinned=workspace.datasets.find(d=>d.id===s.disbInitialPlan24DatasetId);if(requiresInitialPlan24(current)&&(!pinned||pinned.asOfDate==='2026-11-24'))s.disbInitialPlan24DatasetId=resolveInitialPlan24(workspace,current,s.disbInitialPlan24DatasetId)?.id;}
+      s.revAnnualBudgetDatasetId=resolveRevAnnualBudget(workspace,workspace.datasets.find(d=>d.id===s.dataBindings.REV),s.revAnnualBudgetDatasetId)?.id;
       if (!s.benchmarkBindings) s.benchmarkBindings = {};
       if (!Array.isArray(s.overrides)) s.overrides = [];
       const rawRules = (s.comparisonRules || {}) as Partial<ComparisonRuleConfig>;
@@ -236,20 +285,20 @@ export function migrateLegacySessionLabels(workspace: Workspace): void {
   const legacyToNewMap: Record<string, string> = {
     'Dự toán thu NSNN năm': 'Dự toán thu NSNN giao từng địa phương tại QĐ 5055',
     'Tỷ lệ thu NSNN so với dự toán':
-      'Tỷ lệ thu NSNN của từng xã so với dự toán (đến ngày 19/10/2026)',
+      'Tỷ lệ thu NSNN của từng địa phương so với dự toán (đến ngày 19/10/2026)',
     'Kế hoạch vốn đầu tư công sau điều chỉnh':
-      'Kế hoạch vốn đầu tư công sau điều chỉnh, bổ sung',
+      'Kế hoạch vốn đầu tư công của từng địa phương sau điều chỉnh, bổ sung',
     'Kế hoạch vốn đầu tư công sau NQ điều chỉnh, bổ sung của HĐND':
-      'Kế hoạch vốn đầu tư công sau điều chỉnh, bổ sung',
+      'Kế hoạch vốn đầu tư công của từng địa phương sau điều chỉnh, bổ sung',
     'Tỷ lệ giải ngân chung của 114 địa phương':
-      'Tỷ lệ giải ngân chung của các địa phương (đến ngày 15/10/2026)',
+      'Tỷ lệ giải ngân trung bình của 114 địa phương (đến ngày 15/10/2026)',
     'Tỷ lệ giải ngân của địa phương': 'Tỷ lệ giải ngân của từng địa phương',
     'Nhận xét tỷ lệ giải ngân':
       'Kết quả giải ngân so với tỷ lệ trung bình',
-    'Kinh phí phân bổ GPMB': 'Kinh phí phân bổ GPMB cho từng xã',
-    'Diện tích phải GPMB': 'Diện tích phải GPMB của từng xã',
+    'Kinh phí phân bổ GPMB': 'Kinh phí phân bổ GPMB cho từng địa phương',
+    'Diện tích phải GPMB': 'Diện tích phải GPMB của từng địa phương',
     'Tỷ lệ GPMB của danh mục địa bàn có dữ liệu (108/114 địa bàn)':
-      'Tỷ lệ GPMB trung bình của các địa phương (đến ngày 26/10/2026)',
+      'Tỷ lệ GPMB trung bình của 114 địa phương (đến ngày 26/10/2026)',
     'Tỷ lệ GPMB địa phương theo diện tích':
       'Tỷ lệ GPMB của từng địa phương',
     'Đánh giá GPMB':
@@ -258,14 +307,6 @@ export function migrateLegacySessionLabels(workspace: Workspace): void {
 
   for (const s of workspace.sessions) {
     if (!s || !s.settings) continue;
-    if (
-      s.settings.revBenchmarkRowCustomLabel &&
-      /^Tỷ lệ thu NSNN chung của \d+\/\d+ địa phương có dữ liệu/i.test(
-        s.settings.revBenchmarkRowCustomLabel.trim()
-      )
-    ) {
-      delete s.settings.revBenchmarkRowCustomLabel;
-    }
     if (!Array.isArray(s.templateRows)) continue;
     for (const r of s.templateRows) {
       if (
@@ -278,8 +319,8 @@ export function migrateLegacySessionLabels(workspace: Workspace): void {
           .replace(/^Tỷ lệ thu NSNN so với dự toán/i, '')
           .trim();
         r.customLabel = rest
-          ? `Tỷ lệ thu NSNN của từng xã so với dự toán ${rest}`
-          : 'Tỷ lệ thu NSNN của từng xã so với dự toán (đến ngày 19/10/2026)';
+          ? `Tỷ lệ thu NSNN của từng địa phương so với dự toán ${rest}`
+          : 'Tỷ lệ thu NSNN của từng địa phương so với dự toán (đến ngày 19/10/2026)';
       } else if (r.customLabel && legacyToNewMap[r.customLabel]) {
         r.customLabel = legacyToNewMap[r.customLabel];
       }
@@ -289,7 +330,7 @@ export function migrateLegacySessionLabels(workspace: Workspace): void {
           r.customLabel === 'Kế hoạch vốn đầu tư công sau NQ điều chỉnh, bổ sung của HĐND' ||
           !r.customLabel)
       ) {
-        r.customLabel = 'Kế hoạch vốn đầu tư công sau điều chỉnh, bổ sung';
+        r.customLabel = 'Kế hoạch vốn đầu tư công của từng địa phương sau điều chỉnh, bổ sung';
       }
     }
     if (
@@ -350,11 +391,11 @@ export function createReportSession(
   const benchmarkBindings: Record<string, BenchmarkConfig> = {};
   if (bindings.DISB && boundDisb) {
     benchmarkBindings['DISB_BENCHMARK_RATE'] = {
-      scope: 'LOCALITIES_FULL_114',
+      scope: isDisbLimitedSource(boundDisb)?'LOCALITIES_AVAILABLE_N':'LOCALITIES_FULL_114',
       numeratorField: 'disbursed_total',
       denominatorField: 'adjusted_total_plan',
       coverageActual: boundDisb.unitCount || 114,
-      coverageExpected: boundDisb.unitCount || 114,
+      coverageExpected: isDisbLimitedSource(boundDisb)?114:boundDisb.unitCount || 114,
       datasetId: bindings.DISB,
       asOfDate: boundDisb.asOfDate,
     };
@@ -365,7 +406,7 @@ export function createReportSession(
       numeratorField: 'actual_total_revenue',
       denominatorField: 'annual_total_budget',
       coverageActual: boundRev.unitCount || 113,
-      coverageExpected: boundDisb?.unitCount || workspace.localities.length || 114,
+      coverageExpected: isDisbLimitedSource(boundDisb)?114:boundDisb?.unitCount || workspace.localities.length || 114,
       datasetId: bindings.REV,
       asOfDate: boundRev.asOfDate,
     };
@@ -376,7 +417,7 @@ export function createReportSession(
       numeratorField: 'gpmb_recorded_area',
       denominatorField: 'gpmb_declared_area',
       coverageActual: boundGpmb.unitCount || 108,
-      coverageExpected: boundDisb?.unitCount || workspace.localities.length || 114,
+      coverageExpected: isDisbLimitedSource(boundDisb)?114:boundDisb?.unitCount || workspace.localities.length || 114,
       datasetId: bindings.GPMB,
       asOfDate: boundGpmb.asOfDate,
     };
@@ -403,6 +444,8 @@ export function createReportSession(
     indicatorIds: templateRows.map((r) => r.indicatorId),
     templateRows,
     dataBindings: bindings,
+    disbInitialPlan24DatasetId: resolveInitialPlan24(workspace,boundDisb)?.id,
+    revAnnualBudgetDatasetId: resolveRevAnnualBudget(workspace,boundRev)?.id,
     allowEmptySources: Boolean(
       params.inheritEmptySources ||
         (params.exactBindings && (!bindings.DISB || !bindings.REV || !bindings.GPMB))
@@ -601,15 +644,15 @@ function syncSessionBenchmarkBindingForDataset(
   const disbDs = session.dataBindings.DISB
     ? workspace.datasets.find((d) => d.id === session.dataBindings.DISB)
     : undefined;
-  const expectedCount = disbDs?.unitCount || workspace.localities.length || 114;
+  const expectedCount = isDisbLimitedSource(disbDs)?114:disbDs?.unitCount || workspace.localities.length || 114;
 
   if (ds.sourceType === 'DISB') {
     session.benchmarkBindings['DISB_BENCHMARK_RATE'] = {
-      scope: 'LOCALITIES_FULL_114',
+      scope: isDisbLimitedSource(ds)?'LOCALITIES_AVAILABLE_N':'LOCALITIES_FULL_114',
       numeratorField: 'disbursed_total',
       denominatorField: 'adjusted_total_plan',
       coverageActual: ds.unitCount || expectedCount,
-      coverageExpected: ds.unitCount || expectedCount,
+      coverageExpected: isDisbLimitedSource(ds)?114:ds.unitCount || expectedCount,
       datasetId: ds.id,
       asOfDate: ds.asOfDate,
     };
@@ -652,6 +695,14 @@ export function rebindSessionDataset(
   }
 
   session.dataBindings[sourceType] = newDatasetId;
+  if(sourceType==='REV')session.revAnnualBudgetDatasetId=resolveRevAnnualBudget(workspace,ds,session.revAnnualBudgetDatasetId)?.id;
+  if(sourceType==='DISB'&&requiresInitialPlan24(ds)){
+    const pinned=workspace.datasets.find(d=>d.id===session.disbInitialPlan24DatasetId);
+    // A scope change may require its own baseline, but never change a pinned
+    // same-scope source merely because a newer report has been imported.
+    if(!pinned||pinned.asOfDate==='2026-11-24'||disbScope(pinned)!==disbScope(ds))delete session.disbInitialPlan24DatasetId;
+    if(!session.disbInitialPlan24DatasetId)session.disbInitialPlan24DatasetId=resolveInitialPlan24(workspace,ds)?.id;
+  }
   session.allowEmptySources = false;
   syncSessionBenchmarkBindingForDataset(workspace, session, ds);
   session.sessionRevision += 1;
@@ -719,7 +770,7 @@ export function updateDatasetAsOfDateForSession(
     throw new Error(`Dataset ${datasetId} not found`);
   }
   const cleanDate = newDateIso.trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+  if (!isValidSourceDate(cleanDate)) {
     throw new Error('Ngày chốt phải có định dạng YYYY-MM-DD hợp lệ.');
   }
 
@@ -728,7 +779,7 @@ export function updateDatasetAsOfDateForSession(
       s.id !== sessionId &&
       (s.dataBindings.DISB === datasetId ||
         s.dataBindings.REV === datasetId ||
-        s.dataBindings.GPMB === datasetId)
+        s.dataBindings.GPMB === datasetId || s.disbInitialPlan24DatasetId === datasetId || s.revAnnualBudgetDatasetId === datasetId)
   );
 
   let targetDs = sourceDs;
@@ -742,6 +793,8 @@ export function updateDatasetAsOfDateForSession(
 
   targetDs.asOfDate = cleanDate;
   targetDs.asOfStatus = 'MANUAL_CONFIRMED';
+  targetDs.periodEnd = cleanDate;
+  targetDs.periodStart = cleanDate.slice(0,4)+'-01-01';
   targetDs.asOfDateConfirmation = {
     confirmedByUser: true,
     confirmedAt: new Date().toISOString(),
@@ -749,11 +802,10 @@ export function updateDatasetAsOfDateForSession(
   };
   targetDs.issues = targetDs.issues.filter((i) => i.ruleId !== 'MISSING_CONFIRMED_AS_OF_DATE');
 
-  for (const rec of targetDs.records) {
-    for (const m of Object.values(rec.metrics)) {
-      m.provenance.asOfDate = targetDs.asOfDate;
-    }
-  }
+  updateConfirmedPeriodMetadata(targetDs);
+  assessSourceHistory(targetDs,workspace);
+  if(targetDs.sourceType==='REV')session.revAnnualBudgetDatasetId=resolveRevAnnualBudget(workspace,targetDs,session.revAnnualBudgetDatasetId)?.id;
+  if(targetDs.sourceType==='DISB'&&requiresInitialPlan24(targetDs)&&!session.disbInitialPlan24DatasetId)session.disbInitialPlan24DatasetId=resolveInitialPlan24(workspace,targetDs)?.id;
 
   syncSessionBenchmarkBindingForDataset(workspace, session, targetDs);
   session.sessionRevision += 1;
@@ -779,6 +831,12 @@ export function getSessionLocalitiesBaseline(
   datasets: { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset }
 ): Locality[] {
   const byId = new Map(workspace.localities.map((l) => [l.id, l]));
+  // Preserve the shared locality directory and other source coverage when an
+  // appendix intentionally contains only a group of localities.
+  if(isDisbLimitedSource(datasets.DISB)&&workspace.localities.length>0){
+    for(const rec of datasets.DISB!.records)if(!byId.has(rec.localityId))byId.set(rec.localityId,createLocalityFromName(rec.localityName,datasets.DISB!.id));
+    return [...byId.values()];
+  }
 
   if (datasets.DISB && datasets.DISB.records.length > 0) {
     const out: Locality[] = [];
@@ -838,20 +896,48 @@ export function getSessionLocalitiesBaseline(
   return fallbackOut;
 }
 
+export function pinInitialPlan24(workspace:Workspace,sessionId:string,datasetId:string):ReportSession {
+  const session=workspace.sessions.find(s=>s.id===sessionId);
+  if(!session)throw new Error('Không tìm thấy phiên báo cáo.');
+  const current=workspace.datasets.find(d=>d.id===session.dataBindings.DISB);
+  const candidate=workspace.datasets.find(d=>d.id===datasetId);
+  if(!current||!requiresInitialPlan24(current)||!candidate)throw new Error('Chưa có nguồn giải ngân hiện hành hoặc file mốc 22/11.');
+  const problem=initialPlan24Problem(candidate,current);if(problem)throw new Error(problem);
+  session.disbInitialPlan24DatasetId=candidate.id;
+  session.sessionRevision+=1;session.updatedAt=new Date().toISOString();workspace.updatedAt=session.updatedAt;workspace.unsavedChanges=true;
+  workspace.auditLog.push({id:'AUDIT_'+Date.now()+'_PIN_INITIAL_PLAN_24',timestamp:session.updatedAt,action:'SESSION_DATASET_REBOUND',sessionId,datasetId:candidate.id,details:'Ghim kế hoạch giao đầu năm từ file 22/11/2026; giữ nguyên nguồn giải ngân hiện hành.'});
+  return session;
+}
+
 export function resolveSessionDatasets(
   workspace: Workspace,
   session: ReportSession
-): { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset } {
+): { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset } {
   if (!session || !session.dataBindings) return {};
+  const current=workspace.datasets.find(d=>d.id===session.dataBindings.DISB&&d.sourceType==='DISB');
+  const initialPlan=resolveInitialPlan24(workspace,current,session.disbInitialPlan24DatasetId);
+  const rev=workspace.datasets.find(d=>d.id===session.dataBindings.REV&&d.sourceType==='REV');
   return {
-    REV: session.dataBindings.REV
-      ? workspace.datasets.find((d) => d.id === session.dataBindings.REV)
-      : undefined,
-    DISB: session.dataBindings.DISB
-      ? workspace.datasets.find((d) => d.id === session.dataBindings.DISB)
-      : undefined,
+    DISB_INITIAL_PLAN_24:initialPlan,
+    REV: rev,
+    REV_ANNUAL_BUDGET: resolveRevAnnualBudget(workspace,rev,session.revAnnualBudgetDatasetId),
+    DISB: current,
     GPMB: session.dataBindings.GPMB
       ? workspace.datasets.find((d) => d.id === session.dataBindings.GPMB)
       : undefined,
   };
+}
+
+/** Commit only a complete, still-current preview; all validation precedes mutation. */
+export function applyLatestSources(workspace: Workspace, sessionId: string, preview: LatestSourcePlan): ReportSession {
+  const session = workspace.sessions.find(s => s.id === sessionId);
+  if (!session) throw new Error('Không tìm thấy phiên báo cáo.');
+  const current = chooseLatestSources(workspace, session);
+  if (!preview.complete || !current.complete || SOURCE_TYPES.some(t => current.bindings[t] !== preview.bindings[t])) {
+    throw new Error('Bộ nguồn chưa đủ hoặc đã thay đổi; hãy xem lại trước khi nạp.');
+  }
+  for (const t of SOURCE_TYPES) {
+    if (session.dataBindings[t] !== current.bindings[t]) rebindSessionDataset(workspace, sessionId, t, current.bindings[t]!);
+  }
+  return session;
 }

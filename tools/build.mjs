@@ -13,6 +13,8 @@ for (const entry of manifest.files) {
 
 const disbB64 = fs.readFileSync(fileMap['DISB_20261015']).toString('base64');
 const revB64 = fs.readFileSync(fileMap['REV_10M_2026']).toString('base64');
+const corpus=JSON.parse(fs.readFileSync(path.join(rootDir,'data/reference/SOURCE_CORPUS.json'),'utf8'));
+const revCompareB64=fs.readFileSync(path.join(rootDir,corpus.samples.find(s=>s.id==='REV_20261130').path)).toString('base64');
 const gpmbB64 = fs.readFileSync(fileMap['GPMB_20261026']).toString('base64');
 
 const cssPath = path.join(rootDir, 'src', 'styles', 'main.css');
@@ -82,6 +84,7 @@ ${cssContent}
     window.__EMBEDDED_REFERENCE_FIXTURES__ = {
       DISB_B64: "${disbB64}",
       REV_B64: "${revB64}",
+      REV_COMPARE_30_B64: "${revCompareB64}",
       GPMB_B64: "${gpmbB64}"
     };
   </script>

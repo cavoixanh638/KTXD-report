@@ -1,0 +1,68 @@
+{
+  "source": "bao-cao-gpmb-all (8).xlsx",
+  "sourceProvidedDate": "2026-12-10",
+  "sourceAsOfDate": null,
+  "sourceSheet": "Bao cao GPMB",
+  "sizeBytes": 101609,
+  "sha256": "cad1d5e2b510be3b34a429153bccce234ac14f76a374b7cd74c1e86a13b021b0",
+  "sourceRowRange": "2:463",
+  "projectRows": 462,
+  "uniqueLocalities": 108,
+  "baseline": 114,
+  "absentFromBaseline": [
+    "Đặc khu Bạch Long Vĩ",
+    "Phường Ái Quốc",
+    "Xã Hùng Thắng",
+    "Xã Thái Tân",
+    "Xã Tân Minh",
+    "Xã Tân An"
+  ],
+  "columns": {
+    "locality": "D",
+    "declaredArea": "K",
+    "recordedArea": "S",
+    "reportedRate": "T"
+  },
+  "missingRecordedArea": [
+    {
+      "row": 106,
+      "stt": 105,
+      "locality": "Phường Kinh Môn",
+      "declaredArea": 8898
+    },
+    {
+      "row": 111,
+      "stt": 110,
+      "locality": "Phường Kinh Môn",
+      "declaredArea": 5050
+    },
+    {
+      "row": 335,
+      "stt": 334,
+      "locality": "Xã Kiến Hưng",
+      "declaredArea": 0
+    },
+    {
+      "row": 371,
+      "stt": 370,
+      "locality": "Xã Mao Điền",
+      "declaredArea": 2068
+    },
+    {
+      "row": 397,
+      "stt": 396,
+      "locality": "Xã Nguyễn Lương Bằng",
+      "declaredArea": 334
+    },
+    {
+      "row": 447,
+      "stt": 446,
+      "locality": "Xã Vĩnh Bảo",
+      "declaredArea": 67875
+    }
+  ],
+  "recordedAreaCount": 456,
+  "declaredAreaCount": 462,
+  "benchmarkAllowed": false,
+  "notes": "Read all worksheet rows from original uploaded bytes using cached values only. Original bytes not archived in this commit. No assumption about cause of absence or cutoff date."
+}
