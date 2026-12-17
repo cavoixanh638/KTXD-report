@@ -1,7 +1,7 @@
 import { unzipSync } from 'fflate';
 import { Decimal, sha256Hex } from './decimal';
 import { dateFromReportTitle, isValidSourceDate } from './latestSources';
-import { resolveDisbLayout, resolveGroupedGpmbHeaders, resolveFlatGpmbHeaders, attachSourceValidation } from './sourceValidation';
+import { resolveDisbLayout, resolveGroupedGpmbHeaders, resolveFlatGpmbHeaders, FLAT_GPMB_MAPPING_VERSION, attachSourceValidation } from './sourceValidation';
 import {
   AdjustedScenarioCandidate,
   CalculationTrace,
@@ -1445,8 +1445,8 @@ export function importGpmbWorkbook(
   if (manualDate && !isValidSourceDate(manualDate)) throw new Error('Ngày chốt không hợp lệ.');
   const asOfDate = manualDate || detectedDate || '';
   const asOfStatus: Dataset['asOfStatus'] = manualDate ? 'MANUAL_CONFIRMED' : detectedDate ? 'DETECTED_CONFIRMED' : 'REQUIRES_USER_CONFIRMATION';
-  const datasetId = `GPMB_${wb.sha256.slice(0, 12)}__GUARD1`;
-  const mappingVersion = isFlatTable ? 'GPMB_FLAT_ADAPTER_V2.2' : 'GPMB_ADAPTER_V2.2';
+  const datasetId = `GPMB_${wb.sha256.slice(0, 12)}__${isFlatTable?'RECOVERY3_'+targetSheet.index:'GUARD1'}`;
+  const mappingVersion = isFlatTable ? FLAT_GPMB_MAPPING_VERSION : 'GPMB_ADAPTER_V2.2';
 
   const records: SourceRecord[] = [];
   const issues: QualityIssue[] = [];
@@ -1464,6 +1464,7 @@ export function importGpmbWorkbook(
   if (isFlatTable && flatMapping) {
     const headerRow = flatMapping.row;
     const colMapFlat = flatMapping.columns;
+    const denominatorCol = colMapFlat.totalRecoveryAreaCol ?? colMapFlat.declaredAreaCol;
 
     for (let row = headerRow + 1; row <= targetSheet.maxRow; row++) {
       const locText = colMapFlat.localityCol ? getCellText(targetSheet, `${colMapFlat.localityCol}${row}`).trim() : '';
@@ -1479,7 +1480,8 @@ export function importGpmbWorkbook(
 
       const metrics: Record<string, MetricCellValue> = {};
       const fieldsDef = [
-        { fieldId: 'gpmb_declared_area', col: colMapFlat.declaredAreaCol, unit: 'm2' },
+        { fieldId: 'gpmb_declared_area', col: denominatorCol, unit: 'm2' },
+        ...(colMapFlat.totalRecoveryAreaCol && colMapFlat.declaredAreaCol ? [{fieldId:'gpmb_narrow_area', col:colMapFlat.declaredAreaCol, unit:'m2'}] : []),
         { fieldId: 'gpmb_recorded_area', col: colMapFlat.recordedAreaCol, unit: 'm2' },
         { fieldId: 'gpmb_allocated_budget', col: colMapFlat.allocatedBudgetCol, unit: 'vnd' },
         { fieldId: 'gpmb_paid_amount', col: colMapFlat.paidAmountCol, unit: 'vnd' },
@@ -1542,9 +1544,10 @@ export function importGpmbWorkbook(
       });
 
       // Quality checks per §4.3
-      const dVal = colMapFlat.declaredAreaCol ? getCellNumber(targetSheet, `${colMapFlat.declaredAreaCol}${row}`) : null;
+      const dVal = denominatorCol ? getCellNumber(targetSheet, `${denominatorCol}${row}`) : null;
       const iVal = colMapFlat.recordedAreaCol ? getCellNumber(targetSheet, `${colMapFlat.recordedAreaCol}${row}`) : null;
-      const mVal = colMapFlat.rateCol ? getCellNumber(targetSheet, `${colMapFlat.rateCol}${row}`) : null;
+      const rateValue = metrics.gpmb_source_reported_rate.normalizedDecimal;
+      const mVal = rateValue == null ? null : Number(rateValue);
       const gVal = colMapFlat.allocatedBudgetCol ? getCellNumber(targetSheet, `${colMapFlat.allocatedBudgetCol}${row}`) : null;
       const jVal = colMapFlat.paidAmountCol ? getCellNumber(targetSheet, `${colMapFlat.paidAmountCol}${row}`) : null;
 
@@ -1555,7 +1558,8 @@ export function importGpmbWorkbook(
           issues.push({
             id: `ISSUE_GPMB_M_DIFF_${row}`,
             datasetId,
-            ruleId: 'GPMB_M_DIFF_RATIO',
+            ruleId: 'WARNING_M_RATIO_MISMATCH',
+            projectStt: stt,
             severity: 'WARNING',
             status: 'OPEN',
             sourceType: 'GPMB',
@@ -1568,7 +1572,7 @@ export function importGpmbWorkbook(
             delta: diff,
             localityId: locId,
             localityName: normLoc,
-            explanation: `Cột M báo cáo ${mVal}%, khác tỷ lệ diện tích 100*I/D = ${computedRatio.toFixed(2)}% (lệch ${diff.toFixed(2)} điểm %). Giữ M gốc ở cấp dự án và tính benchmark theo diện tích.`,
+            explanation: `Ô ${colMapFlat.rateCol}${row} = ${mVal}%, khác 100 × ${colMapFlat.recordedAreaCol}${row} / ${denominatorCol}${row} = ${computedRatio.toFixed(2)}% (lệch ${diff.toFixed(2)} điểm %). Giữ nguyên tỷ lệ nguồn để đối chiếu.`,
           });
         }
       }
@@ -1601,6 +1605,7 @@ export function importGpmbWorkbook(
           id: `ISSUE_GPMB_I_GT_D_${row}`,
           datasetId,
           ruleId: 'GPMB_I_GT_D',
+          projectStt: stt,
           severity: 'WARNING',
           status: 'OPEN',
           sourceType: 'GPMB',
@@ -1881,7 +1886,7 @@ export function importGpmbWorkbook(
     schemaFingerprint: isFlatTable ? 'GPMB_FLAT' : 'GPMB_V1',
     importSelectionMode,
     manualSelectionReason: options.manualSelectionReason,
-    mappingVersion: isFlatTable ? 'GPMB_FLAT_ADAPTER_V2.2' : mappingVersion,
+    mappingVersion,
     calculationPolicyVersion: 'V2.2_R06',
     unitCount: isFlatTable ? uniqueLocCount : Object.keys(localityGroupSummaries).length,
     projectRowCount: records.length,

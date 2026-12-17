@@ -294,7 +294,7 @@ export function generatePrintableReportHtml(params: {
           <td>${escapeHtml(String(i.observed))}%</td>
           <td>${Number(i.expected).toFixed(2)}%</td>
           <td>${Number(i.delta).toFixed(2)} pp</td>
-          <td>M khác 100*I/D &gt; 0,1 điểm % (${i.explanation})</td>
+          <td>${escapeHtml(i.explanation)}</td>
         </tr>`
       )
       .join('');

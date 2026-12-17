@@ -1467,9 +1467,8 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
       const catHaiCell = areaRateRow?.cellsByLocalityId[catHaiLoc.id];
       expect(catHaiCell).toBeDefined();
       // SUM(I) = 244103 + 304755 + 97613 = 646471
-      // SUM(D) = 600066 + 1280100 + 103442 = 1983608
-      // Rate = 646471 / 1983608 * 100 = 32.59%
-      expect(catHaiCell?.displayedText).toBe('32,59%');
+      // SUM(J) = 422118 + 305896 + 103442 = 831456
+      expect(catHaiCell?.displayedText).toBe('77,75%');
     }
   });
 

@@ -1375,7 +1375,8 @@ export function exportSessionReportToXlsxBytes(params: {
     for (const iss of datasets.GPMB.issues) {
       if (
         iss.ruleId === 'WARNING_M_RATIO_MISMATCH' ||
-        iss.ruleId === 'GPMB_MISSING_PROGRESS'
+        iss.ruleId === 'GPMB_MISSING_PROGRESS' ||
+        iss.ruleId === 'GPMB_I_GT_D' || iss.ruleId === 'GPMB_MISSING_I'
       ) {
         sheet5Rows.push([
           { type: 's', value: 'QC_WARNING', styleIndex: ST.PRIMARY_TEXT_CENTER },

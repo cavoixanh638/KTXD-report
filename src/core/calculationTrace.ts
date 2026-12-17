@@ -2288,8 +2288,7 @@ export function evaluateLocalityIndicator(params: {
       Boolean(gpmb.localityGroupSummaries?.[locality.id]) || projRecords.length > 0;
 
     if (!hasLocalityInGpmb) {
-      const completeRoster=reportBenchmarkCoverage(gpmb,[]).ok;
-      const noRecordText=completeRoster?'Không có nhiệm vụ GPMB':'Chưa có bản ghi GPMB';
+      const noRecordText='Không có nhiệm vụ GPMB';
       const covDetail: CoverageDetail = {
         localityId: locality.id,
         localityName: locality.canonicalNameNFC,
@@ -2297,7 +2296,7 @@ export function evaluateLocalityIndicator(params: {
         sourceType: 'GPMB',
         fieldId: indicator.id,
         status: 'NO_LOCALITY_RECORD',
-        reason: `Địa bàn "${locality.canonicalNameNFC}" không có bản ghi trong nguồn GPMB; ${completeRoster?'ngoài danh mục đã kiểm chứng':'nguồn không đủ danh mục, không suy diễn là không có nhiệm vụ'}.`,
+        reason: `Địa bàn "${locality.canonicalNameNFC}" không có bản ghi trong file GPMB của phiên; hiển thị theo quy ước báo cáo, không gán tỷ lệ 0%.`,
         sourceSheet: gpmb.sourceSheet,
         asOfDate: gpmb.asOfDate,
         impactOnComputation: 'Hiển thị '+noRecordText+' trong Bảng tổng hợp.',
@@ -2565,10 +2564,12 @@ export function evaluateLocalityIndicator(params: {
       const coverageDetails: CoverageDetail[] = [];
       const sourceRefs: SourceCellRef[] = [];
 
+      const flatArea = gpmb.schemaFingerprint === 'GPMB_FLAT' && indicator.id === 'GPMB_AREA_RATE';
+      let validFlatPairs = 0;
       const localityMismatches = gpmb.issues.filter(
         (iss) =>
           iss.localityId === locality.id &&
-          iss.ruleId === 'WARNING_M_RATIO_MISMATCH'
+          (iss.ruleId === 'WARNING_M_RATIO_MISMATCH' || (flatArea && iss.ruleId === 'GPMB_I_GT_D'))
       );
 
       for (const pRec of projRecords) {
@@ -2577,6 +2578,15 @@ export function evaluateLocalityIndicator(params: {
         const dValid = denCell && (denCell.state === 'VALUE' || denCell.state === 'ZERO') && denCell.normalizedDecimal;
         const iValid = numCell && (numCell.state === 'VALUE' || numCell.state === 'ZERO') && numCell.normalizedDecimal;
 
+        if (flatArea && (!dValid || new Decimal(denCell.normalizedDecimal!).lt(0) ||
+            (iValid && (new Decimal(numCell.normalizedDecimal!).lt(0) ||
+              (new Decimal(denCell.normalizedDecimal!).isZero() && new Decimal(numCell.normalizedDecimal!).gt(0)))))) {
+          excludedIds.push(pRec.id);
+          exclusions.push({recordId:pRec.id, affectedOperand:'both', reasonCode:'NO_VALID_DENOMINATOR',
+            explanation:'Thiếu mẫu số, có diện tích âm hoặc có diện tích đã thu hồi khi tổng diện tích thu hồi bằng 0.',
+            sourceCell:denCell?.provenance.cell, sourceValue:denCell?.normalizedValue ?? null});
+          continue;
+        }
         if (dValid) {
           const dVal = new Decimal(denCell.normalizedDecimal!);
           sumDen = sumDen.plus(dVal);
@@ -2584,6 +2594,7 @@ export function evaluateLocalityIndicator(params: {
 
           if (iValid) {
             const iVal = new Decimal(numCell.normalizedDecimal!);
+            if (flatArea && dVal.gt(0)) validFlatPairs++;
             sumNum = sumNum.plus(iVal);
             includedIds.push(pRec.id);
             sourceRefs.push(makeSourceCellRef(gpmb, numCell));
@@ -2595,7 +2606,7 @@ export function evaluateLocalityIndicator(params: {
               recordId: pRec.id,
               affectedOperand: 'numerator',
               reasonCode: 'MISSING_INPUT',
-              explanation: `Dự án STT ${pRec.projectStt} (dòng ${pRec.sourceRow}) có D${pRec.sourceRow}=${dVal.toString()} m² nhưng thiếu ${cellAddr} (MISSING). Giữ D trong mẫu số và gắn cờ PARTIAL_AGGREGATE.`,
+              explanation: `Dự án STT ${pRec.projectStt} (dòng ${pRec.sourceRow}) có ${denCell.provenance.cell}=${dVal.toString()} m² nhưng thiếu ${cellAddr} (MISSING). Giữ D trong mẫu số và gắn cờ PARTIAL_AGGREGATE.`,
               sourceCell: cellAddr,
               sourceValue: null,
             });
@@ -2606,7 +2617,7 @@ export function evaluateLocalityIndicator(params: {
               sourceType: 'GPMB',
               fieldId: indicator.numeratorField,
               status: 'FIELD_MISSING',
-              reason: `Dự án STT ${pRec.projectStt} (dòng ${pRec.sourceRow}) thiếu ô ${cellAddr}, diện tích phải GPMB D${pRec.sourceRow}=${dVal.toString()} m².`,
+              reason: `Dự án STT ${pRec.projectStt} (dòng ${pRec.sourceRow}) thiếu ô ${cellAddr}, diện tích mẫu số ${denCell.provenance.cell}=${dVal.toString()} m².`,
               sourceSheet: gpmb.sourceSheet,
               sourceCell: cellAddr,
               asOfDate: gpmb.asOfDate,
@@ -2618,15 +2629,19 @@ export function evaluateLocalityIndicator(params: {
         }
       }
 
-      const ratio = sumDen.gt(0) ? sumNum.div(sumDen) : null;
+      const ratio = sumDen.gt(0) && (!flatArea || validFlatPairs > 0) ? sumNum.div(sumDen) : null;
       const pct = ratio ? ratio.mul(100) : null;
-      const qualityStatus: CalculationQuality = missingAreaD.gt(0)
+      const qualityStatus: CalculationQuality = flatArea && (excludedIds.length > 0 || missingAreaD.gt(0)) && !ratio
+        ? 'INSUFFICIENT_COMPONENTS'
+        : (flatArea && excludedIds.length > 0) || missingAreaD.gt(0)
         ? 'PARTIAL_AGGREGATE'
         : sumDen.isZero()
         ? 'DENOMINATOR_ZERO'
         : 'COMPLETE';
       const displayedText = pct
         ? formatVnPercent(pct, decPct)
+        : qualityStatus === 'INSUFFICIENT_COMPONENTS'
+        ? 'Thiếu số liệu tính tỷ lệ'
         : sumDen.isZero()
         ? 'Không có nhiệm vụ GPMB'
         : 'Không có cơ sở tính tỷ lệ';
@@ -2636,6 +2651,8 @@ export function evaluateLocalityIndicator(params: {
         ? ` (Lưu ý provenance nguồn: dòng tổng địa bàn ${groupSummaryProvenance.columnM||'M'}${groupSummaryProvenance.row} trong Excel gốc ghi ${groupSummaryProvenance.rawM}% theo công thức ${groupSummaryProvenance.formulaM || 'cũ'}, KHÔNG dùng để tính hay hiển thị báo cáo theo R06)`
         : '';
 
+      const numExpr = flatArea ? `SUM(${projRecords[0]?.metrics.gpmb_recorded_area?.sourceColumn || 'diện tích đã thu hồi'})` : 'SUM(I dự án đã ghi nhận)';
+      const denExpr = flatArea ? `SUM(${projRecords[0]?.metrics.gpmb_declared_area?.sourceColumn || 'diện tích mẫu số'})` : 'SUM(D dự án)';
       const traceId = `TRACE_${indicator.id}_${locality.id}_${gpmb.id}`;
       const trace: CalculationTrace = {
         traceId,
@@ -2653,10 +2670,10 @@ export function evaluateLocalityIndicator(params: {
         formula: {
           formulaId: `${indicator.id}_AREA_WEIGHTED_ONLY`,
           formulaVersion: '2.2',
-          readableExpression: `SUM(I dự án đã ghi nhận) / SUM(D dự án) * 100 = ${sumNum.toString()} / ${sumDen.toString()} * 100${provenanceNote}`,
+          readableExpression: `${numExpr} / ${denExpr} * 100 = ${sumNum.toString()} / ${sumDen.toString()} * 100${provenanceNote}`,
           expressionTree: {
             op: 'MUL',
-            lhs: { op: 'DIV', num: 'SUM(I_recorded)', den: 'SUM(D)' },
+            lhs: { op: 'DIV', num: numExpr, den: denExpr },
             rhs: 100,
           },
           method: 'GPMB_RECORDED_AREA_RATIO',
@@ -2721,7 +2738,7 @@ export function evaluateLocalityIndicator(params: {
             output: pct ? pct.toString() : null,
             inputUnit: 'm2',
             outputUnit: 'percent',
-            reason: 'Tính tỷ lệ theo diện tích SUM(I)/SUM(D) × 100 (phương pháp duy nhất theo R06)',
+            reason: `Tính tỷ lệ theo diện tích ${numExpr}/${denExpr} × 100 (không bình quân tỷ lệ nguồn)`,
           },
         ],
         quality: {
@@ -2750,9 +2767,9 @@ export function evaluateLocalityIndicator(params: {
         state: pct ? 'VALUE' : 'NOT_APPLICABLE',
         qualityStatus,
         hasWarning:
-          qualityStatus === 'PARTIAL_AGGREGATE' || localityMismatches.length > 0,
+          qualityStatus === 'PARTIAL_AGGREGATE' || qualityStatus === 'INSUFFICIENT_COMPONENTS' || localityMismatches.length > 0,
         warningCount:
-          (qualityStatus === 'PARTIAL_AGGREGATE' ? 1 : 0) +
+          (qualityStatus === 'PARTIAL_AGGREGATE' || qualityStatus === 'INSUFFICIENT_COMPONENTS' ? 1 : 0) +
           localityMismatches.length,
         trace,
       };

@@ -286,3 +286,12 @@ Yêu cầu mới: DISB_TOTAL_LOCALITY_V3 giữ F/G/H là kế hoạch cuối cù
 
 - Dòng REV_BUDGET_SUMMARY hiển thị tổng hiện hành và bình quân /114, cả hai làm tròn HALF_UP đến hàng đơn vị (0 chữ số thập phân) theo đơn vị tiền đang chọn. Dữ liệu gốc, phép chia, đối chiếu tổng/chi tiết và trace exactDecimal giữ nguyên; không thay đổi độ chính xác của các dòng khác. Không so sánh tổng với kỳ trước. Ví dụ tỷ đồng: 25.652 tỷ đồng; bình quân 225 tỷ đồng/địa phương. Kiểm thử cả triệu đồng, web/in/XLSX và giá trị chính xác trước làm tròn.
 - CI [48581201029](https://github.com/cavoixanh638/KTXD-report/actions/runs/48581201029) SUCCESS; 65/65 tests, 4/4 suites, typecheck/build/nguồn/phát hành PASS. Implementation `9bea9a7c4751d7d0f4742b4a21f059a2bd02550f`; HTML `2169cda0524a6b85dba957863d2ef7bef7ef955c`; SHA256 `64adcd614ffd9cca71eac37f7540ad5f91d2caaf9a28f6af7883df0e76dd19a8`. Windows visual check NOT_RUN.
+
+### 17/12/2026 — Sửa mẫu số GPMB bảng phẳng
+- Gốc triển khai: `3db00a7ae08c1bbfc4a8fcff428d9f9313668793`. Phạm vi: adapter phẳng, chặn nguồn cũ, truy vết chỉ tiêu và kiểm thử độc lập. Giữ nguyên Excel đầu vào, phần thu/giải ngân và profile GPMB phân nhóm.
+- Hai nguồn đối chiếu cục bộ: 446 và 462 dự án, lần lượt 109 và 108 địa phương; 439/439 và 456/456 dòng đủ căn cứ khớp S/J với T đến 0,005 điểm %. Trường Tân 7.903/7.903 m² = 100%. Cả hai tệp còn ô thiếu tiến độ; không bật mốc chung. Không đưa hai workbook người dùng vào thay đổi Git.
+- Cổng kiểm soát đề xuất: xác nhận file/sheet/ô, kỳ và phạm vi; tính độc lập dựa trên nguồn, ưu tiên dòng phân biệt mẫu số; đối soát số trong báo cáo chính, Excel, In/PDF và hồ sơ giải trình; tách lỗi chặn, cảnh báo nguồn và thiếu thông tin. Không suy diễn số liệu ngoài nguồn.
+- Typecheck, build, xác minh corpus và 70/70 bài kiểm thử đạt cục bộ. Không tự gộp hoặc xác nhận thay người dùng trên Windows.
+
+- Chạy lại bản HTML trên ba bộ nguồn tháng 10, 11, 12 ở cấp máy tính toán, Studio/HTML in và Excel. GPMB phân nhóm Hồng Châu 30,09% giữ nguyên. Ái Quốc không có dòng GPMB trong hai nguồn phẳng, hiển thị “Không có nhiệm vụ GPMB” theo quy ước đã xác nhận; trace ghi thiếu bản ghi, không gán 0%. Tệp DISB 12 địa phương không dùng làm mốc chung.
+- Đối chiếu độc lập Excel cũ: 240/240 tỷ lệ DISB so vốn hiện hành tại 22/11, 30/11 và phụ lục 12 địa phương; 1.336/1.336 tỷ lệ REV có đủ tử, mẫu, tỷ lệ nguồn ở bốn bộ. Ô tỷ lệ thu tiền sử dụng đất V42 (Xã Vĩnh Thuận, 10/12) để trống trong Excel nguồn dù có dự toán; không tự điền thay.

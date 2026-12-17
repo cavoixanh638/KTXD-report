@@ -694,6 +694,20 @@ export function rebindSessionDataset(
     throw new Error(`Dataset ${newDatasetId} of type ${sourceType} not found`);
   }
 
+  if (sourceType === 'GPMB' && session.settings.projectOverrides) {
+    const old = workspace.datasets.find(d => d.id === session.dataBindings.GPMB);
+    if (old && old.id !== ds.id && old.workbookSha256 === ds.workbookSha256 &&
+        old.sourceSheet === ds.sourceSheet && old.schemaFingerprint === 'GPMB_FLAT' && ds.schemaFingerprint === 'GPMB_FLAT') {
+      const byRow = new Map(old.records.map(r => [r.sourceRow, r]));
+      const overrides = {...session.settings.projectOverrides};
+      for (const rec of ds.records) {
+        const prior = byRow.get(rec.sourceRow);
+        if (prior && prior.localityId === rec.localityId && prior.projectName === rec.projectName &&
+            overrides[prior.id] && !overrides[rec.id]) overrides[rec.id] = {...overrides[prior.id]};
+      }
+      session.settings.projectOverrides = overrides;
+    }
+  }
   session.dataBindings[sourceType] = newDatasetId;
   if(sourceType==='REV')session.revAnnualBudgetDatasetId=resolveRevAnnualBudget(workspace,ds,session.revAnnualBudgetDatasetId)?.id;
   if(sourceType==='DISB'&&requiresInitialPlan24(ds)){

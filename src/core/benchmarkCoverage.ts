@@ -169,6 +169,13 @@ export function reportBenchmarkCoverage(ds: Dataset, fields: string[]): Benchmar
     Object.keys(ds.localityGroupSummaries).some(id => !ids.has(id));
   // Distinguish blank operands from invalid/formula-error values. Count each
   // affected source row once (rows with both problems are classified invalid).
+  const invalidFlatPairs = ds.schemaFingerprint==='GPMB_FLAT' &&
+    fields.includes('gpmb_recorded_area') && fields.includes('gpmb_declared_area')
+    ? ds.records.filter(r => {
+        const d=r.metrics.gpmb_declared_area, n=r.metrics.gpmb_recorded_area;
+        return isNumeric(d) && isNumeric(n) && (Number(d.normalizedDecimal)<0 ||
+          Number(n.normalizedDecimal)<0 || (Number(d.normalizedDecimal)===0 && Number(n.normalizedDecimal)>0));
+      }).length : 0;
   const incomplete = ds.records.filter(r => fields.some(field => !isNumeric(r.metrics[field])));
   const invalid = incomplete.filter(r => fields.some(field => {
     const cell = r.metrics[field];
@@ -177,7 +184,7 @@ export function reportBenchmarkCoverage(ds: Dataset, fields: string[]): Benchmar
   const missingRecords = incomplete.length - invalid.length;
   const recordLabel = ds.sourceType === 'GPMB' ? 'dòng dự án' : 'dòng địa phương';
   const ok = ds.sourceType !== 'MANUAL' && required.size === ids.size &&
-    missing.length === 0 && outside.length === 0 && !duplicate && !groupsMismatch && incomplete.length === 0;
+    missing.length === 0 && outside.length === 0 && !duplicate && !groupsMismatch && incomplete.length === 0 && invalidFlatPairs === 0;
   const name = ds.sourceType === 'REV' ? 'Thu NSNN' : ds.sourceType === 'DISB' ? 'Giải ngân ĐTC' : 'GPMB';
   const details = [
     missing.length ? 'thiếu '+missing.length+' địa phương thuộc danh mục chuẩn' : '',
@@ -185,7 +192,7 @@ export function reportBenchmarkCoverage(ds: Dataset, fields: string[]): Benchmar
     duplicate ? 'có bản ghi trùng' : '',
     groupsMismatch ? 'có địa bàn GPMB không có dòng dự án để kiểm chứng số liệu' : '',
     missingRecords ? missingRecords+' '+recordLabel+' thiếu số liệu' : '',
-    invalid.length ? invalid.length+' '+recordLabel+' có số liệu không hợp lệ' : '',
+    invalid.length + invalidFlatPairs ? (invalid.length + invalidFlatPairs)+' '+recordLabel+' có số liệu không hợp lệ' : '',
     ds.sourceType === 'GPMB' && missing.length ? 'cần xác minh thay đổi danh mục địa phương GPMB trước khi dùng trung bình' : '',
   ].filter(Boolean);
   const scope = name + ': ' + (missing.length===0 && outside.length===0 ? 'đủ phạm vi ('+ids.size+'/'+required.size+' địa phương)' : 'nguồn có '+ids.size+'/'+required.size+' địa phương');
@@ -195,10 +202,10 @@ export function reportBenchmarkCoverage(ds: Dataset, fields: string[]): Benchmar
     duplicate ? 'có bản ghi trùng' : '',
     groupsMismatch ? 'có địa bàn thiếu dòng dự án' : '',
     missingRecords ? missingRecords+' '+recordLabel+' thiếu số liệu' : '',
-    invalid.length ? invalid.length+' '+recordLabel+' có số liệu không hợp lệ' : '',
+    invalid.length + invalidFlatPairs ? (invalid.length + invalidFlatPairs)+' '+recordLabel+' có số liệu không hợp lệ' : '',
   ].filter(Boolean).join('; ') || 'chưa đủ điều kiện tính';
   return {ok, expectedCount:required.size, presentCount:ids.size, missingCount:missing.length,
-    shortReason, missingRecordCount:missingRecords, invalidRecordCount:invalid.length,
+    shortReason, missingRecordCount:missingRecords, invalidRecordCount:invalid.length + invalidFlatPairs,
     message: scope + (ok ? ', đủ số liệu tính trung bình.' :
       (details.length ? '; '+details.join('; ') : '') + '; không thực hiện so sánh với trung bình chung.')};
 }

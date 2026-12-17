@@ -272,10 +272,12 @@ export function resolveGroupedGpmbHeaders(sheet:ParsedWorkbookSheet): {row:numbe
   return candidates[0]??null;
 }
 
-export type FlatGpmbMap = Partial<Record<'sttCol'|'projectCol'|'localityCol'|'capitalTypeCol'|'declaredAreaCol'|'recordedAreaCol'|'allocatedBudgetCol'|'paidAmountCol'|'declaredOrgsCol'|'declaredHouseholdsCol'|'doneOrgsCol'|'doneHouseholdsCol'|'rateCol'|'deadlineCol',string>>;
+export const FLAT_GPMB_MAPPING_VERSION = 'GPMB_FLAT_RECOVERY_V3';
+const totalRecoveryArea=/^(?:tong|tong so) (?:dt|dien tich) (?:phai )?thu hoi(?:\s*\([^)]*\))?$/;
+export type FlatGpmbMap = Partial<Record<'sttCol'|'projectCol'|'localityCol'|'capitalTypeCol'|'declaredAreaCol'|'totalRecoveryAreaCol'|'recordedAreaCol'|'allocatedBudgetCol'|'paidAmountCol'|'declaredOrgsCol'|'declaredHouseholdsCol'|'doneOrgsCol'|'doneHouseholdsCol'|'rateCol'|'deadlineCol',string>>;
 const flatRoles: Record<keyof FlatGpmbMap,RegExp> = {
   sttCol:stt, projectCol:/^(ten )?du an$/, localityCol:/^(phuong\s*\/?\s*xa|xa\s*\/?\s*phuong|dia ban|dia phuong)$/,
-  capitalTypeCol:/^nguon (von|ngan sach)$/, declaredAreaCol:areaDeclared, recordedAreaCol:areaRecorded,
+  capitalTypeCol:/^nguon (von|ngan sach)$/, declaredAreaCol:areaDeclared, totalRecoveryAreaCol:totalRecoveryArea, recordedAreaCol:areaRecorded,
   allocatedBudgetCol:allocatedBudget,paidAmountCol:paidBudget,declaredOrgsCol:declaredOrgs,declaredHouseholdsCol:declaredHouseholds,
   doneOrgsCol:doneOrgs,doneHouseholdsCol:doneHouseholds,rateCol:gpmbRate,deadlineCol:deadline
 };
@@ -287,11 +289,15 @@ export function resolveFlatGpmbHeaders(sheet:ParsedWorkbookSheet): {row:number;c
     const cells=rowCells(sheet,r);
     const roleMatches=Object.entries(flatRoles).map(([key,rx])=>[key,cells.filter(c=>rx.test(normalizedHeader(c.value))).map(c=>c.col)] as const);
     if(!roleMatches.some(([k,c])=>k==='localityCol'&&c.length))continue;
-    if(!roleMatches.some(([k,c])=>(k==='declaredAreaCol'||k==='recordedAreaCol')&&c.length))continue;
+    if(!roleMatches.some(([k,c])=>(k==='declaredAreaCol'||k==='totalRecoveryAreaCol'||k==='recordedAreaCol')&&c.length))continue;
     const duplicate=roleMatches.filter(([,c])=>c.length>1);
     if(duplicate.length)fail('Cột GPMB bảng phẳng trùng vai trò: '+duplicate.map(([k,c])=>k+' '+c.join('/')).join('; '));
     const map=Object.fromEntries(roleMatches.filter(([,c])=>c.length===1).map(([k,c])=>[k,c[0]])) as FlatGpmbMap;
-    const required:Array<keyof FlatGpmbMap>=['projectCol','localityCol','declaredAreaCol','recordedAreaCol','allocatedBudgetCol','paidAmountCol'];
+    // A source with the full recovery/breakdown layout must not silently fall back
+    // to its narrower GPMB column when the total recovery header is damaged.
+    const fullRecoveryLayout=cells.some(c=>/^dt (?:to chuc|ho dan) da gpmb$/.test(normalizedHeader(c.value)));
+    if(fullRecoveryLayout&&!map.totalRecoveryAreaCol)fail('Thiếu cột Tổng diện tích thu hồi trong bảng GPMB chi tiết.');
+    const required:Array<keyof FlatGpmbMap>=['projectCol','localityCol',map.totalRecoveryAreaCol?'totalRecoveryAreaCol':'declaredAreaCol','recordedAreaCol','allocatedBudgetCol','paidAmountCol'];
     const missing=required.filter(k=>!map[k]);
     if(missing.length)fail('Thiếu cột bắt buộc GPMB bảng phẳng: '+missing.join(', '));
     candidates.push({row:r,columns:map});
@@ -305,7 +311,7 @@ const FIELD_LABELS:Record<string,string>={
   period_total_plan:'Kế hoạch thu kỳ',period_land_plan:'Kế hoạch thu tiền đất kỳ',period_nonland_plan:'Kế hoạch thu trừ tiền đất kỳ',
   actual_total_revenue:'Thu NSNN thực hiện',actual_land_revenue:'Thu tiền sử dụng đất',actual_nonland_revenue:'Thu trừ tiền sử dụng đất',
   initial_total_plan:'Kế hoạch vốn đầu năm',pre_adjustment_total_plan:'Kế hoạch vốn trước kỳ điều chỉnh',pre_adjustment_city_component:'Vốn khối thành phố trước kỳ điều chỉnh',pre_adjustment_local_component:'Vốn phân cấp trước kỳ điều chỉnh',adjusted_total_plan:'Kế hoạch vốn sau điều chỉnh',disbursed_total:'Đã giải ngân',source_disbursed_rate:'Tỷ lệ giải ngân nguồn',source_disbursed_rate_excluding_objective:'Tỷ lệ giải ngân sau loại trừ yếu tố khách quan',
-  gpmb_declared_area:'Diện tích phải GPMB',gpmb_recorded_area:'Diện tích đã GPMB',gpmb_allocated_budget:'Kinh phí phân bổ GPMB',gpmb_paid_amount:'Kinh phí đã chi GPMB',gpmb_source_reported_rate:'Tỷ lệ GPMB nguồn',
+  gpmb_narrow_area:'Diện tích GPMB theo cột riêng (đối chiếu)',gpmb_declared_area:'Diện tích phải GPMB / tổng diện tích thu hồi (mẫu số)',gpmb_recorded_area:'Diện tích đã GPMB',gpmb_allocated_budget:'Kinh phí phân bổ GPMB',gpmb_paid_amount:'Kinh phí đã chi GPMB',gpmb_source_reported_rate:'Tỷ lệ GPMB nguồn',
 };
 export function sourceFieldLabel(field:string):string{return FIELD_LABELS[field]||field;}
 const CORE:Record<string,string[]> = {
@@ -431,6 +437,27 @@ export function attachSourceValidation(ds:Dataset,sheet:ParsedWorkbookSheet,head
     checks.push(checkTotals(ds,core));
   }else if(ds.sourceType==='GPMB'){
     checks.push(checkRelation(ds,'GPMB_RATE','Tỷ lệ GPMB ghi nguồn','gpmb_source_reported_rate',['gpmb_recorded_area','gpmb_declared_area'],true,100));
+    // Rows where both potential bases are equal cannot detect a swapped
+    // mapping. Test the discriminating subset separately, without changing
+    // the mapping from numerical fit or suppressing real source anomalies.
+    if(ds.schemaFingerprint==='GPMB_FLAT'){
+      let discriminating=0, alternateBetter=0;
+      const examples:string[]=[];
+      for(const rec of ds.records){
+        const d=val(rec,'gpmb_declared_area'), k=val(rec,'gpmb_narrow_area');
+        const n=val(rec,'gpmb_recorded_area'), t=val(rec,'gpmb_source_reported_rate');
+        if(!d?.gt(0)||!k?.gt(0)||!n||!t||d.eq(k))continue;
+        const model=n.div(d).times(100), alternate=n.div(k).times(100);
+        if(model.minus(alternate).abs().lte('0.2'))continue;
+        discriminating++;
+        if(model.minus(t).abs().gt('0.1') && alternate.minus(t).abs().lte('0.1')){
+          alternateBetter++;
+          const m=rec.metrics;
+          examples.push(rec.localityName+' · '+m.gpmb_source_reported_rate.provenance.cell+' khớp mẫu số phụ '+m.gpmb_narrow_area.provenance.cell+' thay vì '+m.gpmb_declared_area.provenance.cell);
+        }
+      }
+      checks.push(checkResult('GPMB_DENOMINATOR_DISCRIMINATING','Đối chiếu riêng các dòng có hai mẫu số khác nhau',discriminating,alternateBetter,examples));
+    }
     let n=0,bad=0;const examples:string[]=[];
     const groups=new Map<string,SourceRecord[]>();
     for(const rec of ds.records){const rows=groups.get(rec.localityId)||[];rows.push(rec);groups.set(rec.localityId,rows);}
@@ -456,6 +483,8 @@ export function attachSourceValidation(ds:Dataset,sheet:ParsedWorkbookSheet,head
   };
 }
 export function sourceMappingProblem(ds:Dataset):string|undefined{
+  if(ds.sourceType==='GPMB' && ds.schemaFingerprint==='GPMB_FLAT' && ds.mappingVersion!==FLAT_GPMB_MAPPING_VERSION)
+    return 'Cần nhập lại Excel gốc của phiên: bảng GPMB phẳng cũ có thể lấy sai cột tổng diện tích thu hồi.';
   const v=ds.sourceValidation;
   if(!v)return isOriginalReferenceLayout(ds)?undefined:'Cần nhập lại file Excel gốc để xác minh cấu trúc và đơn vị.';
   if(v.version!=='SCHEMA_GUARD_V1'||v.workbookSha256!==ds.workbookSha256||v.sheet!==ds.sourceSheet||!v.schemaSignature)return 'Thông tin xác minh cấu trúc không khớp file; cần nhập lại.';

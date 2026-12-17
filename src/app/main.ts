@@ -611,7 +611,14 @@ export class KtxhOfflineApp {
             );
             return;
           }
-          const { dataset: parsed } = importGpmbWorkbook(bytes, filename);
+          let { dataset: parsed } = importGpmbWorkbook(bytes, filename);
+          const oldGpmb = this.workspace.datasets.find(d => d.id === activeSession.dataBindings.GPMB);
+          if (parsed.schemaFingerprint === 'GPMB_FLAT' && oldGpmb?.schemaFingerprint === 'GPMB_FLAT' &&
+              parsed.workbookSha256 === oldGpmb.workbookSha256 && parsed.sourceSheet === oldGpmb.sourceSheet &&
+              hasTrustedSourceDate(oldGpmb)) {
+            parsed = importGpmbWorkbook(bytes, filename, {confirmedAsOfDate:oldGpmb.asOfDate,
+              asOfConfirmationReason:'Giữ ngày đã xác nhận của cùng file và sheet trong phiên.'}).dataset;
+          }
           if(!this.reviewImportedSource(parsed)){this.setStatus('Chưa xác minh nguồn mới; giữ nguyên nguồn phiên hiện tại.','warning');return;}
           const dataset = registerDatasetInWorkspace(this.workspace, parsed);
           rebindSessionDataset(this.workspace, activeSession.id, 'GPMB', dataset.id);
@@ -1729,7 +1736,7 @@ export class KtxhOfflineApp {
         } else if (isMissingRev) {
           warnTag = `<span class="missing-source-tag" title="Chưa có bản ghi trong nguồn Thu NSNN của phiên này">Thiếu Thu</span>`;
         } else if (isMissingGpmb) {
-          warnTag = `<span class="missing-source-tag note-gpmb-no-task" title="Không có dự án trong nguồn GPMB của phiên này">0 GPMB</span>`;
+          warnTag = `<span class="missing-source-tag note-gpmb-no-task" title="Không có nhiệm vụ GPMB theo tệp của phiên này">0 GPMB</span>`;
         }
 
         // Only append type badge when the name doesn't already include Xã/Phường/Đặc khu prefix
