@@ -7297,12 +7297,15 @@ code {
     if (candidates.length > 1) fail("C\xF3 nhi\u1EC1u d\xF2ng ti\xEAu \u0111\u1EC1 GPMB ph\xE2n nh\xF3m; kh\xF4ng t\u1EF1 ch\u1ECDn.");
     return candidates[0] ?? null;
   }
+  var FLAT_GPMB_MAPPING_VERSION = "GPMB_FLAT_RECOVERY_V3";
+  var totalRecoveryArea = /^(?:tong|tong so) (?:dt|dien tich) (?:phai )?thu hoi(?:\s*\([^)]*\))?$/;
   var flatRoles = {
     sttCol: stt,
     projectCol: /^(ten )?du an$/,
     localityCol: /^(phuong\s*\/?\s*xa|xa\s*\/?\s*phuong|dia ban|dia phuong)$/,
     capitalTypeCol: /^nguon (von|ngan sach)$/,
     declaredAreaCol: areaDeclared,
+    totalRecoveryAreaCol: totalRecoveryArea,
     recordedAreaCol: areaRecorded,
     allocatedBudgetCol: allocatedBudget,
     paidAmountCol: paidBudget,
@@ -7319,11 +7322,13 @@ code {
       const cells = rowCells(sheet, r);
       const roleMatches = Object.entries(flatRoles).map(([key, rx]) => [key, cells.filter((c) => rx.test(normalizedHeader(c.value))).map((c) => c.col)]);
       if (!roleMatches.some(([k, c]) => k === "localityCol" && c.length)) continue;
-      if (!roleMatches.some(([k, c]) => (k === "declaredAreaCol" || k === "recordedAreaCol") && c.length)) continue;
+      if (!roleMatches.some(([k, c]) => (k === "declaredAreaCol" || k === "totalRecoveryAreaCol" || k === "recordedAreaCol") && c.length)) continue;
       const duplicate = roleMatches.filter(([, c]) => c.length > 1);
       if (duplicate.length) fail("C\u1ED9t GPMB b\u1EA3ng ph\u1EB3ng tr\xF9ng vai tr\xF2: " + duplicate.map(([k, c]) => k + " " + c.join("/")).join("; "));
       const map = Object.fromEntries(roleMatches.filter(([, c]) => c.length === 1).map(([k, c]) => [k, c[0]]));
-      const required = ["projectCol", "localityCol", "declaredAreaCol", "recordedAreaCol", "allocatedBudgetCol", "paidAmountCol"];
+      const fullRecoveryLayout = cells.some((c) => /^dt (?:to chuc|ho dan) da gpmb$/.test(normalizedHeader(c.value)));
+      if (fullRecoveryLayout && !map.totalRecoveryAreaCol) fail("Thi\u1EBFu c\u1ED9t T\u1ED5ng di\u1EC7n t\xEDch thu h\u1ED3i trong b\u1EA3ng GPMB chi ti\u1EBFt.");
+      const required = ["projectCol", "localityCol", map.totalRecoveryAreaCol ? "totalRecoveryAreaCol" : "declaredAreaCol", "recordedAreaCol", "allocatedBudgetCol", "paidAmountCol"];
       const missing = required.filter((k) => !map[k]);
       if (missing.length) fail("Thi\u1EBFu c\u1ED9t b\u1EAFt bu\u1ED9c GPMB b\u1EA3ng ph\u1EB3ng: " + missing.join(", "));
       candidates.push({ row: r, columns: map });
@@ -7349,7 +7354,8 @@ code {
     disbursed_total: "\u0110\xE3 gi\u1EA3i ng\xE2n",
     source_disbursed_rate: "T\u1EF7 l\u1EC7 gi\u1EA3i ng\xE2n ngu\u1ED3n",
     source_disbursed_rate_excluding_objective: "T\u1EF7 l\u1EC7 gi\u1EA3i ng\xE2n sau lo\u1EA1i tr\u1EEB y\u1EBFu t\u1ED1 kh\xE1ch quan",
-    gpmb_declared_area: "Di\u1EC7n t\xEDch ph\u1EA3i GPMB",
+    gpmb_narrow_area: "Di\u1EC7n t\xEDch GPMB theo c\u1ED9t ri\xEAng (\u0111\u1ED1i chi\u1EBFu)",
+    gpmb_declared_area: "Di\u1EC7n t\xEDch ph\u1EA3i GPMB / t\u1ED5ng di\u1EC7n t\xEDch thu h\u1ED3i (m\u1EABu s\u1ED1)",
     gpmb_recorded_area: "Di\u1EC7n t\xEDch \u0111\xE3 GPMB",
     gpmb_allocated_budget: "Kinh ph\xED ph\xE2n b\u1ED5 GPMB",
     gpmb_paid_amount: "Kinh ph\xED \u0111\xE3 chi GPMB",
@@ -7502,6 +7508,24 @@ code {
       checks.push(checkTotals(ds, core));
     } else if (ds.sourceType === "GPMB") {
       checks.push(checkRelation(ds, "GPMB_RATE", "T\u1EF7 l\u1EC7 GPMB ghi ngu\u1ED3n", "gpmb_source_reported_rate", ["gpmb_recorded_area", "gpmb_declared_area"], true, 100));
+      if (ds.schemaFingerprint === "GPMB_FLAT") {
+        let discriminating = 0, alternateBetter = 0;
+        const examples2 = [];
+        for (const rec of ds.records) {
+          const d = val(rec, "gpmb_declared_area"), k = val(rec, "gpmb_narrow_area");
+          const n2 = val(rec, "gpmb_recorded_area"), t = val(rec, "gpmb_source_reported_rate");
+          if (!d?.gt(0) || !k?.gt(0) || !n2 || !t || d.eq(k)) continue;
+          const model = n2.div(d).times(100), alternate = n2.div(k).times(100);
+          if (model.minus(alternate).abs().lte("0.2")) continue;
+          discriminating++;
+          if (model.minus(t).abs().gt("0.1") && alternate.minus(t).abs().lte("0.1")) {
+            alternateBetter++;
+            const m = rec.metrics;
+            examples2.push(rec.localityName + " \xB7 " + m.gpmb_source_reported_rate.provenance.cell + " kh\u1EDBp m\u1EABu s\u1ED1 ph\u1EE5 " + m.gpmb_narrow_area.provenance.cell + " thay v\xEC " + m.gpmb_declared_area.provenance.cell);
+          }
+        }
+        checks.push(checkResult("GPMB_DENOMINATOR_DISCRIMINATING", "\u0110\u1ED1i chi\u1EBFu ri\xEAng c\xE1c d\xF2ng c\xF3 hai m\u1EABu s\u1ED1 kh\xE1c nhau", discriminating, alternateBetter, examples2));
+      }
       let n = 0, bad = 0;
       const examples = [];
       const groups = /* @__PURE__ */ new Map();
@@ -7544,6 +7568,8 @@ code {
     };
   }
   function sourceMappingProblem(ds) {
+    if (ds.sourceType === "GPMB" && ds.schemaFingerprint === "GPMB_FLAT" && ds.mappingVersion !== FLAT_GPMB_MAPPING_VERSION)
+      return "C\u1EA7n nh\u1EADp l\u1EA1i Excel g\u1ED1c c\u1EE7a phi\xEAn: b\u1EA3ng GPMB ph\u1EB3ng c\u0169 c\xF3 th\u1EC3 l\u1EA5y sai c\u1ED9t t\u1ED5ng di\u1EC7n t\xEDch thu h\u1ED3i.";
     const v = ds.sourceValidation;
     if (!v) return isOriginalReferenceLayout(ds) ? void 0 : "C\u1EA7n nh\u1EADp l\u1EA1i file Excel g\u1ED1c \u0111\u1EC3 x\xE1c minh c\u1EA5u tr\xFAc v\xE0 \u0111\u01A1n v\u1ECB.";
     if (v.version !== "SCHEMA_GUARD_V1" || v.workbookSha256 !== ds.workbookSha256 || v.sheet !== ds.sourceSheet || !v.schemaSignature) return "Th\xF4ng tin x\xE1c minh c\u1EA5u tr\xFAc kh\xF4ng kh\u1EDBp file; c\u1EA7n nh\u1EADp l\u1EA1i.";
@@ -8999,6 +9025,18 @@ code {
     const ds = workspace.datasets.find((d) => d.id === newDatasetId && d.sourceType === sourceType);
     if (!ds) {
       throw new Error(`Dataset ${newDatasetId} of type ${sourceType} not found`);
+    }
+    if (sourceType === "GPMB" && session.settings.projectOverrides) {
+      const old = workspace.datasets.find((d) => d.id === session.dataBindings.GPMB);
+      if (old && old.id !== ds.id && old.workbookSha256 === ds.workbookSha256 && old.sourceSheet === ds.sourceSheet && old.schemaFingerprint === "GPMB_FLAT" && ds.schemaFingerprint === "GPMB_FLAT") {
+        const byRow = new Map(old.records.map((r) => [r.sourceRow, r]));
+        const overrides = { ...session.settings.projectOverrides };
+        for (const rec of ds.records) {
+          const prior = byRow.get(rec.sourceRow);
+          if (prior && prior.localityId === rec.localityId && prior.projectName === rec.projectName && overrides[prior.id] && !overrides[rec.id]) overrides[rec.id] = { ...overrides[prior.id] };
+        }
+        session.settings.projectOverrides = overrides;
+      }
     }
     session.dataBindings[sourceType] = newDatasetId;
     if (sourceType === "REV") session.revAnnualBudgetDatasetId = resolveRevAnnualBudget(workspace, ds, session.revAnnualBudgetDatasetId)?.id;
@@ -11386,8 +11424,8 @@ code {
     if (manualDate && !isValidSourceDate(manualDate)) throw new Error("Ng\xE0y ch\u1ED1t kh\xF4ng h\u1EE3p l\u1EC7.");
     const asOfDate = manualDate || detectedDate || "";
     const asOfStatus = manualDate ? "MANUAL_CONFIRMED" : detectedDate ? "DETECTED_CONFIRMED" : "REQUIRES_USER_CONFIRMATION";
-    const datasetId = `GPMB_${wb.sha256.slice(0, 12)}__GUARD1`;
-    const mappingVersion = isFlatTable ? "GPMB_FLAT_ADAPTER_V2.2" : "GPMB_ADAPTER_V2.2";
+    const datasetId = `GPMB_${wb.sha256.slice(0, 12)}__${isFlatTable ? "RECOVERY3_" + targetSheet.index : "GUARD1"}`;
+    const mappingVersion = isFlatTable ? FLAT_GPMB_MAPPING_VERSION : "GPMB_ADAPTER_V2.2";
     const records = [];
     const issues = [];
     if (!asOfDate) issues.push({
@@ -11410,6 +11448,7 @@ code {
     if (isFlatTable && flatMapping) {
       const headerRow = flatMapping.row;
       const colMapFlat = flatMapping.columns;
+      const denominatorCol = colMapFlat.totalRecoveryAreaCol ?? colMapFlat.declaredAreaCol;
       for (let row = headerRow + 1; row <= targetSheet.maxRow; row++) {
         const locText = colMapFlat.localityCol ? getCellText(targetSheet, `${colMapFlat.localityCol}${row}`).trim() : "";
         const projText = colMapFlat.projectCol ? getCellText(targetSheet, `${colMapFlat.projectCol}${row}`).trim() : "";
@@ -11422,7 +11461,8 @@ code {
         const capType = colMapFlat.capitalTypeCol ? getCellText(targetSheet, `${colMapFlat.capitalTypeCol}${row}`).trim() : "";
         const metrics = {};
         const fieldsDef = [
-          { fieldId: "gpmb_declared_area", col: colMapFlat.declaredAreaCol, unit: "m2" },
+          { fieldId: "gpmb_declared_area", col: denominatorCol, unit: "m2" },
+          ...colMapFlat.totalRecoveryAreaCol && colMapFlat.declaredAreaCol ? [{ fieldId: "gpmb_narrow_area", col: colMapFlat.declaredAreaCol, unit: "m2" }] : [],
           { fieldId: "gpmb_recorded_area", col: colMapFlat.recordedAreaCol, unit: "m2" },
           { fieldId: "gpmb_allocated_budget", col: colMapFlat.allocatedBudgetCol, unit: "vnd" },
           { fieldId: "gpmb_paid_amount", col: colMapFlat.paidAmountCol, unit: "vnd" },
@@ -11481,9 +11521,10 @@ code {
           capitalType: capType,
           metrics
         });
-        const dVal = colMapFlat.declaredAreaCol ? getCellNumber(targetSheet, `${colMapFlat.declaredAreaCol}${row}`) : null;
+        const dVal = denominatorCol ? getCellNumber(targetSheet, `${denominatorCol}${row}`) : null;
         const iVal = colMapFlat.recordedAreaCol ? getCellNumber(targetSheet, `${colMapFlat.recordedAreaCol}${row}`) : null;
-        const mVal = colMapFlat.rateCol ? getCellNumber(targetSheet, `${colMapFlat.rateCol}${row}`) : null;
+        const rateValue = metrics.gpmb_source_reported_rate.normalizedDecimal;
+        const mVal = rateValue == null ? null : Number(rateValue);
         const gVal = colMapFlat.allocatedBudgetCol ? getCellNumber(targetSheet, `${colMapFlat.allocatedBudgetCol}${row}`) : null;
         const jVal = colMapFlat.paidAmountCol ? getCellNumber(targetSheet, `${colMapFlat.paidAmountCol}${row}`) : null;
         if (iVal !== null && dVal !== null && dVal > 0 && mVal !== null) {
@@ -11493,7 +11534,8 @@ code {
             issues.push({
               id: `ISSUE_GPMB_M_DIFF_${row}`,
               datasetId,
-              ruleId: "GPMB_M_DIFF_RATIO",
+              ruleId: "WARNING_M_RATIO_MISMATCH",
+              projectStt: stt2,
               severity: "WARNING",
               status: "OPEN",
               sourceType: "GPMB",
@@ -11506,7 +11548,7 @@ code {
               delta: diff,
               localityId: locId,
               localityName: normLoc,
-              explanation: `C\u1ED9t M b\xE1o c\xE1o ${mVal}%, kh\xE1c t\u1EF7 l\u1EC7 di\u1EC7n t\xEDch 100*I/D = ${computedRatio.toFixed(2)}% (l\u1EC7ch ${diff.toFixed(2)} \u0111i\u1EC3m %). Gi\u1EEF M g\u1ED1c \u1EDF c\u1EA5p d\u1EF1 \xE1n v\xE0 t\xEDnh benchmark theo di\u1EC7n t\xEDch.`
+              explanation: `\xD4 ${colMapFlat.rateCol}${row} = ${mVal}%, kh\xE1c 100 \xD7 ${colMapFlat.recordedAreaCol}${row} / ${denominatorCol}${row} = ${computedRatio.toFixed(2)}% (l\u1EC7ch ${diff.toFixed(2)} \u0111i\u1EC3m %). Gi\u1EEF nguy\xEAn t\u1EF7 l\u1EC7 ngu\u1ED3n \u0111\u1EC3 \u0111\u1ED1i chi\u1EBFu.`
             });
           }
         }
@@ -11537,6 +11579,7 @@ code {
             id: `ISSUE_GPMB_I_GT_D_${row}`,
             datasetId,
             ruleId: "GPMB_I_GT_D",
+            projectStt: stt2,
             severity: "WARNING",
             status: "OPEN",
             sourceType: "GPMB",
@@ -11790,7 +11833,7 @@ code {
       schemaFingerprint: isFlatTable ? "GPMB_FLAT" : "GPMB_V1",
       importSelectionMode,
       manualSelectionReason: options.manualSelectionReason,
-      mappingVersion: isFlatTable ? "GPMB_FLAT_ADAPTER_V2.2" : mappingVersion,
+      mappingVersion,
       calculationPolicyVersion: "V2.2_R06",
       unitCount: isFlatTable ? uniqueLocCount : Object.keys(localityGroupSummaries).length,
       projectRowCount: records.length,
@@ -11983,9 +12026,13 @@ code {
         } else if (mNum !== null && mNum < 100) {
           isUncompleted = true;
         }
+        const flat = gpmbDataset.schemaFingerprint === "GPMB_FLAT";
+        if (flat) isUncompleted = Boolean(dNum > 0 && (recordedRaw == null || recordedRaw === "" || iNum < dNum));
         if (!isUncompleted) continue;
         let rateText = "";
-        if (mNum !== null) {
+        if (flat && (recordedRaw == null || recordedRaw === "")) {
+          rateText = "Thi\u1EBFu s\u1ED1 li\u1EC7u";
+        } else if (!flat && mNum !== null) {
           rateText = `${mNum.toFixed(2).replace(".", ",")}%`;
         } else if (dNum > 0) {
           rateText = `${(100 * iNum / dNum).toFixed(2).replace(".", ",")}%`;
@@ -12043,7 +12090,7 @@ code {
         projectListHtmlByLocalityId[loc.id] = escapeXml(manualOv.overrideValue);
         continue;
       }
-      if (GPMB_NO_RECORD_COMMUNES.includes(loc.displayName) || GPMB_NO_RECORD_COMMUNES.includes(loc.canonicalNameNFC)) {
+      if (gpmbDataset?.schemaFingerprint !== "GPMB_FLAT" && (GPMB_NO_RECORD_COMMUNES.includes(loc.displayName) || GPMB_NO_RECORD_COMMUNES.includes(loc.canonicalNameNFC))) {
         summaryTextByLocalityId[loc.id] = "Kh\xF4ng c\xF3 nhi\u1EC7m v\u1EE5 GPMB";
         projectListTextByLocalityId[loc.id] = "Kh\xF4ng c\xF3 nhi\u1EC7m v\u1EE5 GPMB";
         projectListHtmlByLocalityId[loc.id] = '<span class="text-muted" style="font-style:italic;">Kh\xF4ng c\xF3 nhi\u1EC7m v\u1EE5 GPMB</span>';
@@ -12053,9 +12100,10 @@ code {
       const locProjects = projectsByLocalityId[loc.id] || [];
       const uncompleted = locProjects.length;
       if (total2 === 0) {
-        summaryTextByLocalityId[loc.id] = "Kh\xF4ng c\xF3 nhi\u1EC7m v\u1EE5 GPMB";
-        projectListTextByLocalityId[loc.id] = "Kh\xF4ng c\xF3 nhi\u1EC7m v\u1EE5 GPMB";
-        projectListHtmlByLocalityId[loc.id] = '<div class="text-muted" style="text-align: center; font-style:italic;">Kh\xF4ng c\xF3 nhi\u1EC7m v\u1EE5 GPMB</div>';
+        const label = gpmbDataset?.schemaFingerprint === "GPMB_FLAT" ? gpmbDataset.records.some((r) => r.localityId === loc.id) ? "Kh\xF4ng c\xF3 d\u1EF1 \xE1n hi\u1EC3n th\u1ECB" : "Kh\xF4ng c\xF3 nhi\u1EC7m v\u1EE5 GPMB" : "Kh\xF4ng c\xF3 nhi\u1EC7m v\u1EE5 GPMB";
+        summaryTextByLocalityId[loc.id] = label;
+        projectListTextByLocalityId[loc.id] = label;
+        projectListHtmlByLocalityId[loc.id] = '<div class="text-muted" style="text-align: center; font-style:italic;">' + escapeXml(label) + "</div>";
         continue;
       }
       if (uncompleted === 0) {
@@ -12296,6 +12344,10 @@ code {
     const outside = [...ids].filter((id) => !CITY_IDS.has(id));
     const duplicate = ds.sourceType !== "GPMB" ? ds.records.length !== ids.size : ds.records.length !== new Set(ds.records.map((r) => r.id)).size;
     const groupsMismatch = ds.sourceType === "GPMB" && !!ds.localityGroupSummaries && Object.keys(ds.localityGroupSummaries).some((id) => !ids.has(id));
+    const invalidFlatPairs = ds.schemaFingerprint === "GPMB_FLAT" && fields.includes("gpmb_recorded_area") && fields.includes("gpmb_declared_area") ? ds.records.filter((r) => {
+      const d = r.metrics.gpmb_declared_area, n = r.metrics.gpmb_recorded_area;
+      return isNumeric(d) && isNumeric(n) && (Number(d.normalizedDecimal) < 0 || Number(n.normalizedDecimal) < 0 || Number(d.normalizedDecimal) === 0 && Number(n.normalizedDecimal) > 0);
+    }).length : 0;
     const incomplete = ds.records.filter((r) => fields.some((field) => !isNumeric(r.metrics[field])));
     const invalid = incomplete.filter((r) => fields.some((field) => {
       const cell = r.metrics[field];
@@ -12303,7 +12355,7 @@ code {
     }));
     const missingRecords = incomplete.length - invalid.length;
     const recordLabel = ds.sourceType === "GPMB" ? "d\xF2ng d\u1EF1 \xE1n" : "d\xF2ng \u0111\u1ECBa ph\u01B0\u01A1ng";
-    const ok = ds.sourceType !== "MANUAL" && required.size === ids.size && missing.length === 0 && outside.length === 0 && !duplicate && !groupsMismatch && incomplete.length === 0;
+    const ok = ds.sourceType !== "MANUAL" && required.size === ids.size && missing.length === 0 && outside.length === 0 && !duplicate && !groupsMismatch && incomplete.length === 0 && invalidFlatPairs === 0;
     const name = ds.sourceType === "REV" ? "Thu NSNN" : ds.sourceType === "DISB" ? "Gi\u1EA3i ng\xE2n \u0110TC" : "GPMB";
     const details = [
       missing.length ? "thi\u1EBFu " + missing.length + " \u0111\u1ECBa ph\u01B0\u01A1ng thu\u1ED9c danh m\u1EE5c chu\u1EA9n" : "",
@@ -12311,7 +12363,7 @@ code {
       duplicate ? "c\xF3 b\u1EA3n ghi tr\xF9ng" : "",
       groupsMismatch ? "c\xF3 \u0111\u1ECBa b\xE0n GPMB kh\xF4ng c\xF3 d\xF2ng d\u1EF1 \xE1n \u0111\u1EC3 ki\u1EC3m ch\u1EE9ng s\u1ED1 li\u1EC7u" : "",
       missingRecords ? missingRecords + " " + recordLabel + " thi\u1EBFu s\u1ED1 li\u1EC7u" : "",
-      invalid.length ? invalid.length + " " + recordLabel + " c\xF3 s\u1ED1 li\u1EC7u kh\xF4ng h\u1EE3p l\u1EC7" : "",
+      invalid.length + invalidFlatPairs ? invalid.length + invalidFlatPairs + " " + recordLabel + " c\xF3 s\u1ED1 li\u1EC7u kh\xF4ng h\u1EE3p l\u1EC7" : "",
       ds.sourceType === "GPMB" && missing.length ? "c\u1EA7n x\xE1c minh thay \u0111\u1ED5i danh m\u1EE5c \u0111\u1ECBa ph\u01B0\u01A1ng GPMB tr\u01B0\u1EDBc khi d\xF9ng trung b\xECnh" : ""
     ].filter(Boolean);
     const scope2 = name + ": " + (missing.length === 0 && outside.length === 0 ? "\u0111\u1EE7 ph\u1EA1m vi (" + ids.size + "/" + required.size + " \u0111\u1ECBa ph\u01B0\u01A1ng)" : "ngu\u1ED3n c\xF3 " + ids.size + "/" + required.size + " \u0111\u1ECBa ph\u01B0\u01A1ng");
@@ -12321,7 +12373,7 @@ code {
       duplicate ? "c\xF3 b\u1EA3n ghi tr\xF9ng" : "",
       groupsMismatch ? "c\xF3 \u0111\u1ECBa b\xE0n thi\u1EBFu d\xF2ng d\u1EF1 \xE1n" : "",
       missingRecords ? missingRecords + " " + recordLabel + " thi\u1EBFu s\u1ED1 li\u1EC7u" : "",
-      invalid.length ? invalid.length + " " + recordLabel + " c\xF3 s\u1ED1 li\u1EC7u kh\xF4ng h\u1EE3p l\u1EC7" : ""
+      invalid.length + invalidFlatPairs ? invalid.length + invalidFlatPairs + " " + recordLabel + " c\xF3 s\u1ED1 li\u1EC7u kh\xF4ng h\u1EE3p l\u1EC7" : ""
     ].filter(Boolean).join("; ") || "ch\u01B0a \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n t\xEDnh";
     return {
       ok,
@@ -12330,7 +12382,7 @@ code {
       missingCount: missing.length,
       shortReason,
       missingRecordCount: missingRecords,
-      invalidRecordCount: invalid.length,
+      invalidRecordCount: invalid.length + invalidFlatPairs,
       message: scope2 + (ok ? ", \u0111\u1EE7 s\u1ED1 li\u1EC7u t\xEDnh trung b\xECnh." : (details.length ? "; " + details.join("; ") : "") + "; kh\xF4ng th\u1EF1c hi\u1EC7n so s\xE1nh v\u1EDBi trung b\xECnh chung.")
     };
   }
@@ -14317,8 +14369,7 @@ code {
       const projRecords = gpmb.records.filter((r) => r.localityId === locality2.id);
       const hasLocalityInGpmb = Boolean(gpmb.localityGroupSummaries?.[locality2.id]) || projRecords.length > 0;
       if (!hasLocalityInGpmb) {
-        const completeRoster = reportBenchmarkCoverage(gpmb, []).ok;
-        const noRecordText = completeRoster ? "Kh\xF4ng c\xF3 nhi\u1EC7m v\u1EE5 GPMB" : "Ch\u01B0a c\xF3 b\u1EA3n ghi GPMB";
+        const noRecordText = "Kh\xF4ng c\xF3 nhi\u1EC7m v\u1EE5 GPMB";
         const covDetail = {
           localityId: locality2.id,
           localityName: locality2.canonicalNameNFC,
@@ -14326,7 +14377,7 @@ code {
           sourceType: "GPMB",
           fieldId: indicator.id,
           status: "NO_LOCALITY_RECORD",
-          reason: `\u0110\u1ECBa b\xE0n "${locality2.canonicalNameNFC}" kh\xF4ng c\xF3 b\u1EA3n ghi trong ngu\u1ED3n GPMB; ${completeRoster ? "ngo\xE0i danh m\u1EE5c \u0111\xE3 ki\u1EC3m ch\u1EE9ng" : "ngu\u1ED3n kh\xF4ng \u0111\u1EE7 danh m\u1EE5c, kh\xF4ng suy di\u1EC5n l\xE0 kh\xF4ng c\xF3 nhi\u1EC7m v\u1EE5"}.`,
+          reason: `\u0110\u1ECBa b\xE0n "${locality2.canonicalNameNFC}" kh\xF4ng c\xF3 b\u1EA3n ghi trong file GPMB c\u1EE7a phi\xEAn; hi\u1EC3n th\u1ECB theo quy \u01B0\u1EDBc b\xE1o c\xE1o, kh\xF4ng g\xE1n t\u1EF7 l\u1EC7 0%.`,
           sourceSheet: gpmb.sourceSheet,
           asOfDate: gpmb.asOfDate,
           impactOnComputation: "Hi\u1EC3n th\u1ECB " + noRecordText + " trong B\u1EA3ng t\u1ED5ng h\u1EE3p."
@@ -14557,20 +14608,35 @@ code {
         const exclusions = [];
         const coverageDetails = [];
         const sourceRefs = [];
+        const flatArea = gpmb.schemaFingerprint === "GPMB_FLAT" && indicator.id === "GPMB_AREA_RATE";
+        let validFlatPairs = 0;
         const localityMismatches = gpmb.issues.filter(
-          (iss) => iss.localityId === locality2.id && iss.ruleId === "WARNING_M_RATIO_MISMATCH"
+          (iss) => iss.localityId === locality2.id && (iss.ruleId === "WARNING_M_RATIO_MISMATCH" || flatArea && iss.ruleId === "GPMB_I_GT_D")
         );
         for (const pRec of projRecords) {
           const numCell = pRec.metrics[indicator.numeratorField];
           const denCell = pRec.metrics[indicator.denominatorField];
           const dValid = denCell && (denCell.state === "VALUE" || denCell.state === "ZERO") && denCell.normalizedDecimal;
           const iValid = numCell && (numCell.state === "VALUE" || numCell.state === "ZERO") && numCell.normalizedDecimal;
+          if (flatArea && (!dValid || new decimal_default(denCell.normalizedDecimal).lt(0) || iValid && (new decimal_default(numCell.normalizedDecimal).lt(0) || new decimal_default(denCell.normalizedDecimal).isZero() && new decimal_default(numCell.normalizedDecimal).gt(0)))) {
+            excludedIds.push(pRec.id);
+            exclusions.push({
+              recordId: pRec.id,
+              affectedOperand: "both",
+              reasonCode: "NO_VALID_DENOMINATOR",
+              explanation: "Thi\u1EBFu m\u1EABu s\u1ED1, c\xF3 di\u1EC7n t\xEDch \xE2m ho\u1EB7c c\xF3 di\u1EC7n t\xEDch \u0111\xE3 thu h\u1ED3i khi t\u1ED5ng di\u1EC7n t\xEDch thu h\u1ED3i b\u1EB1ng 0.",
+              sourceCell: denCell?.provenance.cell,
+              sourceValue: denCell?.normalizedValue ?? null
+            });
+            continue;
+          }
           if (dValid) {
             const dVal = new decimal_default(denCell.normalizedDecimal);
             sumDen = sumDen.plus(dVal);
             sourceRefs.push(makeSourceCellRef(gpmb, denCell));
             if (iValid) {
               const iVal = new decimal_default(numCell.normalizedDecimal);
+              if (flatArea && dVal.gt(0)) validFlatPairs++;
               sumNum = sumNum.plus(iVal);
               includedIds.push(pRec.id);
               sourceRefs.push(makeSourceCellRef(gpmb, numCell));
@@ -14582,7 +14648,7 @@ code {
                 recordId: pRec.id,
                 affectedOperand: "numerator",
                 reasonCode: "MISSING_INPUT",
-                explanation: `D\u1EF1 \xE1n STT ${pRec.projectStt} (d\xF2ng ${pRec.sourceRow}) c\xF3 D${pRec.sourceRow}=${dVal.toString()} m\xB2 nh\u01B0ng thi\u1EBFu ${cellAddr} (MISSING). Gi\u1EEF D trong m\u1EABu s\u1ED1 v\xE0 g\u1EAFn c\u1EDD PARTIAL_AGGREGATE.`,
+                explanation: `D\u1EF1 \xE1n STT ${pRec.projectStt} (d\xF2ng ${pRec.sourceRow}) c\xF3 ${denCell.provenance.cell}=${dVal.toString()} m\xB2 nh\u01B0ng thi\u1EBFu ${cellAddr} (MISSING). Gi\u1EEF D trong m\u1EABu s\u1ED1 v\xE0 g\u1EAFn c\u1EDD PARTIAL_AGGREGATE.`,
                 sourceCell: cellAddr,
                 sourceValue: null
               });
@@ -14593,7 +14659,7 @@ code {
                 sourceType: "GPMB",
                 fieldId: indicator.numeratorField,
                 status: "FIELD_MISSING",
-                reason: `D\u1EF1 \xE1n STT ${pRec.projectStt} (d\xF2ng ${pRec.sourceRow}) thi\u1EBFu \xF4 ${cellAddr}, di\u1EC7n t\xEDch ph\u1EA3i GPMB D${pRec.sourceRow}=${dVal.toString()} m\xB2.`,
+                reason: `D\u1EF1 \xE1n STT ${pRec.projectStt} (d\xF2ng ${pRec.sourceRow}) thi\u1EBFu \xF4 ${cellAddr}, di\u1EC7n t\xEDch m\u1EABu s\u1ED1 ${denCell.provenance.cell}=${dVal.toString()} m\xB2.`,
                 sourceSheet: gpmb.sourceSheet,
                 sourceCell: cellAddr,
                 asOfDate: gpmb.asOfDate,
@@ -14604,12 +14670,14 @@ code {
             excludedIds.push(pRec.id);
           }
         }
-        const ratio = sumDen.gt(0) ? sumNum.div(sumDen) : null;
+        const ratio = sumDen.gt(0) && (!flatArea || validFlatPairs > 0) ? sumNum.div(sumDen) : null;
         const pct = ratio ? ratio.mul(100) : null;
-        const qualityStatus = missingAreaD.gt(0) ? "PARTIAL_AGGREGATE" : sumDen.isZero() ? "DENOMINATOR_ZERO" : "COMPLETE";
-        const displayedText = pct ? formatVnPercent(pct, decPct) : sumDen.isZero() ? "Kh\xF4ng c\xF3 nhi\u1EC7m v\u1EE5 GPMB" : "Kh\xF4ng c\xF3 c\u01A1 s\u1EDF t\xEDnh t\u1EF7 l\u1EC7";
+        const qualityStatus = flatArea && (excludedIds.length > 0 || missingAreaD.gt(0)) && !ratio ? "INSUFFICIENT_COMPONENTS" : flatArea && excludedIds.length > 0 || missingAreaD.gt(0) ? "PARTIAL_AGGREGATE" : sumDen.isZero() ? "DENOMINATOR_ZERO" : "COMPLETE";
+        const displayedText = pct ? formatVnPercent(pct, decPct) : qualityStatus === "INSUFFICIENT_COMPONENTS" ? "Thi\u1EBFu s\u1ED1 li\u1EC7u t\xEDnh t\u1EF7 l\u1EC7" : sumDen.isZero() ? "Kh\xF4ng c\xF3 nhi\u1EC7m v\u1EE5 GPMB" : "Kh\xF4ng c\xF3 c\u01A1 s\u1EDF t\xEDnh t\u1EF7 l\u1EC7";
         const groupSummaryProvenance = gpmb.localityGroupSummaries?.[locality2.id];
         const provenanceNote = groupSummaryProvenance ? ` (L\u01B0u \xFD provenance ngu\u1ED3n: d\xF2ng t\u1ED5ng \u0111\u1ECBa b\xE0n ${groupSummaryProvenance.columnM || "M"}${groupSummaryProvenance.row} trong Excel g\u1ED1c ghi ${groupSummaryProvenance.rawM}% theo c\xF4ng th\u1EE9c ${groupSummaryProvenance.formulaM || "c\u0169"}, KH\xD4NG d\xF9ng \u0111\u1EC3 t\xEDnh hay hi\u1EC3n th\u1ECB b\xE1o c\xE1o theo R06)` : "";
+        const numExpr = flatArea ? `SUM(${projRecords[0]?.metrics.gpmb_recorded_area?.sourceColumn || "di\u1EC7n t\xEDch \u0111\xE3 thu h\u1ED3i"})` : "SUM(I d\u1EF1 \xE1n \u0111\xE3 ghi nh\u1EADn)";
+        const denExpr = flatArea ? `SUM(${projRecords[0]?.metrics.gpmb_declared_area?.sourceColumn || "di\u1EC7n t\xEDch m\u1EABu s\u1ED1"})` : "SUM(D d\u1EF1 \xE1n)";
         const traceId = `TRACE_${indicator.id}_${locality2.id}_${gpmb.id}`;
         const trace = {
           traceId,
@@ -14627,10 +14695,10 @@ code {
           formula: {
             formulaId: `${indicator.id}_AREA_WEIGHTED_ONLY`,
             formulaVersion: "2.2",
-            readableExpression: `SUM(I d\u1EF1 \xE1n \u0111\xE3 ghi nh\u1EADn) / SUM(D d\u1EF1 \xE1n) * 100 = ${sumNum.toString()} / ${sumDen.toString()} * 100${provenanceNote}`,
+            readableExpression: `${numExpr} / ${denExpr} * 100 = ${sumNum.toString()} / ${sumDen.toString()} * 100${provenanceNote}`,
             expressionTree: {
               op: "MUL",
-              lhs: { op: "DIV", num: "SUM(I_recorded)", den: "SUM(D)" },
+              lhs: { op: "DIV", num: numExpr, den: denExpr },
               rhs: 100
             },
             method: "GPMB_RECORDED_AREA_RATIO",
@@ -14695,7 +14763,7 @@ code {
               output: pct ? pct.toString() : null,
               inputUnit: "m2",
               outputUnit: "percent",
-              reason: "T\xEDnh t\u1EF7 l\u1EC7 theo di\u1EC7n t\xEDch SUM(I)/SUM(D) \xD7 100 (ph\u01B0\u01A1ng ph\xE1p duy nh\u1EA5t theo R06)"
+              reason: `T\xEDnh t\u1EF7 l\u1EC7 theo di\u1EC7n t\xEDch ${numExpr}/${denExpr} \xD7 100 (kh\xF4ng b\xECnh qu\xE2n t\u1EF7 l\u1EC7 ngu\u1ED3n)`
             }
           ],
           quality: {
@@ -14720,8 +14788,8 @@ code {
           unitLabel: "%",
           state: pct ? "VALUE" : "NOT_APPLICABLE",
           qualityStatus,
-          hasWarning: qualityStatus === "PARTIAL_AGGREGATE" || localityMismatches.length > 0,
-          warningCount: (qualityStatus === "PARTIAL_AGGREGATE" ? 1 : 0) + localityMismatches.length,
+          hasWarning: qualityStatus === "PARTIAL_AGGREGATE" || qualityStatus === "INSUFFICIENT_COMPONENTS" || localityMismatches.length > 0,
+          warningCount: (qualityStatus === "PARTIAL_AGGREGATE" || qualityStatus === "INSUFFICIENT_COMPONENTS" ? 1 : 0) + localityMismatches.length,
           trace
         };
       }
@@ -15414,7 +15482,7 @@ code {
             sourceType: "GPMB",
             fieldId: "gpmb_recorded_area",
             status: "FIELD_MISSING",
-            reason: `C\xF3 \u0111\u1ECBa b\xE0n "${rec.localityName}" trong GPMB nh\u01B0ng d\u1EF1 \xE1n STT ${rec.projectStt} (d\xF2ng ${rec.sourceRow}, D${rec.sourceRow}=${dCell.normalizedDecimal} m\xB2) \u0111\u1EC3 tr\u1ED1ng \xF4 I${rec.sourceRow} v\xE0 M${rec.sourceRow}.`,
+            reason: `C\xF3 \u0111\u1ECBa b\xE0n "${rec.localityName}" trong GPMB nh\u01B0ng d\u1EF1 \xE1n STT ${rec.projectStt} (d\xF2ng ${rec.sourceRow}, \xF4 ${dCell.provenance.cell}=${dCell.normalizedDecimal} m\xB2) thi\u1EBFu s\u1ED1 li\u1EC7u t\u1EA1i \xF4 ${iCell.provenance.cell}.`,
             sourceSheet: gpmb.sourceSheet,
             sourceCell: `I${rec.sourceRow}`,
             asOfDate: gpmb.asOfDate,
@@ -17874,7 +17942,7 @@ ${session.settings.subtitle}`,
     }
     if (datasets.GPMB) {
       for (const iss of datasets.GPMB.issues) {
-        if (iss.ruleId === "WARNING_M_RATIO_MISMATCH" || iss.ruleId === "GPMB_MISSING_PROGRESS") {
+        if (iss.ruleId === "WARNING_M_RATIO_MISMATCH" || iss.ruleId === "GPMB_MISSING_PROGRESS" || iss.ruleId === "GPMB_I_GT_D" || iss.ruleId === "GPMB_MISSING_I") {
           sheet5Rows.push([
             { type: "s", value: "QC_WARNING", styleIndex: ST.PRIMARY_TEXT_CENTER },
             { type: "s", value: iss.ruleId, styleIndex: ST.TEXT_LEFT_MID },
@@ -18161,7 +18229,7 @@ ${page2}`;
           <td>${escapeHtml(String(i.observed))}%</td>
           <td>${Number(i.expected).toFixed(2)}%</td>
           <td>${Number(i.delta).toFixed(2)} pp</td>
-          <td>M kh\xE1c 100*I/D &gt; 0,1 \u0111i\u1EC3m % (${i.explanation})</td>
+          <td>${escapeHtml(i.explanation)}</td>
         </tr>`
       ).join("");
       const traceAppendixHtml = includeTraceAppendix ? `<section class="print-appendix">
@@ -18927,7 +18995,14 @@ ${page2}`;
               );
               return;
             }
-            const { dataset: parsed } = importGpmbWorkbook(bytes, filename);
+            let { dataset: parsed } = importGpmbWorkbook(bytes, filename);
+            const oldGpmb = this.workspace.datasets.find((d) => d.id === activeSession.dataBindings.GPMB);
+            if (parsed.schemaFingerprint === "GPMB_FLAT" && oldGpmb?.schemaFingerprint === "GPMB_FLAT" && parsed.workbookSha256 === oldGpmb.workbookSha256 && parsed.sourceSheet === oldGpmb.sourceSheet && hasTrustedSourceDate(oldGpmb)) {
+              parsed = importGpmbWorkbook(bytes, filename, {
+                confirmedAsOfDate: oldGpmb.asOfDate,
+                asOfConfirmationReason: "Gi\u1EEF ng\xE0y \u0111\xE3 x\xE1c nh\u1EADn c\u1EE7a c\xF9ng file v\xE0 sheet trong phi\xEAn."
+              }).dataset;
+            }
             if (!this.reviewImportedSource(parsed)) {
               this.setStatus("Ch\u01B0a x\xE1c minh ngu\u1ED3n m\u1EDBi; gi\u1EEF nguy\xEAn ngu\u1ED3n phi\xEAn hi\u1EC7n t\u1EA1i.", "warning");
               return;
@@ -19858,7 +19933,7 @@ ${page2}`;
         } else if (isMissingRev) {
           warnTag = `<span class="missing-source-tag" title="Ch\u01B0a c\xF3 b\u1EA3n ghi trong ngu\u1ED3n Thu NSNN c\u1EE7a phi\xEAn n\xE0y">Thi\u1EBFu Thu</span>`;
         } else if (isMissingGpmb) {
-          warnTag = `<span class="missing-source-tag note-gpmb-no-task" title="Kh\xF4ng c\xF3 d\u1EF1 \xE1n trong ngu\u1ED3n GPMB c\u1EE7a phi\xEAn n\xE0y">0 GPMB</span>`;
+          warnTag = `<span class="missing-source-tag note-gpmb-no-task" title="Kh\xF4ng c\xF3 nhi\u1EC7m v\u1EE5 GPMB theo t\u1EC7p c\u1EE7a phi\xEAn n\xE0y">0 GPMB</span>`;
         }
         const hasAdminPrefix = /^(Xã|Phường|Đặc khu)\s+/i.test(loc.displayName.trim());
         const typeLabel = loc.type === "PHUONG" ? "P" : loc.type === "DAC_KHU" ? "\u0110K" : "X\xE3";
