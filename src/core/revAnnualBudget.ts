@@ -38,12 +38,12 @@ const labels:Record<string,string>={annual_total_budget:'Tổng dự toán thu N
  * cancel out in the aggregate. The shared total has no prior-period comparison.
  * Source datasets stay immutable. */
 export function compareRevAnnualBudgets(current?: Dataset, baseline?: Dataset): QualityIssue[] {
-  if(!current||!baseline||current.workbookSha256===baseline.workbookSha256||current.asOfDate.slice(0,4)!==baseline.asOfDate.slice(0,4))return [];
+  if(!current||!baseline||current.workbookSha256===baseline.workbookSha256||current.asOfDate.slice(0,4)!==(baseline.assignmentFiscalYear??baseline.asOfDate.slice(0,4)))return [];
   const out:QualityIssue[]=[];
   const old=new Map(baseline.records.map(r=>[r.localityId,r]));
   const fresh=new Map(current.records.map(r=>[r.localityId,r]));
   const pairs:Array<[SourceRecord|undefined,SourceRecord|undefined]>=Array.from(new Set([...old.keys(),...fresh.keys()])).map(id=>[old.get(id),fresh.get(id)]);
-  for(const [before,after] of pairs) for(const field of REV_ANNUAL_FIELDS){
+  for(const [before,after] of pairs) for(const field of (baseline.assignmentComparisonOnly?['annual_total_budget'] as const:REV_ANNUAL_FIELDS)){
     const a=before?.metrics[field],b=after?.metrics[field],x=annualBudgetValue(a),y=annualBudgetValue(b);
     if(x===undefined&&y===undefined)continue;
     if(x!==undefined&&y!==undefined&&x.eq(y))continue;
@@ -51,7 +51,7 @@ export function compareRevAnnualBudgets(current?: Dataset, baseline?: Dataset): 
     const localityId=(after||before)!.localityId;
     const oldText=x?.toString()??'thiếu',newText=y?.toString()??'thiếu';
     const delta=x!==undefined&&y!==undefined?y.minus(x).toString():null;
-    out.push({id:'REV_ANNUAL_BUDGET_'+current.id+'_'+baseline.id+'_'+localityId+'_'+field,ruleId:'REV_ANNUAL_BUDGET_MISMATCH',severity:'WARNING',status:'OPEN',datasetId:current.id,sourceType:'REV',rowId:after?.id??before?.id??'TOTAL',sourceRow:after?.sourceRow??0,localityId,localityName:name,fieldId:field,sourceCell:b?.provenance.cell??'',sourceCells:{baseline:a?.provenance.cell??'',current:b?.provenance.cell??''},observed:y?.toString()??null,expected:x?.toString()??null,delta,explanation:name+' – '+labels[field]+': mốc '+baseline.sourceFilename+' ('+(a?.provenance.cell??'không có ô')+') = '+oldText+'; nguồn mới '+current.sourceFilename+' ('+(b?.provenance.cell??'không có ô')+') = '+newText+' triệu đồng'+(delta!==null?'; chênh '+delta+' triệu đồng':'')+'. Dùng dự toán mới; mốc 30/11 chỉ để so sánh. Không sửa dữ liệu gốc.'});
+    out.push({id:'REV_ANNUAL_BUDGET_'+current.id+'_'+baseline.id+'_'+localityId+'_'+field,ruleId:'REV_ANNUAL_BUDGET_MISMATCH',severity:'WARNING',status:'OPEN',datasetId:current.id,sourceType:'REV',rowId:after?.id??before?.id??'TOTAL',sourceRow:after?.sourceRow??0,localityId,localityName:name,fieldId:field,sourceCell:b?.provenance.cell??'',sourceCells:{baseline:a?.provenance.cell??'',current:b?.provenance.cell??''},observed:y?.toString()??null,expected:x?.toString()??null,delta,explanation:name+' – '+labels[field]+': mốc '+baseline.sourceFilename+' ('+(a?.provenance.cell??'không có ô')+') = '+oldText+'; nguồn mới '+current.sourceFilename+' ('+(b?.provenance.cell??'không có ô')+') = '+newText+' triệu đồng'+(delta!==null?'; chênh '+delta+' triệu đồng':'')+'. Dùng dự toán hiện hành; Excel gốc chỉ để so sánh. Không sửa dữ liệu gốc.'});
   }
   return out;
 }

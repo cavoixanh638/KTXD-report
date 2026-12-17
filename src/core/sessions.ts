@@ -11,7 +11,8 @@ import {
 import { createLocalityFromName } from './localities';
 import { chooseLatestSources, hasTrustedSourceDate, isValidSourceDate, SOURCE_TYPES, LatestSourcePlan, resolveInitialPlan24, requiresInitialPlan24, initialPlan24Problem, disbScope } from './latestSources';
 import { sourceMappingProblem, assessSourceHistory } from './sourceValidation';
-import { resolveRevAnnualBudget, revBudgetReportLabel } from './revAnnualBudget';
+import { revBudgetReportLabel } from './revAnnualBudget';
+import { assignmentBaselineProblem, resolveAssignmentBaseline, type AssignmentComparisonKind } from './assignmentComparison';
 import {
   formatVnDateText,
   replaceDateInLabel,
@@ -243,7 +244,6 @@ export function sanitizeWorkspace(workspace: Workspace): void {
       }
       if (!s.dataBindings) s.dataBindings = {};
       {const current=workspace.datasets.find(d=>d.id===s.dataBindings.DISB);const pinned=workspace.datasets.find(d=>d.id===s.disbInitialPlan24DatasetId);if(requiresInitialPlan24(current)&&(!pinned||pinned.asOfDate==='2026-11-24'))s.disbInitialPlan24DatasetId=resolveInitialPlan24(workspace,current,s.disbInitialPlan24DatasetId)?.id;}
-      s.revAnnualBudgetDatasetId=resolveRevAnnualBudget(workspace,workspace.datasets.find(d=>d.id===s.dataBindings.REV),s.revAnnualBudgetDatasetId)?.id;
       if (!s.benchmarkBindings) s.benchmarkBindings = {};
       if (!Array.isArray(s.overrides)) s.overrides = [];
       const rawRules = (s.comparisonRules || {}) as Partial<ComparisonRuleConfig>;
@@ -276,6 +276,8 @@ export function sanitizeWorkspace(workspace: Workspace): void {
         showCommentRows: true,
         showScopeFootnotes: true,
         ...rawSettings,
+        showRevAssignmentComparison: rawSettings.showRevAssignmentComparison === true,
+        showDisbPlanAdjustmentComparison: rawSettings.showDisbPlanAdjustmentComparison === true && !!s.assignmentOriginals,
       };
     }
   }
@@ -356,8 +358,8 @@ export function createReportSession(
     exactBindings?: boolean;
   }
 ): ReportSession {
-  const latestRev = [...workspace.datasets].reverse().find((d) => d.sourceType === 'REV');
-  const latestDisb = [...workspace.datasets].reverse().find((d) => d.sourceType === 'DISB');
+  const latestRev = [...workspace.datasets].reverse().find((d) => d.sourceType === 'REV' && !d.assignmentComparisonOnly);
+  const latestDisb = [...workspace.datasets].reverse().find((d) => d.sourceType === 'DISB' && !d.assignmentComparisonOnly);
   const latestGpmb = [...workspace.datasets].reverse().find((d) => d.sourceType === 'GPMB');
 
   const bindings: { REV?: string; DISB?: string; GPMB?: string } = params.inheritEmptySources
@@ -444,8 +446,8 @@ export function createReportSession(
     indicatorIds: templateRows.map((r) => r.indicatorId),
     templateRows,
     dataBindings: bindings,
+    assignmentOriginals: {},
     disbInitialPlan24DatasetId: resolveInitialPlan24(workspace,boundDisb)?.id,
-    revAnnualBudgetDatasetId: resolveRevAnnualBudget(workspace,boundRev)?.id,
     allowEmptySources: Boolean(
       params.inheritEmptySources ||
         (params.exactBindings && (!bindings.DISB || !bindings.REV || !bindings.GPMB))
@@ -468,6 +470,8 @@ export function createReportSession(
       columnWidthPx: 130,
       showBenchmarkRows: true,
       showCommentRows: true,
+      showRevAssignmentComparison: false,
+      showDisbPlanAdjustmentComparison: false,
       showScopeFootnotes: true,
       tableLayoutMode: 'AUTO',
       agencyName: 'ỦY BAN NHÂN DÂN THÀNH PHỐ',
@@ -689,7 +693,7 @@ export function rebindSessionDataset(
   if (!session) {
     throw new Error(`Session ${sessionId} not found`);
   }
-  const ds = workspace.datasets.find((d) => d.id === newDatasetId && d.sourceType === sourceType);
+  const ds = workspace.datasets.find((d) => d.id === newDatasetId && d.sourceType === sourceType && !d.assignmentComparisonOnly);
   if (!ds) {
     throw new Error(`Dataset ${newDatasetId} of type ${sourceType} not found`);
   }
@@ -709,7 +713,6 @@ export function rebindSessionDataset(
     }
   }
   session.dataBindings[sourceType] = newDatasetId;
-  if(sourceType==='REV')session.revAnnualBudgetDatasetId=resolveRevAnnualBudget(workspace,ds,session.revAnnualBudgetDatasetId)?.id;
   if(sourceType==='DISB'&&requiresInitialPlan24(ds)){
     const pinned=workspace.datasets.find(d=>d.id===session.disbInitialPlan24DatasetId);
     // A scope change may require its own baseline, but never change a pinned
@@ -818,7 +821,6 @@ export function updateDatasetAsOfDateForSession(
 
   updateConfirmedPeriodMetadata(targetDs);
   assessSourceHistory(targetDs,workspace);
-  if(targetDs.sourceType==='REV')session.revAnnualBudgetDatasetId=resolveRevAnnualBudget(workspace,targetDs,session.revAnnualBudgetDatasetId)?.id;
   if(targetDs.sourceType==='DISB'&&requiresInitialPlan24(targetDs)&&!session.disbInitialPlan24DatasetId)session.disbInitialPlan24DatasetId=resolveInitialPlan24(workspace,targetDs)?.id;
 
   syncSessionBenchmarkBindingForDataset(workspace, session, targetDs);
@@ -923,18 +925,37 @@ export function pinInitialPlan24(workspace:Workspace,sessionId:string,datasetId:
   return session;
 }
 
+
+export function bindAssignmentOriginal(workspace:Workspace,sessionId:string,kind:AssignmentComparisonKind,parsed:Dataset):Dataset {
+  const session=workspace.sessions.find(s=>s.id===sessionId);
+  if(!session)throw new Error('Không tìm thấy phiên báo cáo.');
+  const current=workspace.datasets.find(d=>d.id===session.dataBindings[kind]);
+  const problem=assignmentBaselineProblem(kind,parsed,current);
+  if(problem)throw new Error(problem);
+  const id=`ASSIGNMENT_ORIGINAL_${kind}_${parsed.workbookSha256}_${parsed.sheetIndex}_${parsed.assignmentFiscalYear}_${parsed.asOfDate}_${parsed.assignmentDisbScope??'NSNN'}`;
+  // Never overwrite the normal dataset parsed from the same workbook. Keep
+  // comparisons separately identified and don't populate the app's locality roster.
+  const dataset=registerDatasetInWorkspace(workspace,{
+    ...parsed,id,assignmentComparisonOnly:true,
+    records:parsed.records.map(r=>({...r,id:id+'_R'+r.sourceRow,datasetId:id})),
+  });
+  session.assignmentOriginals={...session.assignmentOriginals,[kind]:dataset.id};
+  session.sessionRevision+=1;session.updatedAt=new Date().toISOString();workspace.updatedAt=session.updatedAt;workspace.unsavedChanges=true;
+  workspace.auditLog.push({id:'AUDIT_'+Date.now()+'_ASSIGNMENT_ORIGINAL',timestamp:session.updatedAt,action:'SESSION_DATASET_REBOUND',sessionId,datasetId:dataset.id,details:'Ghim Excel gốc so sánh '+kind+': '+dataset.sourceFilename+'; không thay nguồn hiện hành.'});
+  return dataset;
+}
+
 export function resolveSessionDatasets(
   workspace: Workspace,
   session: ReportSession
 ): { REV?: Dataset; DISB?: Dataset; GPMB?: Dataset; DISB_INITIAL_PLAN_24?: Dataset; REV_ANNUAL_BUDGET?: Dataset } {
   if (!session || !session.dataBindings) return {};
-  const current=workspace.datasets.find(d=>d.id===session.dataBindings.DISB&&d.sourceType==='DISB');
-  const initialPlan=resolveInitialPlan24(workspace,current,session.disbInitialPlan24DatasetId);
-  const rev=workspace.datasets.find(d=>d.id===session.dataBindings.REV&&d.sourceType==='REV');
+  const current=workspace.datasets.find(d=>d.id===session.dataBindings.DISB&&d.sourceType==='DISB'&&!d.assignmentComparisonOnly);
+  const rev=workspace.datasets.find(d=>d.id===session.dataBindings.REV&&d.sourceType==='REV'&&!d.assignmentComparisonOnly);
   return {
-    DISB_INITIAL_PLAN_24:initialPlan,
+    DISB_INITIAL_PLAN_24:resolveAssignmentBaseline(workspace,session,'DISB',current),
     REV: rev,
-    REV_ANNUAL_BUDGET: resolveRevAnnualBudget(workspace,rev,session.revAnnualBudgetDatasetId),
+    REV_ANNUAL_BUDGET: resolveAssignmentBaseline(workspace,session,'REV',rev),
     DISB: current,
     GPMB: session.dataBindings.GPMB
       ? workspace.datasets.find((d) => d.id === session.dataBindings.GPMB)

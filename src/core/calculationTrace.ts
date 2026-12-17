@@ -33,10 +33,10 @@ import {
   formatRevRealizedRowLabel,
   IndicatorDefinition,
 } from './indicators';
-import { isRevAnnualField, compareRevAnnualBudgets, annualBudgetValue, revBudgetComparisonRequired, revBudgetReportLabel, REV_COMPARE_SHA, REV_COMPARE_DATE } from './revAnnualBudget';
+import { isRevAnnualField, compareRevAnnualBudgets, annualBudgetValue, revBudgetReportLabel } from './revAnnualBudget';
 import { directRevRate, auditRevRate, collectRevSourceRateIssues, RevDirectRate, REV_RATE_AUDIT_TOLERANCE } from './revSourceRates';
 import { getUncompletedProjectsForSession } from './uncompletedProjects';
-import { requiresInitialPlan24, initialPlan24Problem, initialPlan24Value } from './latestSources';
+import { assignmentBaselineProblem, assignmentComparisonEnabled, assignmentOriginalValue, type AssignmentComparisonKind } from './assignmentComparison';
 import { isDisbLimitedSource } from './types';
 import { benchmarkCoverageIssue, reportBenchmarkCoverage, REPORT_BENCHMARK_COVERAGE_RULE } from './benchmarkCoverage';
 
@@ -892,22 +892,27 @@ function budgetAdjustment(diff:Decimal,unit:'billion'|'million',decimals:number)
   if(display.toDecimalPlaces(decimals).isZero())return direction+formatVnNumber(abs.mul(1000000),Math.max(0,abs.mul(1000000).decimalPlaces()))+' đồng';
   return direction+formatVnNumber(display,decimals)+(unit==='billion'?' tỷ':' triệu đồng');
 }
-function appendRevComparison(trace:CalculationTrace,current:Dataset,comparison:Dataset|undefined,currentValue:Decimal,oldCell:MetricCellValue|undefined,moneyUnit:'billion'|'million',decimals:number):string|undefined{
-  if(!revBudgetComparisonRequired(current))return undefined;
+function comparisonSource(session:ReportSession,kind:AssignmentComparisonKind,original?:Dataset,current?:Dataset):Dataset|undefined{
+  return assignmentComparisonEnabled(session,kind)&&original?.assignmentComparisonOnly&&session.assignmentOriginals?.[kind]===original.id&&
+    !assignmentBaselineProblem(kind,original,current) ? original : undefined;
+}
+function appendAssignmentComparison(trace:CalculationTrace,kind:AssignmentComparisonKind,comparison:Dataset|undefined,currentValue:Decimal,oldCell:MetricCellValue|undefined,moneyUnit:'billion'|'million',decimals:number):string {
   const old=annualBudgetValue(oldCell);
-  if(!comparison||comparison.workbookSha256!==REV_COMPARE_SHA||comparison.asOfDate!==REV_COMPARE_DATE||old===undefined){
-    trace.quality.warningIds.push('REV_COMPARE_30_NOV_MISSING');
-    trace.steps.push({operation:'COMPARE_30_NOV',inputs:[currentValue.toString()],output:null,reason:'Thiếu mốc 30/11 hợp lệ; không tự suy diễn chênh lệch.'});
+  if(!comparison||!oldCell||old===undefined){
+    trace.quality.warningIds.push(kind+'_ASSIGNMENT_ORIGINAL_MISSING');
+    trace.steps.push({operation:'COMPARE_ASSIGNMENT_ORIGINAL',inputs:[currentValue.toString()],output:null,reason:'Thiếu số liệu gốc đã xác minh cho địa phương; không suy diễn chênh lệch.'});
     return 'chưa có số liệu so sánh';
   }
-  const diff=currentValue.minus(old),ref=makeSourceCellRef(comparison,oldCell!);
+  const diff=currentValue.minus(old),ref=makeSourceCellRef(comparison,oldCell);
   trace.scope.sourceDatasetIds=[...new Set([...trace.scope.sourceDatasetIds,comparison.id])];
-  trace.scope.asOfDates=[...new Set([...trace.scope.asOfDates,comparison.asOfDate])];
+  if(comparison.asOfDate)trace.scope.asOfDates=[...new Set([...trace.scope.asOfDates,comparison.asOfDate])];
   trace.datasetHashes=[...new Set([...trace.datasetHashes,comparison.workbookSha256])];
   trace.sourceRefs.push(ref);
-  trace.operands.push({role:'budget_30_nov',fieldId:'annual_total_budget',exactValue:old.toString(),unit:'million_vnd',state:oldCell!.state,sources:[ref]});
-  trace.steps.push({operation:'COMPARE_30_NOV',inputs:[currentValue.toString(),old.toString()],output:diff.toString(),inputUnit:'million_vnd',outputUnit:'million_vnd',reason:'Dự toán hiện hành trừ dự toán ngày 30/11; không dùng mốc làm dự toán hiện hành.'});
-  trace.formula.readableExpression+='; chênh lệch so 30/11 = '+diff.toString()+' triệu đồng ('+ref.sheetName+'!'+ref.address+')';
+  trace.operands.push({role:'assignment_original',fieldId:'assignment_original_amount',exactValue:old.toString(),unit:'million_vnd',state:oldCell.state,sources:[ref]});
+  trace.steps.push({operation:'COMPARE_ASSIGNMENT_ORIGINAL',inputs:[currentValue.toString(),old.toString()],output:diff.toString(),inputUnit:'million_vnd',outputUnit:'million_vnd',reason:'Số giao hiện hành trừ số giao trong cột được xác minh của Excel gốc; không dùng mốc gốc để tính chỉ tiêu hiện hành.'});
+  const now=trace.sourceRefs[0];
+  const nowRef=now?`${now.fileName}!${now.sheetName}!${now.address}`:'nguồn hiện hành';
+  trace.formula.readableExpression+='; chênh lệch = '+nowRef+' ('+currentValue.toString()+' triệu) - '+ref.fileName+'!'+ref.sheetName+'!'+ref.address+' ('+old.toString()+' triệu; '+(comparison.asOfDate?'chốt '+comparison.asOfDate:'năm '+comparison.assignmentFiscalYear)+') = '+diff.toString()+' triệu đồng';
   return budgetAdjustment(diff,moneyUnit,decimals);
 }
 export function computeRevBudgetSummary(rev: Dataset | undefined, baseline: Locality[], moneyUnit: 'billion' | 'million'): CalculationTrace {
@@ -1471,7 +1476,10 @@ export function evaluateLocalityIndicator(params: {
         datasetHashes: [rev.workbookSha256],
       };
 
-      const adjustmentNote=indicator.id==='REV_BUDGET_Y'?appendRevComparison(trace,rev,datasets.REV_ANNUAL_BUDGET,rawMillion,datasets.REV_ANNUAL_BUDGET?.records.find(r=>r.localityId===locality.id)?.metrics.annual_total_budget,moneyUnit,decMoney):undefined;
+      const comparison=indicator.id==='REV_BUDGET_Y'?comparisonSource(session,'REV',datasets.REV_ANNUAL_BUDGET,rev):undefined;
+      const adjustmentNote=indicator.id==='REV_BUDGET_Y'&&assignmentComparisonEnabled(session,'REV')
+        ? appendAssignmentComparison(trace,'REV',comparison,rawMillion,comparison?assignmentOriginalValue(comparison,'REV',locality.id):undefined,moneyUnit,decMoney)
+        : undefined;
       if(adjustmentNote)trace.result.displayedText=displayedText+(moneyUnit==='billion'?' tỷ':' triệu đồng')+' ('+adjustmentNote+')';
       return {
         traceId,
@@ -1833,38 +1841,10 @@ export function evaluateLocalityIndicator(params: {
       };
 
       let adjustmentNote: string | null = null;
-      if (
-        indicator.id === 'DISB_PLAN' &&
-        session.settings.showDisbPlanAdjustmentComparison !== false
-      ) {
-        const fixed=requiresInitialPlan24(disb);
-        const candidate=datasets.DISB_INITIAL_PLAN_24;
-        const initialSource=fixed?(candidate&&!initialPlan24Problem(candidate,disb)?candidate:undefined):disb;
-        const initCell=initialSource?initialPlan24Value(initialSource,locality.id):undefined;
-        if (initialSource && initCell && initCell.normalizedDecimal !== null) {
-          const initMillion = new Decimal(initCell.normalizedDecimal);
-          const diffMillion = rawMillion.minus(initMillion);
-          const initRef=makeSourceCellRef(initialSource,initCell);
-          trace.sourceRefs.push(initRef);
-          trace.operands.push({role:'initial_plan_comparison',fieldId:'initial_total_plan',exactValue:initMillion.toString(),unit:'million_vnd',state:initCell.state,sources:[initRef]});
-          if(initialSource.id!==disb.id){
-            trace.scope.sourceDatasetIds.push(initialSource.id);trace.scope.asOfDates.push(initialSource.asOfDate);trace.datasetHashes.push(initialSource.workbookSha256);
-          }
-          trace.steps.push({operation:'SUBTRACT',inputs:[rawMillion.toString(),initMillion.toString()],output:diffMillion.toString(),inputUnit:'million_vnd',outputUnit:'million_vnd',reason:fixed?'Vốn hiện hành trừ vốn giao đầu năm cố định từ file 22/11/2026 (không dùng cột trước kỳ điều chỉnh tháng 9).':'Vốn sau điều chỉnh trừ vốn đầu năm cùng nguồn.'});
-          if(fixed)trace.formula.readableExpression+='; chênh lệch so đầu năm: '+ref.fileName+'!'+ref.sheetName+'!'+ref.address+' ('+rawMillion.toString()+' triệu) - '+initRef.fileName+'!'+initRef.sheetName+'!'+initRef.address+' ('+initMillion.toString()+' triệu, chốt 22/11/2026) = '+diffMillion.toString()+' triệu.';
-          const diffDisplay =
-            moneyUnit === 'billion' ? millionToBillion(diffMillion) : diffMillion;
-          const unitText = moneyUnit === 'billion' ? ' tỷ' : ' triệu';
-          if (diffDisplay.toDecimalPlaces(decMoney, Decimal.ROUND_HALF_UP).isZero()) {
-            adjustmentNote = 'giữ nguyên';
-          } else if (diffDisplay.gt(0)) {
-            adjustmentNote = `tăng ${formatVnNumber(diffDisplay, decMoney)}${unitText}`;
-          } else {
-            adjustmentNote = `giảm ${formatVnNumber(diffDisplay.abs(), decMoney)}${unitText}`;
-          }
-        } else if(fixed){
-          trace.formula.readableExpression+='; chưa có số vốn giao đầu năm hợp lệ từ mốc 22/11/2026 cho địa phương này, không tính tăng/giảm.';
-        }
+      if (indicator.id === 'DISB_PLAN' && assignmentComparisonEnabled(session,'DISB')) {
+        const comparison=comparisonSource(session,'DISB',datasets.DISB_INITIAL_PLAN_24,disb);
+        adjustmentNote=appendAssignmentComparison(trace,'DISB',comparison,rawMillion,comparison?assignmentOriginalValue(comparison,'DISB',locality.id):undefined,moneyUnit,decMoney);
+        trace.result.displayedText=displayedText+' ('+adjustmentNote+')';
       }
 
       return {
@@ -1879,8 +1859,8 @@ export function evaluateLocalityIndicator(params: {
         unitLabel,
         state: mCell.state,
         qualityStatus: 'COMPLETE',
-        hasWarning: false,
-        warningCount: 0,
+        hasWarning: adjustmentNote==='chưa có số liệu so sánh',
+        warningCount: adjustmentNote==='chưa có số liệu so sánh'?1:0,
         officialNote: rec.officialNote,
         inspectionMarker: rec.inspectionMarker,
         adjustmentNote,
@@ -3336,7 +3316,7 @@ export function evaluateSessionReport(params: {
   let stt=0;
   evalRowConfigs=evalRowConfigs.map(r=>({...r,sttLabel:/^\d+$/.test(r.sttLabel)?String(++stt):r.sttLabel}));
 
-  const annualIssues=compareRevAnnualBudgets(datasets.REV,datasets.REV_ANNUAL_BUDGET);
+  const annualIssues=compareRevAnnualBudgets(datasets.REV,comparisonSource(session,'REV',datasets.REV_ANNUAL_BUDGET,datasets.REV));
   const rows: EvaluatedReportRow[] = [];
 
   for (const rowCfg of evalRowConfigs) {

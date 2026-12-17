@@ -1,7 +1,7 @@
 import {
   createEmptyWorkspace,
   registerDatasetInWorkspace,
-  pinInitialPlan24,
+  bindAssignmentOriginal,
   applyLatestSources,
   createReportSession,
   cloneReportSession,
@@ -32,9 +32,11 @@ import {
   computeBenchmarkRatio,
 } from '../core/calculationTrace';
 import { analyzeSourceCoverage } from '../core/coverage';
-import { chooseLatestSources, hasTrustedSourceDate, disbScope, LatestSourcePlan, requiresInitialPlan24, initialPlan24Problem, initialPlan24Value } from '../core/latestSources';
+import { chooseLatestSources, hasTrustedSourceDate, disbScope, LatestSourcePlan } from '../core/latestSources';
 import { assessSourceHistory, confirmSourceValidation, sourceMappingProblem, sourceFieldLabel } from '../core/sourceValidation';
-import { compareRevAnnualBudgets, REV_COMPARE_SHA, revBudgetComparisonRequired } from '../core/revAnnualBudget';
+import { compareRevAnnualBudgets } from '../core/revAnnualBudget';
+import { assignmentBaselineProblem, assignmentComparisonEnabled, assignmentOriginalValue, type AssignmentComparisonKind } from '../core/assignmentComparison';
+import { ASSIGNMENT_SCOPE_REQUIRED, importAssignmentBaselineWorkbook } from '../core/assignmentBaselineReader';
 import { collectRevSourceRateIssues } from '../core/revSourceRates';
 import { REFERENCE_SHA } from '../core/sourceValidation';
 import { filterWarningsForSession } from '../core/warnings';
@@ -81,7 +83,6 @@ declare global {
     __EMBEDDED_REFERENCE_FIXTURES__?: {
       DISB_B64: string;
       REV_B64: string;
-      REV_COMPARE_30_B64?:string;
       GPMB_B64: string;
     };
     __KTXH_APP__?: KtxhOfflineApp;
@@ -289,15 +290,14 @@ export class KtxhOfflineApp {
 
   private ensureInitialDatasetsAndEmptySession(): void {
     sanitizeWorkspace(this.workspace);
-    const hasDisb = this.workspace.datasets.some((d) => d.sourceType === 'DISB');
-    const hasRev = this.workspace.datasets.some((d) => d.sourceType === 'REV');
-    const hasRevAnnualReference = this.workspace.datasets.some(d=>d.sourceType==='REV'&&d.workbookSha256===REFERENCE_SHA.REV&&d.asOfDate?.slice(0,4)==='2026'&&hasTrustedSourceDate(d)&&!sourceMappingProblem(d));
-    const hasComparison=this.workspace.datasets.some(d=>d.workbookSha256===REV_COMPARE_SHA&&d.mappingVersion==='REV_HEADER_SEMANTIC_V4'&&!sourceMappingProblem(d));
+    const hasDisb = this.workspace.datasets.some((d) => d.sourceType === 'DISB' && !d.assignmentComparisonOnly);
+    const hasRev = this.workspace.datasets.some((d) => d.sourceType === 'REV' && !d.assignmentComparisonOnly);
+    const hasRevAnnualReference = this.workspace.datasets.some(d=>d.sourceType==='REV'&&!d.assignmentComparisonOnly&&d.workbookSha256===REFERENCE_SHA.REV&&d.asOfDate?.slice(0,4)==='2026'&&hasTrustedSourceDate(d)&&!sourceMappingProblem(d));
     const hasGpmb = this.workspace.datasets.some((d) => d.sourceType === 'GPMB');
     const needsLocalities = this.workspace.localities.length === 0;
 
     if (
-      (!hasDisb || !hasRev || !hasRevAnnualReference || !hasComparison || !hasGpmb || needsLocalities) &&
+      (!hasDisb || !hasRev || !hasRevAnnualReference || !hasGpmb || needsLocalities) &&
       typeof window !== 'undefined' &&
       window.__EMBEDDED_REFERENCE_FIXTURES__
     ) {
@@ -329,12 +329,6 @@ export class KtxhOfflineApp {
         registerDatasetInWorkspace(this.workspace, revDs);
       }
 
-      // Exact archived 30/11 workbook also reparses an old cached GUARD1 dataset
-      // under V4 without changing the source ID or valid session bindings.
-      if(!hasComparison&&fixtures.REV_COMPARE_30_B64){
-        const {dataset:comparison}=importRevenueWorkbook(base64ToUint8Array(fixtures.REV_COMPARE_30_B64),'Bc thu xa den 30.11-bc..xlsx');
-        if(comparison.workbookSha256===REV_COMPARE_SHA&&comparison.asOfDate==='2026-11-30'&&!sourceMappingProblem(comparison))registerDatasetInWorkspace(this.workspace,comparison);
-      }
       if (!hasGpmb) {
         const gpmbBytes = base64ToUint8Array(fixtures.GPMB_B64);
         const { dataset: gpmbDs } = importGpmbWorkbook(
@@ -345,8 +339,8 @@ export class KtxhOfflineApp {
       }
     }
 
-    const latestDisb = [...this.workspace.datasets].reverse().find((d) => d.sourceType === 'DISB');
-    const latestRev = [...this.workspace.datasets].reverse().find((d) => d.sourceType === 'REV');
+    const latestDisb = [...this.workspace.datasets].reverse().find((d) => d.sourceType === 'DISB' && !d.assignmentComparisonOnly);
+    const latestRev = [...this.workspace.datasets].reverse().find((d) => d.sourceType === 'REV' && !d.assignmentComparisonOnly);
     const latestGpmb = [...this.workspace.datasets].reverse().find((d) => d.sourceType === 'GPMB');
     const validIds = new Set(this.workspace.datasets.map((d) => d.id));
 
@@ -518,6 +512,41 @@ export class KtxhOfflineApp {
     confirmSourceValidation(dataset,'Người dùng đã đối chiếu Excel gốc và xác nhận cảnh báo khi nhập.');return true;
   }
 
+  private handleAssignmentOriginalUpload(bytes:Uint8Array,filename:string,kind:AssignmentComparisonKind,sessionId:string):void {
+    const session=this.getActiveSession();
+    if(!session||session.id!==sessionId)return;
+    try {
+      const current=this.workspace.datasets.find(d=>d.id===session.dataBindings[kind]);
+      const expectedScope=disbScope(current);
+      let confirmedDisbScope:'TOTAL'|'ALLOCATED'|undefined;
+      const read=(confirmedFiscalYear?:string)=>importAssignmentBaselineWorkbook(bytes,filename,kind,{confirmedDisbScope,confirmedFiscalYear});
+      let parsed:Dataset;
+      try{parsed=read();}catch(err){
+        if((err as Error).message!==ASSIGNMENT_SCOPE_REQUIRED||kind!=='DISB'||!current||expectedScope==='UNKNOWN')throw err;
+        const scopeName=expectedScope==='TOTAL'?'tổng vốn':'vốn phân cấp cho cấp xã';
+        if(!window.confirm('Excel gốc không ghi rõ phạm vi vốn. Chỉ bấm OK nếu đã đối chiếu và xác nhận cột giao trong Excel là '+scopeName+', đúng phạm vi với nguồn hiện hành.'))return;
+        confirmedDisbScope=expectedScope;
+        parsed=read();
+      }
+      if(!parsed.assignmentFiscalYear){
+        const year=window.prompt('Excel gốc không nêu rõ năm giao chỉ tiêu. Nhập năm ghi trong hồ sơ (YYYY); không lấy năm nhập file.');
+        if(year===null)return;
+        if(!/^20\d{2}$/.test(year.trim()))throw new Error('Năm giao chỉ tiêu phải có dạng YYYY.');
+        parsed=read(year.trim());
+      }
+      if(!this.confirmPendingSource(parsed))return;
+      const problem=assignmentBaselineProblem(kind,parsed,current);
+      if(problem)throw new Error(problem);
+      const selected=parsed.sourceValidation?.columns[0];
+      if(!window.confirm('Xác nhận Excel gốc: '+filename+' · sheet '+parsed.sourceSheet+' · năm '+parsed.assignmentFiscalYear+(parsed.asOfDate?' · chốt '+formatVnDate(parsed.asOfDate):'')+'. Cột '+(selected?.column||'')+' (“'+(selected?.header||'')+'”) dùng làm mốc '+(parsed.assignmentComparisonBasis==='ADJUSTED'?'sau điều chỉnh':'giao duy nhất')+'. Không thay file hiện hành.'))return;
+      bindAssignmentOriginal(this.workspace,sessionId,kind,parsed);
+      this.triggerAutosave();
+      this.setStatus('Đã nạp Excel gốc '+filename+' cho riêng phiên này. Nguồn hiện hành giữ nguyên.','success');
+    } catch (err) {
+      this.setStatus((err as Error).message+' Giữ nguyên nguồn và mốc đang dùng.','warning');
+    }
+  }
+
   public handleWorkbookBytesUpload(
     bytes: Uint8Array,
     filename: string,
@@ -529,6 +558,8 @@ export class KtxhOfflineApp {
       this.setStatus('Chưa có phiên báo cáo đang mở để gắn nguồn.', 'error');
       return;
     }
+
+    if(initialPlan24){this.handleAssignmentOriginalUpload(bytes,filename,'DISB',activeSession.id);return;}
 
     try {
       const wb = parseWorkbookBytes(bytes, filename);
@@ -559,15 +590,6 @@ export class KtxhOfflineApp {
           }
           const { dataset: parsed, localities } = importDisbursementWorkbook(bytes, filename);
           if(!this.reviewImportedSource(parsed)){this.setStatus('Chưa xác minh nguồn mới; giữ nguyên nguồn phiên hiện tại.','warning');return;}
-          if(initialPlan24){
-            const current=this.workspace.datasets.find(d=>d.id===activeSession.dataBindings.DISB);
-            const problem=current&&requiresInitialPlan24(current)?initialPlan24Problem(parsed,current):'Chưa gắn nguồn giải ngân hiện hành từ 30/11.';
-            if(problem){this.setStatus(problem+' Giữ nguyên nguồn hiện hành và mốc cũ.','warning');return;}
-            const dataset=registerDatasetInWorkspace(this.workspace,parsed,localities);
-            pinInitialPlan24(this.workspace,activeSession.id,dataset.id);
-            this.triggerAutosave();
-            this.setStatus('Đã ghim vốn giao đầu năm từ '+filename+' (22/11/2026); nguồn giải ngân hiện hành không thay đổi.','success');return;
-          }
           const dataset = registerDatasetInWorkspace(this.workspace, parsed, localities);
           rebindSessionDataset(this.workspace, activeSession.id, 'DISB', dataset.id);
           this.triggerAutosave();
@@ -598,7 +620,7 @@ export class KtxhOfflineApp {
           const annualIssues=compareRevAnnualBudgets(dataset,annualBudget);
           const rateIssues=collectRevSourceRateIssues(dataset);
           this.setStatus(
-            `Đã cập nhật nguồn Thu NSNN "${filename}" cho riêng phiên "${activeSession.name}" (${dataset.unitCount} ĐP, chốt ${formatVnDate(dataset.asOfDate) || 'chưa rõ'}).`+(annualIssues.length?' Cảnh báo: '+annualIssues.length+' chênh lệch/thiếu dự toán so 30/11; dùng dự toán mới. Xem Khối 1 và Cảnh báo.':'')+(rateIssues.length?' Cảnh báo tỷ lệ nguồn: '+rateIssues.length+' trường cần đối chiếu; không tự tính thay.':''),
+            `Đã cập nhật nguồn Thu NSNN "${filename}" cho riêng phiên "${activeSession.name}" (${dataset.unitCount} ĐP, chốt ${formatVnDate(dataset.asOfDate) || 'chưa rõ'}).`+(annualIssues.length?' Cảnh báo: '+annualIssues.length+' chênh lệch/thiếu dự toán so file gốc; dùng dự toán mới. Xem Khối 1 và Cảnh báo.':'')+(rateIssues.length?' Cảnh báo tỷ lệ nguồn: '+rateIssues.length+' trường cần đối chiếu; không tự tính thay.':''),
             dataset.asOfStatus === 'REQUIRES_USER_CONFIRMATION' || annualIssues.length || rateIssues.length ? 'warning' : 'success'
           );
           return;
@@ -656,8 +678,8 @@ export class KtxhOfflineApp {
       return resolveSessionDatasets(this.workspace, activeSession);
     }
     return {
-      REV: [...this.workspace.datasets].reverse().find((d) => d.sourceType === 'REV'),
-      DISB: [...this.workspace.datasets].reverse().find((d) => d.sourceType === 'DISB'),
+      REV: [...this.workspace.datasets].reverse().find((d) => d.sourceType === 'REV' && !d.assignmentComparisonOnly),
+      DISB: [...this.workspace.datasets].reverse().find((d) => d.sourceType === 'DISB' && !d.assignmentComparisonOnly),
       GPMB: [...this.workspace.datasets].reverse().find((d) => d.sourceType === 'GPMB'),
     };
   }
@@ -1087,7 +1109,7 @@ export class KtxhOfflineApp {
     const sourceCardsHtml = sourceTypes
       .map(({ type, shortTitle }) => {
         const ds = datasets[type];
-        const pool = this.workspace.datasets.filter((d) => d.sourceType === type);
+        const pool = this.workspace.datasets.filter((d) => d.sourceType === type && !d.assignmentComparisonOnly);
         const slotOptionsHtml = [
           `<option value="__EMPTY__" ${!ds ? 'selected' : ''}>-- Chưa gắn nguồn ${type} --</option>`,
           ...pool.map(
@@ -1141,25 +1163,22 @@ export class KtxhOfflineApp {
         }
 
         if(type==='DISB'&&isDisbLimitedSource(ds))metaHtml+='<div class="latest-source-warning">Phụ lục '+ds!.unitCount+'/114 địa phương. Tỷ lệ chung chỉ tính trên các địa phương có dữ liệu, không đại diện toàn thành phố. Các địa phương khác không có số liệu trong file này.</div>';
-        if(type==='DISB'&&ds&&requiresInitialPlan24(ds)){
-          const baseline=datasets.DISB_INITIAL_PLAN_24;
-          const available=baseline?ds.records.filter(r=>initialPlan24Value(baseline,r.localityId)).length:0;
-          metaHtml+=baseline
-            ? '<div class="muted-xs">Mốc vốn giao đầu năm cố định 22/11: '+escapeHtmlUi(baseline.sourceFilename)+' · '+available+'/'+ds.unitCount+' địa phương có số liệu đầu năm.</div>'+
-              (available<ds.unitCount?'<div class="latest-source-warning">Thiếu mốc đầu năm một số địa phương; không tính tăng/giảm cho các địa phương đó.</div>':'')
-            : '<div class="latest-source-warning">Chưa có mốc giao vốn đầu năm 22/11/2026 hợp lệ và cùng phạm vi (hoặc có nhiều phiên bản chưa chọn). Vẫn hiện kế hoạch cuối cùng; không dùng C tháng 11 hoặc file tháng 10 để suy diễn chênh lệch.</div>';
-          const eligible=this.workspace.datasets.filter(d=>!initialPlan24Problem(d,ds));
-          if(eligible.length)metaHtml+='<div class="session-source-picker-row"><select class="select-initial-plan-24" title="Chọn nguồn vốn đầu năm 22/11 riêng cho phiên"><option value="">-- Chọn mốc 22/11 --</option>'+
-            eligible.map(d=>'<option value="'+escapeHtmlUi(d.id)+'" '+(d.id===baseline?.id?'selected':'')+'>'+escapeHtmlUi(d.sourceFilename)+'</option>').join('')+'</select></div>';
-          metaHtml+='<label class="btn btn-xs btn-outline-primary btn-slot-upload">Nạp file mốc 22/11<input type="file" class="input-slot-xlsx" data-slot-type="DISB" data-initial-plan-24="true" accept=".xlsx,.csv" style="display:none"/></label>';
+        if((type==='REV'||type==='DISB')&&assignmentComparisonEnabled(activeSession,type)){
+          const original=type==='REV'?datasets.REV_ANNUAL_BUDGET:datasets.DISB_INITIAL_PLAN_24;
+          const available=original&&ds?ds.records.filter(r=>assignmentOriginalValue(original,type,r.localityId)).length:0;
+          metaHtml+=original
+            ? '<div class="muted-xs">Mốc gốc: '+escapeHtmlUi(original.sourceFilename)+' ('+(original.asOfDate?'chốt '+escapeHtmlUi(formatVnDate(original.asOfDate)):'năm '+escapeHtmlUi(original.assignmentFiscalYear??''))+') · '+(original.assignmentComparisonBasis==='ADJUSTED'?'sau điều chỉnh':'cột giao duy nhất')+' · '+available+'/'+ds!.unitCount+' địa phương có số so sánh.</div>'+
+              (available<ds!.unitCount?'<div class="latest-source-warning">Thiếu số gốc ở một số địa phương; không suy ra chênh lệch cho các địa phương đó.</div>':'')
+            : '<div class="latest-source-warning">Cần nạp Excel gốc đúng kỳ, đúng phạm vi. Chưa đủ căn cứ thì không tính chênh lệch; vẫn giữ số hiện hành.</div>';
+          if(ds&&hasTrustedSourceDate(ds))metaHtml+='<label class="btn btn-xs btn-outline-primary btn-slot-upload">'+(original?'Thay file gốc':'Nạp Excel gốc để so sánh')+
+            '<input type="file" class="input-assignment-original" data-kind="'+type+'" accept=".xlsx" style="display:none"/></label>';
         }
         if(type==='REV'&&ds){
           const annual=datasets.REV_ANNUAL_BUDGET;
           const issues=compareRevAnnualBudgets(ds,annual);
           const rateIssues=collectRevSourceRateIssues(ds);
-          metaHtml+=annual?'<div class="muted-xs">Mốc so sánh dự toán 30/11: '+escapeHtmlUi(annual.sourceFilename)+'. Dự toán và thực thu lấy nguồn hiện hành.</div>':revBudgetComparisonRequired(ds)?'<div class="latest-source-warning">Thiếu nguồn mốc 30/11; vẫn hiện dự toán mới, không tự tính chênh lệch.</div>':'';
           if(ds.mappingVersion==='REV_HEADER_SEMANTIC_V3'&&ds.records.some(r=>!r.metrics.source_rate_total_y||!r.metrics.source_rate_land_y||!r.metrics.source_rate_nonland_y))metaHtml+='<div class="latest-source-warning">Nguồn đã nhập bằng bộ nhận diện cũ thiếu cột tỷ lệ. Nạp lại chính file Excel gốc để cập nhật ánh xạ V4, không phải xóa phiên.</div>';
-          if(issues.length)metaHtml+='<details class="latest-source-warning"><summary>'+issues.length+' chênh lệch/thiếu dự toán so 30/11 — dùng số mới</summary>'+issues.map(i=>'<div>'+escapeHtmlUi(i.explanation)+'</div>').join('')+'</details>';
+          if(issues.length)metaHtml+='<details class="latest-source-warning"><summary>'+issues.length+' chênh lệch/thiếu dự toán so file gốc — dùng số mới</summary>'+issues.map(i=>'<div>'+escapeHtmlUi(i.explanation)+'</div>').join('')+'</details>';
           if(rateIssues.length)metaHtml+='<details class="latest-source-warning"><summary>'+rateIssues.length+' tỷ lệ nguồn cần đối chiếu — giữ tỷ lệ nguồn</summary>'+rateIssues.map(i=>'<div>'+escapeHtmlUi(i.localityName+' · '+i.explanation)+'</div>').join('')+'</details>';
         }
         const validation=ds?.sourceValidation;
@@ -1357,9 +1376,13 @@ export class KtxhOfflineApp {
               </label>
 
               <label class="toggle-switch-row">
-                <span>So sánh KHV ĐTC đầu năm (Dòng ${reportMainStt(activeSession,'3')})</span>
+                <span>So sánh dự toán giao thu NSNN với file gốc</span>
+                <input type="checkbox" id="setting-show-rev-assignment" class="chk-live-setting" ${s.showRevAssignmentComparison === true ? 'checked' : ''} />
+              </label>
+              <label class="toggle-switch-row">
+                <span>So sánh kế hoạch vốn ĐTC với file gốc (Dòng ${reportMainStt(activeSession,'3')})</span>
                 <input type="checkbox" id="setting-show-disb-adjustment" class="chk-live-setting" ${
-                  s.showDisbPlanAdjustmentComparison !== false ? 'checked' : ''
+                  s.showDisbPlanAdjustmentComparison === true ? 'checked' : ''
                 } />
               </label>
 
@@ -2820,7 +2843,7 @@ export class KtxhOfflineApp {
             'info'
           );
         } else {
-          const candidate=this.workspace.datasets.find(d=>d.id===val&&d.sourceType===sourceType);
+          const candidate=this.workspace.datasets.find(d=>d.id===val&&d.sourceType===sourceType&&!d.assignmentComparisonOnly);
           const problem=candidate?sourceMappingProblem(candidate):'Không tìm thấy nguồn';
           if(problem){this.setStatus(problem+' Nguồn phiên hiện tại giữ nguyên.','warning');return;}
           rebindSessionDataset(this.workspace, activeSession.id, sourceType, val);
@@ -2833,11 +2856,11 @@ export class KtxhOfflineApp {
       });
     });
 
-    document.querySelectorAll('.select-initial-plan-24').forEach(sel=>sel.addEventListener('change',()=>{
-      const session=this.getActiveSession(),id=(sel as HTMLSelectElement).value;
-      if(!session||!id)return;
-      try{pinInitialPlan24(this.workspace,session.id,id);this.triggerAutosave();this.setStatus('Đã ghim mốc vốn đầu năm 22/11; giữ nguyên nguồn hiện hành.','success');}
-      catch(err){this.setStatus((err as Error).message,'warning');}
+    document.querySelectorAll<HTMLInputElement>('.input-assignment-original').forEach(input=>input.addEventListener('change',()=>{
+      const session=this.getActiveSession(),file=input.files?.[0],kind=input.dataset.kind;
+      if(!session||!file||(kind!=='REV'&&kind!=='DISB'))return;
+      void file.arrayBuffer().then(b=>this.handleAssignmentOriginalUpload(new Uint8Array(b),file.name,kind,session.id))
+        .catch(()=>this.setStatus('Không đọc được Excel gốc. Giữ nguyên nguồn và mốc hiện tại.','warning'));
     }));
 
     // Per-slot direct file upload inside source card
@@ -2998,12 +3021,21 @@ export class KtxhOfflineApp {
       this.triggerAutosave();
       this.refreshLiveReportArea();
     });
-    document.getElementById('setting-show-disb-adjustment')?.addEventListener('change', (e) => {
-      if (!activeSession) return;
-      activeSession.settings.showDisbPlanAdjustmentComparison = (e.target as HTMLInputElement).checked;
-      this.triggerAutosave();
-      this.refreshLiveReportArea();
-    });
+    for(const [kind,id] of [['REV','setting-show-rev-assignment'],['DISB','setting-show-disb-adjustment']] as const){
+      document.getElementById(id)?.addEventListener('change',e=>{
+        if(!activeSession)return;
+        const checked=(e.target as HTMLInputElement).checked;
+        activeSession.assignmentOriginals??={};
+        if(kind==='REV')activeSession.settings.showRevAssignmentComparison=checked;
+        else activeSession.settings.showDisbPlanAdjustmentComparison=checked;
+        this.triggerAutosave();
+        const confirmed=resolveSessionDatasets(this.workspace,activeSession);
+        if(checked&&!(kind==='REV'?confirmed.REV_ANNUAL_BUDGET:confirmed.DISB_INITIAL_PLAN_24)){
+          this.sidebarSectionsOpen.sources=true;
+          this.setStatus('Chưa có file gốc hợp lệ. Nạp Excel gốc ở Khối 1 để tính chênh lệch.','warning');
+        }else this.render();
+      });
+    }
     document.getElementById('setting-show-uncompleted-summary')?.addEventListener('change', (e) => {
       if (!activeSession) return;
       activeSession.settings.showUncompletedSummaryRow = (e.target as HTMLInputElement).checked;

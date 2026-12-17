@@ -637,7 +637,7 @@ export function detectSheetFingerprint(
   return 'UNKNOWN';
 }
 
-function buildMetricCell(
+export function buildMetricCell(
   sheet: ParsedWorkbookSheet,
   col: string,
   row: number,

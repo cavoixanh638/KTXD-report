@@ -1171,7 +1171,7 @@ export function exportSessionReportToXlsxBytes(params: {
       {type:'s',value:issue.ruleId==='REV_ANNUAL_BUDGET_MISMATCH'?(issue.sourceCells?.baseline||'')+' → '+(issue.sourceCells?.current||''):Object.entries(issue.sourceCells||{}).map(([role,addr])=>role+': '+addr).join('; '),styleIndex:ST.TEXT_LEFT_MID},
       {type:'s',value:issue.explanation,styleIndex:ST.TEXT_LEFT_MID},
       {type:'s',value:datasets[issue.sourceType]?.asOfDate||'',styleIndex:ST.PRIMARY_TEXT_CENTER},
-      {type:'s',value:issue.ruleId==='REPORT_BENCHMARK_COVERAGE'?'Ẩn số trung bình và nhận xét so sánh khi nguồn không đủ.':issue.ruleId==='REV_ANNUAL_BUDGET_MISMATCH'?'Dùng dự toán mới; mốc 30/11 chỉ để so sánh.':'Giữ tỷ lệ ghi trong nguồn hiện hành; không tự tính thay.',styleIndex:ST.TEXT_LEFT_MID},
+      {type:'s',value:issue.ruleId==='REPORT_BENCHMARK_COVERAGE'?'Ẩn số trung bình và nhận xét so sánh khi nguồn không đủ.':issue.ruleId==='REV_ANNUAL_BUDGET_MISMATCH'?'Dùng dự toán hiện hành; Excel gốc chỉ để so sánh.':'Giữ tỷ lệ ghi trong nguồn hiện hành; không tự tính thay.',styleIndex:ST.TEXT_LEFT_MID},
     ]);
   }
 
@@ -1187,8 +1187,8 @@ export function exportSessionReportToXlsxBytes(params: {
       { type: 's', value: ds.asOfStatus || 'Chưa xác nhận', styleIndex: ST.PRIMARY_TEXT_CENTER },
       { type: 's', value: ds.sourceFilename, styleIndex: ST.TEXT_LEFT_MID },
       { type: 's', value: `Phạm vi ${ds.unitCount ?? 0}/${baselineLocalities.length} địa phương; ${ds.periodLabel || 'Kỳ theo nguồn'}`, styleIndex: ST.TEXT_LEFT_MID },
-      { type: 's', value: ds.asOfDate || 'Chưa xác nhận', styleIndex: ST.PRIMARY_TEXT_CENTER },
-      { type: 's', value: kind === 'GPMB' ? 'SUM(I ghi nhận)/SUM(D); không bình quân tỷ lệ dự án' : kind==='DISB_INITIAL_PLAN_24'?'Chỉ lấy vốn giao đầu năm cố định; không thay kế hoạch hiện hành, giải ngân hoặc tỷ lệ của nguồn DISB': kind==='REV_ANNUAL_BUDGET'?'Mốc dự toán 30/11 chỉ dùng so sánh; không dùng tính tỷ lệ hiện tại': 'Phép tính theo trường nguồn đã xác minh; xem Nhật ký phép tính', styleIndex: ST.TEXT_LEFT_MID },
+      { type: 's', value: ds.asOfDate || (ds.assignmentFiscalYear?'Năm '+ds.assignmentFiscalYear:'Chưa xác nhận'), styleIndex: ST.PRIMARY_TEXT_CENTER },
+      { type: 's', value: kind === 'GPMB' ? 'SUM(I ghi nhận)/SUM(D); không bình quân tỷ lệ dự án' : kind==='DISB_INITIAL_PLAN_24'?'Cột giao duy nhất hoặc cột sau điều chỉnh trong Excel gốc; không thay số hiện hành': kind==='REV_ANNUAL_BUDGET'?'Dự toán gốc đã nhập chỉ dùng so sánh; không dùng tính tỷ lệ hiện tại': 'Phép tính theo trường nguồn đã xác minh; xem Nhật ký phép tính', styleIndex: ST.TEXT_LEFT_MID },
     ]);
   }
   const sheet2Xml = buildWorksheetXml({

@@ -15,6 +15,7 @@ import {
   registerDatasetInWorkspace,
   createReportSession,
   pinInitialPlan24,
+  bindAssignmentOriginal,
   setSessionLocalities,
   cloneReportSession,
   renameReportSession,
@@ -30,6 +31,8 @@ import {
   formatIsoDate,
 } from '../src/core/sessions';
 import { evaluateSessionReport } from '../src/core/calculationTrace';
+import { assignmentBaselineProblem, assignmentOriginalValue } from '../src/core/assignmentComparison';
+import { importAssignmentBaselineWorkbook } from '../src/core/assignmentBaselineReader';
 import { reportBenchmarkCoverage } from '../src/core/benchmarkCoverage';
 import { Decimal } from '../src/core/decimal';
 import { compareRevAnnualBudgets, resolveRevAnnualBudget } from '../src/core/revAnnualBudget';
@@ -223,8 +226,8 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     expect(()=>importDisbursementWorkbook(buildSingleSheetXlsx('Ambiguous',ambiguous),'ambiguous.xlsx')).toThrow();
   });
 
-  it('NOV30_INITIAL22: final current plan F, fixed original annual plan from 22/11, actual rate I/F',()=>{
-    const make=(date:string,initial:number,final:number,paid:number,version3:boolean)=>{
+  it('NOV30_COMPARISON: chooses F from current and separately imported dual-plan baseline; rates remain I/F',()=>{
+    const make=(date:string,initial:number,final:number,paid:number,version3:boolean,original=false)=>{
       const dt=date.split('-').reverse().join('/');
       const rows:Array<[number,Array<[string,string|number]>]>=[
         [1,[['A','TÌNH HÌNH GIẢI NGÂN KẾ HOẠCH VỐN ĐẦU TƯ CÔNG NĂM 2026 ĐẾN HẾT NGÀY '+dt]]],
@@ -234,7 +237,8 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
       ];
       const names=baselineLocalities.slice(0,114).map(l=>l.canonicalNameNFC);
       for(let i=0;i<names.length;i++)rows.push([8+i,[['A',i+1],['B',names[i]],['C',initial],['D',initial],['E',0],['F',final],['G',final],['H',0],['I',paid],['J',paid],['K',0],['L',version3?paid/final:paid/initial],['M',version3?1:paid/final]]]);
-      return importDisbursementWorkbook(buildSingleSheetXlsx('Tổng hợp',rows),'fixture-'+date+'.xlsx').dataset;
+      const bytes=buildSingleSheetXlsx('Tổng hợp',rows),name='fixture-'+date+'.xlsx';
+      return original?importAssignmentBaselineWorkbook(bytes,name,'DISB'):importDisbursementWorkbook(bytes,name).dataset;
     };
     const ws=createEmptyWorkspace();
     const current=make('2026-11-30',150000,240000,180000,true);
@@ -261,20 +265,31 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     expect(ws.sessions.find(x=>x.id===s.id)?.disbInitialPlan24DatasetId).toBe(base.id);
     pinInitialPlan24(ws,s.id,base.id);
     expect(s.dataBindings.DISB).toBe(current.id);
+    expect(cell(evaluate()).adjustmentNote).toBeNull(); // legacy pin and new-session defaults do not activate comparison
+    s.settings.showDisbPlanAdjustmentComparison=true;
+    expect(cell(evaluate()).adjustmentNote).toBe('chưa có số liệu so sánh');
+    expect(()=>bindAssignmentOriginal(ws,s.id,'DISB',earlier)).toThrow(/Chưa nạp Excel gốc/);
+    expect(()=>bindAssignmentOriginal(ws,s.id,'DISB',make('2026-11-30',150000,240000,180000,true,true))).toThrow(/khác file hiện hành/);
+    const sameDayRevision=make('2026-11-30',150000,230000,170000,true,true);
+    expect(assignmentBaselineProblem('DISB',sameDayRevision,current)).toBeUndefined();
+    expect(assignmentOriginalValue(sameDayRevision,'DISB',loc.id)?.normalizedDecimal).toBe('230000');
+    const baseline=bindAssignmentOriginal(ws,s.id,'DISB',make('2026-11-22',100000,210000,100000,false,true));
+    expect(baseline.assignmentComparisonOnly).toBe(true);
+    expect(s.dataBindings.DISB).toBe(current.id);
     const result=evaluate(),plan=cell(result);
     expect(plan.numericValueForExcel).toBe(240);
-    expect(plan.adjustmentNote).toBe('tăng 140,00 tỷ');
-    expect(plan.trace.scope.sourceDatasetIds).toEqual([current.id,base.id]);
+    expect(plan.adjustmentNote).toBe('tăng 30,00 tỷ');
+    expect(plan.trace.scope.sourceDatasetIds).toEqual([current.id,baseline.id]);
     expect(plan.trace.scope.asOfDates).toEqual(['2026-11-30','2026-11-22']);
-    expect(plan.trace.sourceRefs.map(r=>[r.datasetId,r.address])).toEqual([[current.id,current.records.find(r=>r.localityId===loc.id)!.metrics.adjusted_total_plan.provenance.cell],[base.id,base.records.find(r=>r.localityId===loc.id)!.metrics.initial_total_plan.provenance.cell]]);
+    expect(plan.trace.sourceRefs.map(r=>[r.datasetId,r.address])).toEqual([[current.id,current.records.find(r=>r.localityId===loc.id)!.metrics.adjusted_total_plan.provenance.cell],[baseline.id,baseline.records.find(r=>r.localityId===loc.id)!.metrics.assignment_original_amount.provenance.cell]]);
     expect(result.rows.find(r=>r.indicator.id==='DISB_RATE')!.cellsByLocalityId[loc.id].numericValueForExcel).toBeCloseTo(.75,10);
     expect(result.benchmarks.disbRateBenchmark?.trace.scope.sourceDatasetIds).toEqual([current.id]);
     expect(result.benchmarks.disbPlanAvg?.trace.scope.sourceDatasetIds).toEqual([current.id]);
     const args={evaluated:result,baselineLocalities,datasets:resolveSessionDatasets(ws,s)};
-    expect(renderA4DocumentStudioHtml(args)).toContain('tăng 140,00 tỷ');
-    expect(generatePrintableReportHtml({...args,includeAppendix:false})).toContain('tăng 140,00 tỷ');
+    expect(renderA4DocumentStudioHtml(args)).toContain('tăng 30,00 tỷ');
+    expect(generatePrintableReportHtml({...args,includeAppendix:false})).toContain('tăng 30,00 tỷ');
     const archive=unzipSync(exportSessionReportToXlsxBytes(args));
-    expect(strFromU8(archive['xl/worksheets/sheet1.xml'])).toContain('tăng 140,00 tỷ');
+    expect(strFromU8(archive['xl/worksheets/sheet1.xml'])).toContain('tăng 30,00 tỷ');
     expect(strFromU8(archive['xl/worksheets/sheet2.xml'])).toContain('DISB_INITIAL_PLAN_24');
     expect(strFromU8(archive['xl/worksheets/sheet4.xml'])).toContain(base.sourceFilename);
     expect(strFromU8(archive['xl/worksheets/sheet4.xml'])).toContain(current.sourceFilename);
@@ -283,18 +298,61 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     expect(resolveInitialPlan24(ws,current)).toBeUndefined(); // distinct 22/11 versions need explicit selection
     rebindSessionDataset(ws,s.id,'DISB',later.id);
     expect(s.disbInitialPlan24DatasetId).toBe(base.id);
-    expect(cell(evaluate()).adjustmentNote).toBe('tăng 150,00 tỷ');
+    expect(cell(evaluate()).adjustmentNote).toBe('tăng 40,00 tỷ');
     expect(cell(evaluate()).numericValueForExcel).toBe(250);
     s.settings.showDisbPlanAdjustmentComparison=false;
     expect(cell(evaluate()).adjustmentNote).toBeNull();
     s.settings.showDisbPlanAdjustmentComparison=true;
     // Invalid/missing annual-plan cell must not be interpreted as zero.
-    const record=base.records.find(r=>r.localityId===loc.id)!;
-    record.metrics.initial_total_plan.state='MISSING';record.metrics.initial_total_plan.normalizedDecimal=null;
-    expect(cell(evaluate()).adjustmentNote).toBeNull();
+    const record=baseline.records.find(r=>r.localityId===loc.id)!;
+    record.metrics.assignment_original_amount.state='MISSING';record.metrics.assignment_original_amount.normalizedDecimal=null;
+    expect(cell(evaluate()).adjustmentNote).toBe('chưa có số liệu so sánh');
     expect(cell(evaluate()).numericValueForExcel).toBe(250);
     const restored=JSON.parse(JSON.stringify(ws));sanitizeWorkspace(restored);
     expect(restored.sessions[0].disbInitialPlan24DatasetId).toBe(base.id);
+    expect(resolveSessionDatasets(restored,restored.sessions[0]).DISB_INITIAL_PLAN_24?.id).toBe(baseline.id);
+    const independent=createReportSession(ws,{name:'Phiên khác',dataBindings:{REV:revDataset.id,DISB:later.id}});
+    independent.settings.showDisbPlanAdjustmentComparison=true;
+    expect(resolveSessionDatasets(ws,independent).DISB_INITIAL_PLAN_24).toBeUndefined();
+    expect(chooseLatestSources(ws,independent).choices.find(c=>c.type==='DISB')?.dataset?.id).toBe(later.id);
+  });
+
+  it('reads budget-only and capital-only original XLSX; prefers unique adjusted amount and refuses ambiguous headers',()=>{
+    const raw=(fields:Array<[string,string|number]>, kind:'REV'|'DISB', title:string, opts:{confirmedAsOfDate?:string,confirmedDisbScope?:'TOTAL'|'ALLOCATED'}={})=>{
+      const cols=fields.map(([col],i)=>[col,i===0?50:80] as [string,number]);
+      return importAssignmentBaselineWorkbook(buildSingleSheetXlsx('Mốc',[
+        [1,[['A',title]]],[2,[['A','Đơn vị tính: triệu đồng']]],
+        [3,[['A','STT'],['B','Địa phương'],...fields]],
+        [4,[['A',1],['B','Xã Trường Tân'],...cols]],
+      ]),'goc.xlsx',kind,opts);
+    };
+    const revTitle='Dự toán thu NSNN năm 2026 chốt ngày 30/11/2026';
+    const disbTitle='Kế hoạch vốn đầu tư công năm 2026 chốt ngày 30/11/2026';
+    const pick=(d:Dataset)=>d.records[0].metrics.assignment_original_amount;
+    const revBase=raw([['F','Dự toán giao thu NSNN năm 2026']],'REV',revTitle);
+    expect(revBase.assignmentComparisonBasis).toBe('SINGLE');expect(pick(revBase).normalizedDecimal).toBe('50');
+    const yearOnly=raw([['F','Dự toán giao thu NSNN năm 2026']],'REV','Dự toán thu NSNN năm 2026');
+    expect(yearOnly.assignmentFiscalYear).toBe('2026');expect(yearOnly.asOfDate).toBe('');
+
+    const revAdjusted=raw([['H','Dự toán giao thu NSNN năm 2026'],['C','Dự toán thu NSNN sau điều chỉnh']],'REV',revTitle);
+    expect(revAdjusted.assignmentComparisonBasis).toBe('ADJUSTED');
+    expect(pick(revAdjusted).normalizedDecimal).toBe('80');expect(pick(revAdjusted).provenance.cell).toBe('C4');
+    const revShort=raw([['H','Số giao ban đầu'],['F','Chỉ tiêu giao sau điều chỉnh']],'REV',revTitle);
+    expect(revShort.assignmentComparisonBasis).toBe('ADJUSTED');expect(pick(revShort).provenance.cell).toBe('F4');
+    const disbAdjusted=raw([['D','Kế hoạch vốn năm 2026'],['G','Kế hoạch vốn sau điều chỉnh (Tổng vốn)']],'DISB',disbTitle);
+    expect(disbAdjusted.assignmentDisbScope).toBe('TOTAL');expect(disbAdjusted.assignmentComparisonBasis).toBe('ADJUSTED');
+    expect(pick(disbAdjusted).normalizedDecimal).toBe('80');expect(pick(disbAdjusted).provenance.cell).toBe('G4');
+    const disbSingle=raw([['D','Kế hoạch vốn năm 2026']],'DISB',disbTitle,{confirmedDisbScope:'ALLOCATED'});
+    expect(disbSingle.assignmentComparisonBasis).toBe('SINGLE');expect(pick(disbSingle).normalizedDecimal).toBe('50');
+    expect(()=>raw([['D','Kế hoạch vốn năm 2026']],'DISB',disbTitle)).toThrow(/ASSIGNMENT_SCOPE_REQUIRED/);
+    expect(()=>raw([['C','Dự toán thu NSNN sau điều chỉnh'],['D','Tổng thu NSNN sau điều chỉnh']],'REV',revTitle)).toThrow(/nhiều cột/);
+    expect(raw([['D','Tổng vốn phân cấp cho cấp xã']],'DISB',disbTitle).assignmentDisbScope).toBe('ALLOCATED');
+    const loneBefore=raw([['C','Kế hoạch vốn trước kỳ điều chỉnh (Tổng vốn)']],'DISB',disbTitle);
+    expect(loneBefore.assignmentComparisonBasis).toBe('SINGLE');expect(pick(loneBefore).normalizedDecimal).toBe('50');
+    expect(()=>raw([['C','Kế hoạch vốn trước kỳ điều chỉnh'],['D','Kế hoạch vốn năm 2026']],'DISB',disbTitle)).toThrow(/nhiều cột/);
+    expect(()=>raw([['C','Tổng thu NSNN giao ngân sách cấp xã được hưởng']],'REV',revTitle)).toThrow(/Không xác minh/);
+    expect(()=>raw([['C','Dự toán thu NSNN năm 2027']],'REV',revTitle)).toThrow(/nhiều năm/);
+    expect(()=>raw([['C','Thực hiện thu NSNN']],'REV',revTitle)).toThrow(/Không xác minh/);
   });
 
   it('NOV_FIX_02: semantic REV header mapping follows an inserted column; refuses duplicate actual headers',()=>{
@@ -562,13 +620,22 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
 
   it('DEC10_REV_COMPARE: original 30/11 and 10/12, optional period fields, direct ratios and current budget comparison',()=>{
     const corpus=JSON.parse(fs.readFileSync(path.join(rootDir,'data/reference/SOURCE_CORPUS.json'),'utf8'));
-    const read=(id:string)=>{const sample=corpus.samples.find((s:any)=>s.id===id);return importRevenueWorkbook(new Uint8Array(fs.readFileSync(path.join(rootDir,sample.path))),sample.originalName).dataset;};
+    const read=(id:string,original=false)=>{const sample=corpus.samples.find((s:any)=>s.id===id),bytes=new Uint8Array(fs.readFileSync(path.join(rootDir,sample.path)));return original?importAssignmentBaselineWorkbook(bytes,sample.originalName,'REV'):importRevenueWorkbook(bytes,sample.originalName).dataset;};
     const old=read('REV_20261130'),fresh=read('REV_20261210');
     const ws=createEmptyWorkspace();registerDatasetInWorkspace(ws,disbDataset,baselineLocalities);registerDatasetInWorkspace(ws,old);registerDatasetInWorkspace(ws,gpmbDataset);registerDatasetInWorkspace(ws,fresh);
     const s=createReportSession(ws,{name:'December adjusted REV',dataBindings:{REV:fresh.id,DISB:disbDataset.id,GPMB:gpmbDataset.id}});s.settings.showRevBenchmarkRow=true;s.settings.showRevRealizedRow=true;
     const loc=baselineLocalities.find(l=>l.canonicalNameNFC==='Xã Hồng Châu')!, unchanged=baselineLocalities.find(l=>old.records.some(r=>r.localityId===l.id&&r.metrics.annual_total_budget.normalizedDecimal===fresh.records.find(n=>n.localityId===l.id)?.metrics.annual_total_budget.normalizedDecimal))!;
     s.selectedLocalityIds=[loc.id,unchanged.id];
-    expect(resolveSessionDatasets(ws,s).REV_ANNUAL_BUDGET?.id).toBe(old.id);
+    expect(resolveSessionDatasets(ws,s).REV_ANNUAL_BUDGET).toBeUndefined();
+    const pre=evaluateSessionReport({session:s,baselineLocalities,datasets:resolveSessionDatasets(ws,s)});
+    expect(pre.rows.find(r=>r.indicator.id==='REV_BUDGET_Y')!.cellsByLocalityId[loc.id].adjustmentNote).toBeUndefined();
+    s.settings.showRevAssignmentComparison=true;
+    expect(resolveSessionDatasets(ws,s).REV_ANNUAL_BUDGET).toBeUndefined(); // registering ordinary source does not unlock
+    expect(()=>bindAssignmentOriginal(ws,s.id,'REV',read('REV_20261210',true))).toThrow(/khác file hiện hành/);
+    const original=bindAssignmentOriginal(ws,s.id,'REV',read('REV_20261130',true));
+    expect(resolveSessionDatasets(ws,s).REV_ANNUAL_BUDGET?.id).toBe(original.id);
+    expect(s.dataBindings.REV).toBe(fresh.id);
+    expect(assignmentBaselineProblem('REV',original,{...fresh,asOfDate:'2027-01-01'})).toMatch(/cùng năm/);
     expect(fresh.asOfDate).toBe('2026-12-10');expect(fresh.revBudgetDecision).toBe('5203');
     expect(old.sourceValidation?.status).toBe('VERIFIED');expect(fresh.sourceValidation?.status).toBe('VERIFIED');
     // Migration: a cached old parser result with identical workbook ID must be replaced on reimport.
@@ -589,8 +656,8 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     expect(Number(summary.exactDecimal)).toBeCloseTo(25651712.9975/114/1000,10);
     expect(summary.displayedText).not.toMatch(/giảm|tăng|giữ nguyên|so sánh/);
     expect(summary.trace.scope.sourceDatasetIds).toEqual([fresh.id]);
-    expect(summary.trace.steps.some(step=>step.operation==='COMPARE_30_NOV')).toBe(false);
-    expect(summary.trace.quality.warningIds.some(id=>id.startsWith('REV_ANNUAL_BUDGET_')||id==='REV_COMPARE_30_NOV_MISSING')).toBe(false);
+    expect(summary.trace.steps.some(step=>step.operation==='COMPARE_ASSIGNMENT_ORIGINAL')).toBe(false);
+    expect(summary.trace.quality.warningIds.some(id=>id.startsWith('REV_ANNUAL_BUDGET_')||id==='REV_ASSIGNMENT_ORIGINAL_MISSING')).toBe(false);
     expect(report.sessionIssues.some(x=>x.ruleId==='REV_ANNUAL_BUDGET_MISMATCH'&&x.localityId==='ALL')).toBe(false);
     expect(cell('REV_REALIZED').numericValueForExcel).toBeCloseTo(160.725425313,9);
     expect(cell('REV_RATE_Y').numericValueForExcel).toBeCloseTo(1.6916595203130433,12);
@@ -1303,7 +1370,7 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     expect(row15.rowConfig.customLabel).toContain('Tỷ lệ GPMB của từng địa phương');
     expect(evalReport.rows.some(r=>r.rowConfig.rowNumber===16)).toBe(false);
 
-    // 5. Check DISB_PLAN adjustment note (tăng/giảm/giữ nguyên)
+    // 5. Original October workbook still yields the same current plan; comparisons default off.
     const kienThuyLoc = baselineLocalities.find((l) => l.displayName.includes('Kiến Thụy'));
     if (kienThuyLoc) {
       setSessionLocalities(ws, session.id, [kienThuyLoc.id]);
@@ -1314,9 +1381,9 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
       });
       const ktRow7 = evalKt.rows.find((r) => r.rowConfig.rowNumber === 7)!;
       const ktCell7 = ktRow7.cellsByLocalityId[kienThuyLoc.id];
-      expect(ktCell7.adjustmentNote).toBe('tăng 38,25 tỷ');
+      expect(ktCell7.adjustmentNote).toBeNull();
       const formattedKt = formatReportCellValue(ktCell7, ktRow7.indicator.displayUnit, 'billion');
-      expect(formattedKt).toContain('(tăng 38,25 tỷ)');
+      expect(formattedKt).not.toContain('(tăng 38,25 tỷ)');
     }
 
     // 6. Render Studio HTML and check absence of hidden rows, absence of footer notes/signatures, and presence of bold date
@@ -2411,12 +2478,20 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     const hungDaoId = imported.localities.find((l) => l.displayName === 'Phường Hưng Đạo')!.id;
     const thdId = imported.localities.find((l) => l.displayName === 'Phường Trần Hưng Đạo')!.id;
     setSessionLocalities(ws, session.id, [hungDaoId, thdId]);
+    session.settings.showDisbPlanAdjustmentComparison=true;
+    const sameScopeEarlier=importAssignmentBaselineWorkbook(
+      buildSingleSheetXlsx('Mốc gốc', [...shiftedRows]), 'phan-cap-goc.xlsx','DISB',
+      {confirmedAsOfDate:'2026-11-07'}
+    );
+    expect(assignmentBaselineProblem('DISB',{...sameScopeEarlier,assignmentDisbScope:'TOTAL'},imported.dataset)).toMatch(/cùng phạm vi/);
+    const pinned=bindAssignmentOriginal(ws,session.id,'DISB',sameScopeEarlier);
 
     const evaluated = evaluateSessionReport({
       session,
       baselineLocalities: ws.localities,
-      datasets: { DISB: imported.dataset, REV: revDataset, GPMB: gpmbDataset },
+      datasets: resolveSessionDatasets(ws,session),
     });
+    expect(evaluated.rows.find(r=>r.indicator.id==='DISB_PLAN')!.cellsByLocalityId[thdId].trace.datasetHashes).toContain(pinned.workbookSha256);
 
     // Indicator row title dynamically synchronized to 08/11/2026
     expect(evaluated.rows.some(r=>r.indicator.id==='DISB_BENCHMARK_RATE')).toBe(false);
@@ -2430,9 +2505,9 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     expect(formatReportCellValue(hungDaoPlan, row3.indicator.displayUnit, 'billion')).toBe(
       '45,62 tỷ (giữ nguyên)'
     );
-    expect(thdPlan.adjustmentNote).toBe('tăng 22,00 tỷ');
+    expect(thdPlan.adjustmentNote).toBe('giữ nguyên');
     expect(formatReportCellValue(thdPlan, row3.indicator.displayUnit, 'billion')).toBe(
-      '67,64 tỷ (tăng 22,00 tỷ)'
+      '67,64 tỷ (giữ nguyên)'
     );
 
     // Rate calculated from J/F accurately
@@ -2447,7 +2522,6 @@ describe('KTXH Offline – A4 Report Studio & WYSIWYG Architecture Suite', () =>
     });
     expect(studioHtml).toContain('(đến ngày 08/11/2026)');
     expect(studioHtml).toContain('67,64 tỷ');
-    expect(studioHtml).toContain('(tăng 22,00 tỷ)');
     expect(studioHtml).toContain('(giữ nguyên)');
 
     // Turning off comparison toggle hides adjustmentNote cleanly

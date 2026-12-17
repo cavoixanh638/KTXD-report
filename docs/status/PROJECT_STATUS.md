@@ -295,3 +295,7 @@ Yêu cầu mới: DISB_TOTAL_LOCALITY_V3 giữ F/G/H là kế hoạch cuối cù
 
 - Chạy lại bản HTML trên ba bộ nguồn tháng 10, 11, 12 ở cấp máy tính toán, Studio/HTML in và Excel. GPMB phân nhóm Hồng Châu 30,09% giữ nguyên. Ái Quốc không có dòng GPMB trong hai nguồn phẳng, hiển thị “Không có nhiệm vụ GPMB” theo quy ước đã xác nhận; trace ghi thiếu bản ghi, không gán 0%. Tệp DISB 12 địa phương không dùng làm mốc chung.
 - Đối chiếu độc lập Excel cũ: 240/240 tỷ lệ DISB so vốn hiện hành tại 22/11, 30/11 và phụ lục 12 địa phương; 1.336/1.336 tỷ lệ REV có đủ tử, mẫu, tỷ lệ nguồn ở bốn bộ. Ô tỷ lệ thu tiền sử dụng đất V42 (Xã Vĩnh Thuận, 10/12) để trống trong Excel nguồn dù có dự toán; không tự điền thay.
+
+### 17/12/2026 — Hai tùy chọn so sánh số giao bằng Excel gốc
+- Phát triển từ bản phát hành GPMB `a19d4d367c120608d89b5c84186577b537c202fa` (CI [50024295364](https://github.com/cavoixanh638/KTXD-report/actions/runs/50024295364)). Kiểm tra typecheck, corpus gốc, build và 71/71 test cục bộ. Nguồn gốc chỉ làm mốc trong phiên và không chuyển nguồn hiện hành.
+- Chạy bản HTML với nguồn thật: thu Hưng Đạo 10/12 so Excel 30/11 cột C tăng 118,365 tỷ; giải ngân Ái Quốc F12 ngày 30/11 so F10 ngày 22/11 giữ nguyên; Nhị Chiểu tăng 65,736702 tỷ. Bật/tắt không đổi giá trị gốc của chỉ tiêu, tỷ lệ và tổng dự toán. Đối chiếu Studio, HTML in, nội dung Excel và bộ cũ tháng 10, 11, 12. Không đưa workbook ngoài corpus vào Git. Chưa thử trực tiếp trên Windows của người dùng.

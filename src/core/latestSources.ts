@@ -133,7 +133,7 @@ export function chooseLatestSources(workspace: Workspace, session?: ReportSessio
   const bindings: LatestSourcePlan['bindings'] = {};
   const choices = SOURCE_TYPES.map((type): LatestSourceChoice => {
     const skipped: LatestSourceChoice['skipped'] = [];
-    const all = workspace.datasets.filter(d => d.sourceType === type);
+    const all = workspace.datasets.filter(d => d.sourceType === type && !d.assignmentComparisonOnly);
     const compatible = all.filter(d => {
       if (type === 'DISB' && (requiredScope === 'UNKNOWN' || disbScope(d) !== requiredScope)) {
         skipped.push({dataset: d, reason: 'Khác hoặc chưa rõ phạm vi giải ngân'});
@@ -166,7 +166,7 @@ export function chooseLatestSources(workspace: Workspace, session?: ReportSessio
         continue;
       }
       // Use all registrations of the content, including equivalent session clones.
-      const imports = workspace.datasets.filter(d => d.sourceType === type && fingerprint(d) === hash)
+      const imports = workspace.datasets.filter(d => d.sourceType === type && !d.assignmentComparisonOnly && fingerprint(d) === hash)
         .map(d => timestamp(d.importedAt)).filter(n => n > 0);
       const firstImport = imports.length ? Math.min(...imports) : 0;
       const ds = group.find(d => d.id === session?.dataBindings?.[type]) ||

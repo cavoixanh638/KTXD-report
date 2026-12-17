@@ -312,6 +312,12 @@ export interface Dataset {
   id: string;
   sourceType: 'REV' | 'DISB' | 'GPMB' | 'MANUAL';
   revBudgetDecision?: string;
+  /** Imported into a comparison slot; not selectable as a current source. */
+  assignmentComparisonOnly?: boolean;
+  assignmentComparisonBasis?: 'ADJUSTED' | 'SINGLE';
+  /** Fiscal year verified from the workbook or explicitly confirmed; cutoff may be absent. */
+  assignmentFiscalYear?: string;
+  assignmentDisbScope?: 'TOTAL' | 'ALLOCATED';
   sourceFilename: string;
   sourceHash: string;
   workbookSha256: string;
@@ -418,10 +424,12 @@ export interface ReportSession {
     DISB?: string;
     GPMB?: string;
   };
-  /** Fixed 22/11/2026 initial annual plan source; independent of current DISB. */
+  /** Legacy DISB pin retained for reading old sessions; does not unlock a comparison. */
   disbInitialPlan24DatasetId?: string;
-  /** Exact 30/11/2026 revenue comparison source; legacy key retained, never used for current budget. */
+  /** Legacy REV pin retained for reading old sessions; does not unlock a comparison. */
   revAnnualBudgetDatasetId?: string;
+  /** Pins set only by explicit original workbook import into this session. */
+  assignmentOriginals?: Partial<Record<'REV'|'DISB', string>>;
   allowEmptySources?: boolean;
   benchmarkBindings: Record<string, BenchmarkConfig>;
   comparisonRules: ComparisonRuleConfig;
@@ -443,6 +451,7 @@ export interface ReportSession {
     showBenchmarkRows: boolean;
     showCommentRows: boolean;
     showDisbPlanAdjustmentComparison?: boolean;
+    showRevAssignmentComparison?: boolean;
     showScopeFootnotes: boolean;
     tableLayoutMode?: 'AUTO' | 'HORIZONTAL' | 'VERTICAL';
     agencyName?: string;
