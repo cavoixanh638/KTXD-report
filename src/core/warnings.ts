@@ -1,4 +1,5 @@
 import { Dataset, QualityIssue } from './types';
+import { isRevSourceRateIssue } from './revSourceRates';
 
 export interface WarningSummaryStats {
   totalWarningEventsExcludingMissing: number;
@@ -85,7 +86,7 @@ export function filterWarningsForSession(
 ): QualityIssue[] {
   const selectedSet = new Set(selectedLocalityIds);
   return allIssues.filter((iss) => {
-    if (iss.localityId !== 'ALL' && !selectedSet.has(iss.localityId)) {
+    if (iss.ruleId !== 'REV_ANNUAL_BUDGET_MISMATCH' && !isRevSourceRateIssue(iss) && iss.localityId !== 'ALL' && !selectedSet.has(iss.localityId)) {
       return false;
     }
     if (severityFilter !== 'ALL' && iss.severity !== severityFilter) {

@@ -1,6 +1,7 @@
 import { EvaluatedSessionReport, EvaluatedReportRow, EvaluatedReportCell } from '../core/calculationTrace';
 import { analyzeSourceCoverage } from '../core/coverage';
-import { Dataset, Locality, ReportSession } from '../core/types';
+import { Dataset, Locality, QualityIssue, ReportSession } from '../core/types';
+import { REPORT_BENCHMARK_COVERAGE_RULE } from '../core/benchmarkCoverage';
 import { escapeHtmlUi } from './cellInspector';
 import {
   getUncompletedProjectsForSession,
@@ -8,6 +9,7 @@ import {
   UncompletedProject,
 } from '../core/uncompletedProjects';
 import { uiIcon } from './icons';
+import { reportMainStt, isSharedReportIndicator, isReportBenchmarkRate } from '../core/indicators';
 
 export function formatReportCellValue(
   cell: EvaluatedReportCell | undefined,
@@ -48,14 +50,14 @@ export function formatReportCellValue(
   return result;
 }
 
-export function renderReportCellValueHtml(formattedVal: string): string {
+export function renderReportCellValueHtml(formattedVal: string, revBudget=false): string {
   if (!formattedVal) return '';
   const escaped = escapeHtmlUi(formattedVal);
   const match = escaped.match(/^([\s\S]+?)\s*(\([^)]+\))$/);
   if (match) {
     const mainVal = match[1].trim();
     const subNote = match[2].trim();
-    return `<span class="val-primary">${mainVal}</span> <span class="val-note">${subNote}</span>`;
+    return `<span class="val-primary">${mainVal}</span> <span class="val-note"${revBudget&&/^\(tăng\s/.test(subNote)?' style="color:#166534"':revBudget&&/^\(giảm\s/.test(subNote)?' style="color:#b91c1c"':revBudget&&/^\(giữ nguyên\)/.test(subNote)?' style="color:#000"':''}>${subNote}</span>`;
   }
   return `<span class="val-primary">${escaped}</span>`;
 }
@@ -176,6 +178,21 @@ export interface LayoutDecision {
   pageCount: number;
 }
 
+/** Shared capacity/width policy for preview and printable report. */
+export function horizontalPageCapacity(session:ReportSession):number {
+  if (session.settings.paperSize==='A3') return session.settings.orientation==='portrait'?11:12;
+  return session.settings.orientation==='portrait'?7:11;
+}
+export function horizontalFit(session:ReportSession,count:number):{indicatorWidth:number;localityWidth:number} {
+  const a3=session.settings.paperSize==='A3', portrait=session.settings.orientation==='portrait';
+  const pageMm=a3?(portrait?297:420):(portrait?210:297);
+  const available=(pageMm-16)*96/25.4;
+  const n=Math.max(1,count);
+  const requested=session.settings.indicatorColumnWidthPx||240;
+  const indicatorWidth=Math.max(150,Math.floor(Math.min(requested,n>7?180:requested,available-30-n*64-3)));
+  const localityWidth=Math.max(40,Math.floor((available-30-indicatorWidth-3)/n));
+  return {indicatorWidth,localityWidth};
+}
 export function computeAutoLayoutMode(params: {
   session: ReportSession;
   selectedCount: number;
@@ -185,7 +202,7 @@ export function computeAutoLayoutMode(params: {
   const userPref = session.settings.tableLayoutMode || 'AUTO';
 
   if (userPref === 'HORIZONTAL') {
-    const maxCols = session.settings.paperSize === 'A3' ? 12 : 7;
+    const maxCols = horizontalPageCapacity(session);
     const pages = selectedCount === 0 ? 1 : Math.ceil(selectedCount / maxCols);
     return {
       mode: 'HORIZONTAL',
@@ -209,8 +226,8 @@ export function computeAutoLayoutMode(params: {
   }
 
   // AUTO Mode: Decision logic optimized for A4 Landscape
-  // If <= 7 localities, Horizontal layout fits on 1 single page without horizontal splitting
-  if (selectedCount <= 7) {
+  // For A4 landscape, fit up to 11 locality columns on one horizontal group.
+  if (selectedCount <= horizontalPageCapacity(session)) {
     const isSplit = Boolean(
       session.settings.splitRow8ToNewPage &&
         session.settings.showUncompletedSummaryRow !== false
@@ -227,10 +244,10 @@ export function computeAutoLayoutMode(params: {
     };
   }
 
-  // If > 7 localities:
+  // Above the horizontal capacity:
   // In vertical layout, each page fits ~18 locality rows with 14 indicator columns on A4 landscape.
   // This avoids wide horizontal splitting when tracking 8..25 localities.
-  if (selectedCount > 7 && selectedCount <= 35) {
+  if (selectedCount > horizontalPageCapacity(session) && selectedCount <= 35) {
     const pages = Math.ceil(selectedCount / 18);
     return {
       mode: 'VERTICAL',
@@ -250,6 +267,29 @@ export function computeAutoLayoutMode(params: {
     isAuto: true,
     pageCount: vertPages,
   };
+}
+
+/**
+ * Report-display limitation, not a failed import. Keep it OUTSIDE the A4
+ * viewport: the viewport is a horizontal flex container for the paper only.
+ */
+export function renderBenchmarkStatusHtml(issues: QualityIssue[]): string {
+  const notes = issues.filter(i=>i.ruleId===REPORT_BENCHMARK_COVERAGE_RULE);
+  if(!notes.length)return '';
+  const labels={REV:'Thu NSNN',DISB:'Giải ngân ĐTC',GPMB:'GPMB'};
+  const summary=[...new Set(notes.map(i=>labels[i.sourceType]+(i.benchmarkSummary?' — '+i.benchmarkSummary:'')))].join(' · ');
+  const details=[...new Set(notes.map(i=>i.explanation))];
+  return `<details class="report-comparison-note no-print">
+    <summary>
+      ${uiIcon('info',14)}
+      <span class="report-comparison-note-text"><strong>Chưa hiển thị trung bình chung:</strong> ${escapeHtmlUi(summary)}</span>
+      <span class="report-comparison-note-detail">Chi tiết ${uiIcon('chevron-down',12)}</span>
+    </summary>
+    <div class="report-comparison-note-body">
+      ${details.map(detail=>`<div>${escapeHtmlUi(detail)}</div>`).join('')}
+      <p>Đây là ghi chú về điều kiện so sánh của báo cáo, không phải thông báo nạp file thất bại. Số liệu riêng của các địa phương vẫn được hiển thị theo dữ liệu hiện có.</p>
+    </div>
+  </details>`;
 }
 
 export function renderA4DocumentStudioHtml(params: {
@@ -375,9 +415,7 @@ function renderHorizontalPages(params: {
         })
       : null;
 
-  const indWidth = session.settings.indicatorColumnWidthPx || 240;
-
-  const maxCols = session.settings.paperSize === 'A3' ? 12 : 7;
+  const maxCols = horizontalPageCapacity(session);
   const chunks: Locality[][] = [];
   for (let i = 0; i < selectedLocalities.length; i += maxCols) {
     chunks.push(selectedLocalities.slice(i, i + maxCols));
@@ -386,9 +424,10 @@ function renderHorizontalPages(params: {
 
   return chunks
     .map((chunk, pageIdx) => {
+      const {indicatorWidth:indWidth,localityWidth}=horizontalFit(session,chunk.length);
       const headerColsHtml = chunk
         .map(
-          (loc) => `<th class="doc-th doc-th-locality"${session.settings.columnWidthPx ? ` style="width:${session.settings.columnWidthPx}px"` : ''}>
+          (loc) => `<th class="doc-th doc-th-locality" style="width:${localityWidth}px;max-width:${localityWidth}px">
             <div class="doc-loc-name">${escapeHtmlUi(loc.displayName)}</div>
           </th>`
         )
@@ -397,11 +436,13 @@ function renderHorizontalPages(params: {
       const displayRows = rows.filter((r) => r.indicator.id !== 'DISB_PLAN_VS_AVG_COMMENT');
       const bodyRowsHtml = displayRows
         .map((r) => {
-          const cellsHtml = chunk
+          const shared = isSharedReportIndicator(r.indicator.id);
+          const span = shared && chunk.length > 1 ? ` colspan="${chunk.length}"` : '';
+          const cellsHtml = (shared ? chunk.slice(0, 1) : chunk)
             .map((loc) => {
               const cell = r.cellsByLocalityId[loc.id];
               if (!cell) {
-                return `<td class="doc-td doc-cell-missing">Chưa có số liệu</td>`;
+                return `<td class="doc-td doc-cell-missing"${span}>Chưa có số liệu</td>`;
               }
               const isSelected = activeTraceId === cell.traceId;
               const formattedVal = formatReportCellValue(
@@ -415,7 +456,7 @@ function renderHorizontalPages(params: {
                 cell.state
               )} quality-${escapeHtmlUi(cell.qualityStatus)} ${cell.hasWarning ? 'has-warning' : ''} ${cell.officialNote ? 'has-note' : ''} ${
                 isSelected ? 'doc-cell-active' : ''
-              }" tabindex="0" role="button" data-trace-id="${escapeHtmlUi(
+              }"${span} tabindex="0" role="button" data-trace-id="${escapeHtmlUi(
                 cell.traceId
               )}" data-locality-id="${escapeHtmlUi(
                 loc.id
@@ -423,7 +464,7 @@ function renderHorizontalPages(params: {
                 r.indicator.id
               )}" title="Nhấn để xem cách tính chi tiết và nguồn số liệu">
                 <div class="cell-content">
-                  <span class="cell-val">${renderReportCellValueHtml(formattedVal)}</span>
+                  <span class="cell-val${isReportBenchmarkRate(r.indicator.id) ? ' report-benchmark-value' : ''}">${renderReportCellValueHtml(formattedVal,r.indicator.id==='REV_BUDGET_Y')}</span>
                 </div>
               </td>`;
             })
@@ -460,7 +501,7 @@ function renderHorizontalPages(params: {
           .join('');
 
         const row8Html = `<tr class="doc-row doc-row-primary doc-row-uncompleted-count" data-row-type="uncompleted-count">
-          <td class="doc-td doc-td-stt" style="vertical-align: top;">8</td>
+          <td class="doc-td doc-td-stt" style="vertical-align: top;">${reportMainStt(session,'8',displayRows,!!uncompletedRes)}</td>
           <td class="doc-td doc-td-indicator" style="width: ${indWidth}px; max-width: ${indWidth}px; vertical-align: top;">
             <div class="indicator-name-group">
               <span class="indicator-name-text" style="font-weight: 600;">${escapeHtmlUi(
@@ -530,7 +571,7 @@ function renderHorizontalPages(params: {
           .join('');
 
         nq11RowHtml = `<tr class="doc-row doc-row-primary doc-row-nq11" data-row-type="nq11">
-          <td class="doc-td doc-td-stt" style="vertical-align: top;">9</td>
+          <td class="doc-td doc-td-stt" style="vertical-align: top;">${reportMainStt(session,'9',displayRows,!!uncompletedRes)}</td>
           <td class="doc-td doc-td-indicator" style="width: ${indWidth}px; max-width: ${indWidth}px; vertical-align: top;">
             <div class="indicator-name-group">
               <span class="indicator-name-text" style="font-weight: 600;">${escapeHtmlUi(
@@ -567,7 +608,7 @@ function renderHorizontalPages(params: {
           session,
           contentHtml: `
             <div class="table-responsive">
-              <table class="doc-table doc-table-horizontal">
+              <table class="doc-table doc-table-horizontal"${chunk.length>7?' data-fit-columns="dense"':''}>
                 <thead>
                   <tr>
                     <th class="doc-th doc-th-stt">STT</th>
@@ -595,7 +636,7 @@ function renderHorizontalPages(params: {
           session,
           contentHtml: `
             <div class="table-responsive">
-              <table class="doc-table doc-table-horizontal">
+              <table class="doc-table doc-table-horizontal"${chunk.length>7?' data-fit-columns="dense"':''}>
                 <thead>
                   <tr>
                     <th class="doc-th doc-th-stt">STT</th>
@@ -628,7 +669,7 @@ function renderHorizontalPages(params: {
         session,
         contentHtml: `
           <div class="table-responsive">
-            <table class="doc-table doc-table-horizontal">
+            <table class="doc-table doc-table-horizontal"${chunk.length>7?' data-fit-columns="dense"':''}>
               <thead>
                 <tr>
                   <th class="doc-th doc-th-stt">STT</th>
@@ -725,7 +766,7 @@ function renderVerticalPages(params: {
       return `<th class="doc-th doc-th-ind-vert ${hasStt ? 'doc-th-primary' : 'doc-th-sub'}" title="${escapeHtmlUi(
         r.rowConfig.customLabel
       )}">
-        <div class="ind-vert-name">${renderIndicatorLabelHtml(r.rowConfig.customLabel)}${escapeHtmlUi(unitSuffix)}</div>
+        <div class="ind-vert-name">${hasStt ? escapeHtmlUi(r.rowConfig.sttLabel)+'. ' : ''}${renderIndicatorLabelHtml(r.rowConfig.customLabel)}${escapeHtmlUi(unitSuffix)}</div>
       </th>`;
     })
     .join('');
@@ -733,7 +774,7 @@ function renderVerticalPages(params: {
   const uncompletedHeadersTh =
     session.settings.showUncompletedSummaryRow !== false && uncompletedRes
       ? `<th class="doc-th doc-th-ind-vert doc-th-primary" title="Số dự án chưa hoàn thành GPMB">
-          <div class="ind-vert-name"><strong>8. ${escapeHtmlUi(
+          <div class="ind-vert-name"><strong>${reportMainStt(session,'8',displayRows,!!uncompletedRes)}. ${escapeHtmlUi(
             session.settings.uncompletedRowCustomLabel || 'Số DA chưa hoàn thành GPMB'
           )}</strong></div>
         </th>
@@ -751,9 +792,12 @@ function renderVerticalPages(params: {
           const globalStt = (pageIdx * maxRowsPerPage) + locIdx + 1;
           const cellsHtml = displayRows
             .map((r) => {
+              const shared = isSharedReportIndicator(r.indicator.id);
+              if (shared && locIdx > 0) return '';
+              const span = shared && chunk.length > 1 ? ` rowspan="${chunk.length}"` : '';
               const cell = r.cellsByLocalityId[loc.id];
               if (!cell) {
-                return `<td class="doc-td doc-cell-missing">-</td>`;
+                return `<td class="doc-td doc-cell-missing"${span}>-</td>`;
               }
               const isSelected = activeTraceId === cell.traceId;
               const formattedVal = formatReportCellValue(
@@ -765,17 +809,17 @@ function renderVerticalPages(params: {
 
               return `<td class="doc-td doc-cell state-${escapeHtmlUi(
                 cell.state
-              )} quality-${escapeHtmlUi(cell.qualityStatus)} ${cell.hasWarning ? 'has-warning' : ''} ${cell.officialNote ? 'has-note' : ''} ${isSelected ? 'doc-cell-active' : ''}" tabindex="0" role="button" data-trace-id="${escapeHtmlUi(
+              )} quality-${escapeHtmlUi(cell.qualityStatus)} ${cell.hasWarning ? 'has-warning' : ''} ${cell.officialNote ? 'has-note' : ''} ${isSelected ? 'doc-cell-active' : ''}"${span} tabindex="0" role="button" data-trace-id="${escapeHtmlUi(
                 cell.traceId
               )}" data-locality-id="${escapeHtmlUi(
                 loc.id
               )}" data-indicator-id="${escapeHtmlUi(
                 r.indicator.id
-              )}" title="${escapeHtmlUi(loc.displayName)} — ${escapeHtmlUi(
+              )}" title="${escapeHtmlUi(shared ? 'Phạm vi chung của nguồn' : loc.displayName)} — ${escapeHtmlUi(
                 r.rowConfig.customLabel
               )}: ${escapeHtmlUi(formattedVal)}">
                 <div class="cell-content">
-                  <span class="cell-val">${renderReportCellValueHtml(formattedVal)}</span>
+                  <span class="cell-val${isReportBenchmarkRate(r.indicator.id) ? ' report-benchmark-value' : ''}">${renderReportCellValueHtml(formattedVal,r.indicator.id==='REV_BUDGET_Y')}</span>
                 </div>
               </td>`;
             })

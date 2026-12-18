@@ -2,7 +2,7 @@ import Decimal from 'decimal.js';
 import {
   CalculationTrace,
   Dataset,
-  getDisbSchemaProfile,
+  getDisbDatasetProfile, getDisbSchemaProfile,
   SourceCellRef,
 } from '../core/types';
 
@@ -111,13 +111,14 @@ function describeSourceLookupMethod(
     : '';
 
   if (sourceKind === 'DISB') {
-    const profile = getDisbSchemaProfile(schemaFp);
+    const profile = ds?.disbLayout?getDisbDatasetProfile(ds):getDisbSchemaProfile(schemaFp);
     const schemaDesc =
       profile.fingerprint === 'DISB_PHAN_CAP_XA_V2'
         ? '15 cột A–O (có KHV đầu năm C–E & sau ĐC F–I)'
         : profile.fingerprint === 'DISB_PHAN_CAP_XA_V1'
         ? '12 cột A–L (vốn phân cấp không có cột đầu năm)'
-        : 'bảng chuẩn 31 cột A–AE';
+        : profile.fingerprint==='DISB_TOTAL_SINGLE_PLAN'?'tổng vốn hiện hành, một nhóm kế hoạch, cột phụ tùy chọn':'bảng chuẩn 31 cột A–AE';
+    const localityCol=ds?.disbLayout?.columns.B||'B';
     const isBench =
       indId === 'DISB_BENCHMARK_RATE' || indId === 'DISB_AVG_PLAN';
     const rowNum =
@@ -132,13 +133,13 @@ function describeSourceLookupMethod(
     const step2: LookupStep = isBench
       ? {
           label: '2. Khoanh vùng khối địa phương',
-          detail: `Duyệt cột B từ hàng ${profile.rowStart}, chuẩn hóa Unicode NFC tên địa phương (bỏ qua dòng tổng toàn TP) → gom đủ ${trace.population.includedCount} địa phương.`,
+          detail: `Duyệt cột ${localityCol} từ hàng ${profile.rowStart}, chuẩn hóa Unicode NFC tên địa phương (bỏ qua dòng tổng toàn TP) → gom đủ ${trace.population.includedCount} địa phương.`,
         }
       : {
           label: '2. Dò đúng dòng địa phương',
-          detail: `Chuẩn hóa Unicode NFC tên trong cột B (từ hàng ${profile.rowStart}) → khớp "${
+          detail: `Chuẩn hóa Unicode NFC tên trong cột ${localityCol} (từ hàng ${profile.rowStart}) → khớp "${
             trace.localityName || ''
-          }" tại dòng ${rowNum ?? '?'} (${sheetName}!B${rowNum ?? '?'}).`,
+          }" tại dòng ${rowNum ?? '?'} (${sheetName}!${localityCol}${rowNum ?? '?'}).`,
         };
 
     let colStepDetail = `Ánh xạ ô nguồn: ${allRefsSummary.addrsPreview || 'chưa có'}.`;
@@ -146,10 +147,10 @@ function describeSourceLookupMethod(
       const rStr = rowNum ?? '';
       colStepDetail = profile.hasInitialPlan
         ? `Lấy KHV sau ĐC tại cột ${profile.planCol} (${profile.planCol}${rStr}) và KHV đầu năm tại cột C (C${rStr}) để tự tính chênh lệch; kiểm tra cân đối tổng & đổi triệu → tỷ đồng.`
-        : `Lấy KHV sau ĐC tại cột ${profile.planCol} (${profile.planCol}${rStr}) (mẫu 12 cột không có KHV đầu năm); đổi triệu → tỷ đồng.`;
+        : `Lấy KHV sau ĐC tại cột ${profile.planCol} (${profile.planCol}${rStr}) (nguồn hiện hành không có nhóm vốn đầu năm riêng; mốc 22/11 nếu hợp lệ chỉ dùng so sánh); đổi triệu → tỷ đồng.`;
     } else if (indId === 'DISB_RATE') {
       const rStr = rowNum ?? '';
-      colStepDetail = `Lấy Giải ngân cột ${profile.disbCol} (${profile.disbCol}${rStr}) ÷ KHV sau ĐC cột ${profile.planCol} (${profile.planCol}${rStr}) × 100% bằng Decimal (tự tính lại thay vì chép cột ${profile.rateCol}).`;
+      colStepDetail = `Lấy Giải ngân cột ${profile.disbCol} (${profile.disbCol}${rStr}) ÷ KHV sau ĐC cột ${profile.planCol} (${profile.planCol}${rStr}) × 100% bằng Decimal (${profile.rateCol?'đối chiếu với tỷ lệ nguồn cột '+profile.rateCol:'không có cột tỷ lệ nguồn đã xác minh'}).`;
     } else if (indId === 'DISB_BENCHMARK_RATE') {
       colStepDetail = `Cộng SUM(${profile.disbCol}) ÷ SUM(${profile.planCol}) trên ${trace.population.includedCount} địa phương (không tính bình quân cộng tỷ lệ).`;
     } else if (indId === 'DISB_COMPARISON_LABEL') {
@@ -200,18 +201,14 @@ function describeSourceLookupMethod(
       };
     }
 
-    const rStr = rowNum ?? '';
     let step3Detail = `Đọc trực tiếp ô ${allRefsSummary.addrsPreview || 'nguồn'}.`;
     if (indId === 'REV_BUDGET_Y') {
-      step3Detail = `Lấy Dự toán thu năm tại cột C (C${rStr}), chia 1.000 quy đổi triệu đồng → tỷ đồng.`;
-    } else if (indId === 'REV_RATE_Y') {
-      step3Detail = `Lấy Thực thu cột I (I${rStr}) ÷ Dự toán cột C (C${rStr}) × 100% bằng Decimal (không dùng cột tỷ lệ X).`;
-    } else if (indId === 'REV_LAND_RATE_Y') {
-      step3Detail = `Lấy Thu tiền sử dụng đất cột R (R${rStr}) ÷ Dự toán tiền SDĐ cột D (D${rStr}) × 100%.`;
-    } else if (indId === 'REV_NONLAND_RATE_Y') {
-      step3Detail = `Lấy Thu không gồm tiền đất cột W (W${rStr}) ÷ Dự toán cột E (E${rStr}) × 100%.`;
+      step3Detail = `Lấy dự toán năm từ cột ${primaryRef?.address.match(/^[A-Z]+/i)?.[0] || 'chưa xác định'} (ô ${primaryRef?.address || 'chưa xác định'}) của ${primaryRef?.fileName || 'nguồn hiện hành'}, quy đổi theo đơn vị hiển thị.`;
+    } else if (['REV_RATE_Y','REV_LAND_RATE_Y','REV_NONLAND_RATE_Y'].includes(indId)) {
+      const rateRef=trace.operands.find(o=>o.role==='source_rate')?.sources[0];
+      step3Detail = rateRef ? 'Đọc trực tiếp tỷ lệ ghi sẵn tại '+rateRef.sheetName+'!'+rateRef.address+'; chỉ đối chiếu phép chia với số thu/dự toán, không thay số liệu nguồn.' : 'Chưa có ô tỷ lệ nguồn được xác minh; không tự tính bù.';
     } else if (isBench) {
-      step3Detail = `Cộng tổng thực thu cột I (${trace.population.includedCount} ô) ÷ tổng dự toán cột C (${trace.population.includedCount} ô) × 100%.`;
+      step3Detail = `Cộng tổng thực thu (${numCols || 'cột đã xác minh'}) ÷ tổng dự toán hiện hành (${denCols || 'cột đã xác minh'}) trên ${trace.population.includedCount} địa phương × 100%; không dùng mốc 30/11 làm mẫu số.`;
     }
 
     return {

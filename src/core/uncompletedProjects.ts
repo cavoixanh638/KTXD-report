@@ -171,11 +171,15 @@ export function getUncompletedProjectsForSession(params: {
         isUncompleted = true;
       }
 
+      const flat = gpmbDataset.schemaFingerprint === 'GPMB_FLAT';
+      if (flat) isUncompleted = Boolean(dNum > 0 && (recordedRaw == null || recordedRaw === '' || iNum < dNum));
       if (!isUncompleted) continue;
 
       // Rate text
       let rateText = '';
-      if (mNum !== null) {
+      if (flat && (recordedRaw == null || recordedRaw === '')) {
+        rateText = 'Thiếu số liệu';
+      } else if (!flat && mNum !== null) {
         rateText = `${mNum.toFixed(2).replace('.', ',')}%`;
       } else if (dNum > 0) {
         rateText = `${((100 * iNum) / dNum).toFixed(2).replace('.', ',')}%`;
@@ -261,8 +265,9 @@ export function getUncompletedProjectsForSession(params: {
     }
 
     if (
-      GPMB_NO_RECORD_COMMUNES.includes(loc.displayName) ||
-      GPMB_NO_RECORD_COMMUNES.includes(loc.canonicalNameNFC)
+      gpmbDataset?.schemaFingerprint !== 'GPMB_FLAT' &&
+      (GPMB_NO_RECORD_COMMUNES.includes(loc.displayName) ||
+      GPMB_NO_RECORD_COMMUNES.includes(loc.canonicalNameNFC))
     ) {
       summaryTextByLocalityId[loc.id] = 'Không có nhiệm vụ GPMB';
       projectListTextByLocalityId[loc.id] = 'Không có nhiệm vụ GPMB';
@@ -276,10 +281,13 @@ export function getUncompletedProjectsForSession(params: {
     const uncompleted = locProjects.length;
 
     if (total === 0) {
-      summaryTextByLocalityId[loc.id] = 'Không có nhiệm vụ GPMB';
-      projectListTextByLocalityId[loc.id] = 'Không có nhiệm vụ GPMB';
+      const label = gpmbDataset?.schemaFingerprint === 'GPMB_FLAT'
+        ? (gpmbDataset.records.some(r=>r.localityId===loc.id) ? 'Không có dự án hiển thị' : 'Không có nhiệm vụ GPMB')
+        : 'Không có nhiệm vụ GPMB';
+      summaryTextByLocalityId[loc.id] = label;
+      projectListTextByLocalityId[loc.id] = label;
       projectListHtmlByLocalityId[loc.id] =
-        '<div class="text-muted" style="text-align: center; font-style:italic;">Không có nhiệm vụ GPMB</div>';
+        '<div class="text-muted" style="text-align: center; font-style:italic;">'+escapeXml(label)+'</div>';
       continue;
     }
 

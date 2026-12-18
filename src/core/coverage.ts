@@ -1,7 +1,7 @@
 import {
   CoverageDetail,
   Dataset,
-  getDisbSchemaProfile,
+  getDisbDatasetProfile,
   Locality,
 } from './types';
 
@@ -55,7 +55,7 @@ export function analyzeSourceCoverage(
     }
 
     const fieldMissingDetails: CoverageDetail[] = [];
-    const compCols = getDisbSchemaProfile(disb.schemaFingerprint).componentCols;
+    const compCols = getDisbDatasetProfile(disb).componentCols;
     for (const rec of disb.records) {
       for (const { field, col } of compCols) {
         const cell = rec.metrics[field];
@@ -216,7 +216,7 @@ export function analyzeSourceCoverage(
           sourceType: 'GPMB',
           fieldId: 'gpmb_recorded_area',
           status: 'FIELD_MISSING',
-          reason: `Có địa bàn "${rec.localityName}" trong GPMB nhưng dự án STT ${rec.projectStt} (dòng ${rec.sourceRow}, D${rec.sourceRow}=${dCell.normalizedDecimal} m²) để trống ô I${rec.sourceRow} và M${rec.sourceRow}.`,
+          reason: `Có địa bàn "${rec.localityName}" trong GPMB nhưng dự án STT ${rec.projectStt} (dòng ${rec.sourceRow}, ô ${dCell.provenance.cell}=${dCell.normalizedDecimal} m²) thiếu số liệu tại ô ${iCell.provenance.cell}.`,
           sourceSheet: gpmb.sourceSheet,
           sourceCell: `I${rec.sourceRow}`,
           asOfDate: gpmb.asOfDate,
